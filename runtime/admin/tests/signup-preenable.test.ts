@@ -39,10 +39,20 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       return fn(...a) as ReturnType<F>;
     };
+  const readFile = wrap('readFile', real.readFile);
+  // BETA-G1 precondition 5: store files are read through a no-follow read-only `open` + handle
+  // read (readStoreFile), so a `readFile` fault also applies to such an open of that path.
+  const openRead = wrap('readFile', real.open);
+  const open = ((...a: Parameters<typeof real.open>) => {
+    const flags = a[1];
+    const readOnly = typeof flags === 'number' && (flags & 3) === 0 && (flags & 0o100) === 0; // O_RDONLY, no O_CREAT
+    return readOnly ? openRead(...a) : real.open(...a);
+  }) as typeof real.open;
   const out = {
     ...real,
     unlink: wrap('unlink', real.unlink),
-    readFile: wrap('readFile', real.readFile),
+    readFile,
+    open,
   };
   return { ...out, default: out };
 });

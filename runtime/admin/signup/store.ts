@@ -6,17 +6,8 @@
  * itself lives in the helper's registry once approved.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import {
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rename,
-  stat,
-  unlink,
-  writeFile,
-} from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join } from 'node:path';
 import { newRequestId, REQUEST_ID_RE } from '../common.js';
@@ -160,6 +151,72 @@ export type DeleteOutcome = 'deleted' | 'already_deleted' | 'not_found' | 'incom
  * file exists but could not be read (EACCES, EIO, ...): never "gone", so callers keep every
  * marker, claim and verify state of it.
  */
+
+/**
+ * BETA-G1 precondition 5 (shared user): the intake runs as the admin's user and can write any file
+ * in this directory, so every store file is opened without following a symlink and without
+ * blocking on a FIFO (O_NOFOLLOW | O_NONBLOCK), and the OPENED descriptor must be a regular file
+ * owned by this process's uid and at most this size. Records and markers are a few hundred bytes
+ * (fields capped in validate.ts). A refused file is "exists but unreadable", never "gone".
+ */
+export const STORE_FILE_MAX_BYTES = 256 * 1024;
+/**
+ * The delete-history lookup reads `audit.log` backwards from its end, at most this many bytes. An
+ * id whose newest `delete` line lies further back is answered `incomplete` (fail closed), never
+ * `not_found` or `already_deleted`; see the runbook (log rotation).
+ */
+export const AUDIT_SCAN_MAX_BYTES = 16 * 1024 * 1024;
+const AUDIT_SCAN_CHUNK = 64 * 1024;
+
+/** Thrown for a store file that is a link, special file, foreign-owned or oversize (class code). */
+export class StoreFileRefused extends Error {
+  constructor(readonly code: 'not_regular' | 'foreign_owner' | 'too_large') {
+    super(`store_file_refused_${code}`);
+  }
+}
+
+async function checkOpened(fh: FileHandle, maxBytes: number): Promise<void> {
+  const st = await fh.stat();
+  if (!st.isFile()) throw new StoreFileRefused('not_regular');
+  const uid = process.getuid?.();
+  if (uid !== undefined && st.uid !== uid) throw new StoreFileRefused('foreign_owner');
+  if (st.size > maxBytes) throw new StoreFileRefused('too_large');
+}
+
+/** Reads a store file: see STORE_FILE_MAX_BYTES. A symlink fails with ELOOP, a FIFO is refused. */
+export async function readStoreFile(
+  file: string,
+  maxBytes = STORE_FILE_MAX_BYTES,
+): Promise<string> {
+  const fh = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    await checkOpened(fh, maxBytes);
+    const text = await fh.readFile('utf8');
+    // Grown between fstat and read: refused as well.
+    if (Buffer.byteLength(text) > maxBytes) throw new StoreFileRefused('too_large');
+    return text;
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Creates (0600) or keeps an empty intake marker without truncating it: no link is followed, a
+ * FIFO never blocks, and the opened file must be regular and our own (else it throws).
+ */
+async function touchStoreFile(file: string): Promise<void> {
+  const fh = await open(
+    file,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    0o600,
+  );
+  try {
+    await checkOpened(fh, Number.POSITIVE_INFINITY);
+  } finally {
+    await fh.close();
+  }
+}
+
 export class StoreError extends Error {
   constructor(readonly code: 'unsafe_dir' | 'not_found' | 'unreadable' | 'corrupt' | 'full') {
     super(code);
@@ -210,12 +267,13 @@ async function syncDir(dir: string): Promise<void> {
 /**
  * The text of an address marker, or null when it is absent or not a regular file (a directory,
  * symlink or FIFO cannot hold an id: never followed or read). Throws when it cannot be examined
- * or read. The open flags cover an entry swapped between the two calls.
+ * or read, also when it is foreign-owned or oversize (`readStoreFile`). The open flags and the
+ * fstat cover an entry swapped between the two calls.
  */
 async function readMark(path: string): Promise<string | null> {
   try {
     if (!(await lstat(path)).isFile()) return null;
-    return (await readFile(path, { encoding: 'utf8', flag: MARK_READ })).trim();
+    return (await readStoreFile(path)).trim();
   } catch (e) {
     if (errCode(e) === 'ENOENT') return null;
     throw e;
@@ -265,6 +323,8 @@ export class PendingStore {
       onRemoved?: (id: string) => Promise<void>;
       /** Fixed class lines only (never an id, path or address). */
       log?: (line: string) => void;
+      /** Tests only: overrides `AUDIT_SCAN_MAX_BYTES`. */
+      auditScanMaxBytes?: number;
     } = {},
   ) {}
 
@@ -468,12 +528,12 @@ export class PendingStore {
 
   /** Intake-only marker; the record file is not rewritten, so an owner update cannot be lost. */
   async markNotified(id: string): Promise<void> {
-    await writeFile(join(this.dir, `${this.idOnly(id)}.notified`), '', { mode: 0o600 });
+    await touchStoreFile(join(this.dir, `${this.idOnly(id)}.notified`));
   }
 
   /** Intake-only: the owner alert is deferred (quiet hours); the intake's drain sends it later. */
   async markNotifyPending(id: string): Promise<void> {
-    await writeFile(join(this.dir, `${this.idOnly(id)}.notifyq`), '', { mode: 0o600 });
+    await touchStoreFile(join(this.dir, `${this.idOnly(id)}.notifyq`));
   }
 
   /** Removes the deferral marker (claim before a send: at most one attempt per record). */
@@ -542,7 +602,7 @@ export class PendingStore {
   async get(id: string): Promise<SignupRecord> {
     let text: string;
     try {
-      text = await readFile(this.path(id), 'utf8');
+      text = await readStoreFile(this.path(id));
     } catch (e) {
       if (e instanceof StoreError) throw e;
       const code = errCode(e);
@@ -632,7 +692,8 @@ export class PendingStore {
       // Fixed-enum step tag for the server log (never an id, address, hash, file name or text).
       let stage: DeleteStage = 'record';
       try {
-        const existed = await stat(this.path(id)).then(
+        // lstat: a planted symlink is a present (unreadable) record, never followed.
+        const existed = await lstat(this.path(id)).then(
           () => true,
           (e: unknown) => {
             if (errCode(e) === 'ENOENT') return false;
@@ -818,22 +879,74 @@ export class PendingStore {
    * The outcome (`ok`, or `incomplete` for `incomplete` and `started`; any other word is
    * ignored) of the last audit line
    * `<time> <id> delete <outcome>[ actor=...]`, if any. Only a missing log (ENOENT) is an empty
-   * history; any other read error throws, so a delete never answers from a history it cannot see.
+   * history; any other error throws, so a delete never answers from a history it cannot see:
+   * a symlink (ELOOP), FIFO or other non-regular file, a foreign owner, EACCES, EIO.
+   *
+   * BETA-G1 precondition 5: one descriptor (no-follow, non-blocking, fstat regular + own uid),
+   * read backwards in 64 KiB chunks from the fstat size, partial lines carried over; the first
+   * matching line from the end decides. A last line without its newline (torn write, never
+   * fsynced) is ignored. At most `AUDIT_SCAN_MAX_BYTES` are read: reaching that cap without a
+   * match throws (fail closed: the caller answers `incomplete`), never "no history".
    */
   private async lastDeleteOutcome(id: string): Promise<'ok' | 'incomplete' | undefined> {
-    const text = await readFile(join(this.dir, 'audit.log'), 'utf8').catch((e: unknown) => {
-      if (errCode(e) === 'ENOENT') return '';
+    let fh: FileHandle;
+    try {
+      fh = await open(join(this.dir, 'audit.log'), MARK_READ);
+    } catch (e) {
+      if (errCode(e) === 'ENOENT') return undefined;
       throw e;
-    });
-    let last: 'ok' | 'incomplete' | undefined;
-    for (const l of text.split('\n')) {
-      const w = l.split(' ');
-      if (w[1] !== id || w[2] !== 'delete') continue;
-      // `started` without a later `ok` is an open delete, the same as `incomplete`.
-      if (w[3] === 'ok') last = 'ok';
-      else if (w[3] === 'incomplete' || w[3] === 'started') last = 'incomplete';
     }
-    return last;
+    try {
+      // A directory: let the kernel name it (a read gives EISDIR, logged as that class).
+      if ((await fh.stat()).isDirectory()) await fh.read(Buffer.alloc(1), 0, 1, 0);
+      await checkOpened(fh, Number.POSITIVE_INFINITY);
+      const size = (await fh.stat()).size;
+      const cap = this.opts.auditScanMaxBytes ?? AUDIT_SCAN_MAX_BYTES;
+      const floor = Math.max(0, size - cap);
+      const decide = (l: string): 'ok' | 'incomplete' | undefined => {
+        const w = l.split(' ');
+        if (w[1] !== id || w[2] !== 'delete') return undefined;
+        // `started` without a later `ok` is an open delete, the same as `incomplete`.
+        if (w[3] === 'ok') return 'ok';
+        if (w[3] === 'incomplete' || w[3] === 'started') return 'incomplete';
+        return undefined;
+      };
+      // Bytes after the last newline seen so far (the start of a line that continues later).
+      let carry = Buffer.alloc(0);
+      // The bytes after the file's last newline are a torn line: dropped once it is found.
+      let tornDropped = false;
+      let pos = size;
+      while (pos > floor) {
+        const start = Math.max(floor, pos - AUDIT_SCAN_CHUNK);
+        const buf = Buffer.alloc(pos - start);
+        let got = 0;
+        while (got < buf.length) {
+          const { bytesRead } = await fh.read(buf, got, buf.length - got, start + got);
+          if (bytesRead === 0) throw new Error('audit_short_read');
+          got += bytesRead;
+        }
+        pos = start;
+        const data = Buffer.concat([buf, carry]);
+        let end = data.length;
+        while (end > 0) {
+          const nl = data.lastIndexOf(0x0a, end - 1);
+          if (nl < 0) break;
+          if (!tornDropped) tornDropped = true;
+          else {
+            const r = decide(data.subarray(nl + 1, end).toString('utf8'));
+            if (r) return r;
+          }
+          end = nl;
+        }
+        carry = data.subarray(0, end);
+      }
+      // The first line of the file (complete only if the scan reached the start).
+      if (floor > 0) throw new Error('audit_scan_cap');
+      if (tornDropped && carry.length > 0) return decide(carry.toString('utf8'));
+      return undefined;
+    } finally {
+      await fh.close();
+    }
   }
 
   /**
