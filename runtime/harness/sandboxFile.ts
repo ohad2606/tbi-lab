@@ -1,0 +1,171 @@
+/**
+ * SEC (directive 2026-11-28-2306 item 1): reading and writing files in a directory that sandboxed
+ * code can write (a build job's directory, a runtime session's directory). The sandbox may have
+ * replaced any name there with a symlink (to a secret of the trusted service), a FIFO (a read
+ * that never returns), a directory, or a file that is huge or still growing.
+ *
+ * Every read: a plain name (no path separators), opened O_RDONLY|O_NOFOLLOW|O_NONBLOCK, fstat
+ * must be a regular file within the size limit, at most limit+1 bytes are read (growth after the
+ * fstat is detected), the descriptor is always closed. A failure is a typed code only: never a
+ * path, an errno text or file bytes, so nothing of a symlink target can leak into results or logs.
+ *
+ * Shared by the Build Service (builder/) and the Session Host (harness/launcher.ts); both are
+ * esbuild bundles, so this module ships wherever its importers do.
+ */
+import { closeSync, constants, fstatSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import { open, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+export type SandboxFileCode = 'missing' | 'not_regular' | 'too_large' | 'bad_size';
+
+export class SandboxFileError extends Error {
+  constructor(readonly code: SandboxFileCode) {
+    super(`sandbox file rejected: ${code}`);
+    this.name = 'SandboxFileError';
+  }
+}
+
+export interface SandboxReadOptions {
+  /** Largest accepted size (bytes). */
+  maxBytes: number;
+  /** The file must be exactly this many bytes. */
+  exactBytes?: number;
+  /** Return the first maxBytes of a larger regular file instead of rejecting it. */
+  truncate?: boolean;
+}
+
+const NAME = /^[A-Za-z0-9._-]+$/;
+const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const WRITE_FLAGS =
+  constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
+
+function checkName(name: string): void {
+  // `.` and `..` match the character class: refuse them explicitly.
+  if (!NAME.test(name) || name === '.' || name === '..') throw new SandboxFileError('not_regular');
+}
+
+function codeOf(e: unknown): SandboxFileCode {
+  if (e instanceof SandboxFileError) return e.code;
+  const errno = (e as NodeJS.ErrnoException | null)?.code;
+  if (errno === 'ENOENT' || errno === 'ENOTDIR') return 'missing';
+  // ELOOP (a symlink under O_NOFOLLOW), EISDIR, EACCES, ENXIO, ...: not a file the service reads.
+  return 'not_regular';
+}
+
+function finish(buf: Buffer, got: number, size: number, opts: SandboxReadOptions): Buffer {
+  // More than fstat reported: the file grew while being read (still written by the sandbox).
+  if (got > size && !opts.truncate) throw new SandboxFileError('too_large');
+  if (got > opts.maxBytes) {
+    if (!opts.truncate) throw new SandboxFileError('too_large');
+    got = opts.maxBytes;
+  }
+  if (opts.exactBytes !== undefined && got !== opts.exactBytes)
+    throw new SandboxFileError('bad_size');
+  return buf.subarray(0, got);
+}
+
+function precheck(size: number, isFile: boolean, opts: SandboxReadOptions): void {
+  if (!isFile) throw new SandboxFileError('not_regular');
+  if (size > opts.maxBytes && !opts.truncate) throw new SandboxFileError('too_large');
+  if (opts.exactBytes !== undefined && size !== opts.exactBytes)
+    throw new SandboxFileError('bad_size');
+}
+
+/** Read `dir/name` from a sandbox-writable directory. Throws SandboxFileError only. */
+export function readSandboxFileSync(dir: string, name: string, opts: SandboxReadOptions): Buffer {
+  try {
+    checkName(name);
+    const fd = openSync(join(dir, name), READ_FLAGS);
+    try {
+      const st = fstatSync(fd);
+      precheck(st.size, st.isFile(), opts);
+      const buf = Buffer.alloc(Math.min(opts.maxBytes, st.size) + 1);
+      let got = 0;
+      while (got < buf.length) {
+        const n = readSync(fd, buf, got, buf.length - got, got);
+        if (n === 0) break;
+        got += n;
+      }
+      return finish(buf, got, st.size, opts);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    throw new SandboxFileError(codeOf(e));
+  }
+}
+
+/** Asynchronous readSandboxFileSync (same checks, same codes). */
+export async function readSandboxFile(
+  dir: string,
+  name: string,
+  opts: SandboxReadOptions,
+): Promise<Buffer> {
+  try {
+    checkName(name);
+    const fh = await open(join(dir, name), READ_FLAGS);
+    try {
+      const st = await fh.stat();
+      precheck(st.size, st.isFile(), opts);
+      const buf = Buffer.alloc(Math.min(opts.maxBytes, st.size) + 1);
+      let got = 0;
+      while (got < buf.length) {
+        const { bytesRead } = await fh.read(buf, got, buf.length - got, got);
+        if (bytesRead === 0) break;
+        got += bytesRead;
+      }
+      return finish(buf, got, st.size, opts);
+    } finally {
+      await fh.close();
+    }
+  } catch (e) {
+    throw new SandboxFileError(codeOf(e));
+  }
+}
+
+/**
+ * Write a fresh `dir/name` in a sandbox-writable directory: whatever is there (a planted symlink
+ * included) is removed, then the file is created exclusively without following links. A name
+ * re-planted between the two fails the write instead of redirecting it.
+ */
+export function writeSandboxFileSync(
+  dir: string,
+  name: string,
+  data: string | Uint8Array,
+  mode: number,
+): void {
+  checkName(name);
+  const p = join(dir, name);
+  rmSync(p, { force: true, recursive: true });
+  const fd = openSync(p, WRITE_FLAGS, mode);
+  try {
+    const b = typeof data === 'string' ? Buffer.from(data) : data;
+    let off = 0;
+    while (off < b.length) off += writeSync(fd, b, off, b.length - off);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Asynchronous writeSandboxFileSync. */
+export async function writeSandboxFile(
+  dir: string,
+  name: string,
+  data: string | Uint8Array,
+  mode: number,
+): Promise<void> {
+  checkName(name);
+  const p = join(dir, name);
+  await rm(p, { force: true, recursive: true });
+  const fh = await open(p, WRITE_FLAGS, mode);
+  try {
+    await fh.writeFile(data);
+  } finally {
+    await fh.close();
+  }
+}
+
+/** The one operator line for a rejected sandbox file (no path, no errno text, no bytes). */
+export function logSandboxRejection(site: string, code: SandboxFileCode): void {
+  process.stdout.write(`${JSON.stringify({ event: 'sandbox_file_rejected', site, code })}\n`);
+}

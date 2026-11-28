@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, normalize } from 'node:path';
 import { runTool } from './run.js';
 import {
+  STEP_OUTPUT_CLAMP,
   STEP_REPORT,
   STEP_SPEC,
   STEP_STDERR,
@@ -32,7 +33,7 @@ const TOOLCHAINS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['/opt/tbi-micropython/', new Set(['tbi-mklfs', 'mpy-cross'])],
 ]);
 const ENV_KEYS = new Set(['PATH', 'HOME', 'TMPDIR', 'LANG', 'SOURCE_DATE_EPOCH']);
-const MAX_OUTPUT = 16 * 1024 * 1024;
+const MAX_OUTPUT = STEP_OUTPUT_CLAMP;
 
 function refuse(why: string): never {
   writeFileSync(`${JOB}/${STEP_STDERR}`, `build-job: ${why}\n`);

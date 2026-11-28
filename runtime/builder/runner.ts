@@ -14,8 +14,14 @@
  * from the real job directory. Both views give bit-identical images (prefix maps, Phase 0).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import {
+  logSandboxRejection,
+  readSandboxFile,
+  SandboxFileError,
+  writeSandboxFile,
+} from '../harness/sandboxFile.js';
 import { runTool, type RunResult } from './run.js';
 
 export interface ToolRunOptions {
@@ -67,6 +73,24 @@ export const STEP_SPEC = '.step.json';
 export const STEP_REPORT = '.step-report.json';
 export const STEP_STDOUT = '.step-stdout';
 export const STEP_STDERR = '.step-stderr';
+
+/** The fixed stderr of a step whose files the sandbox replaced or overgrew (SEC). */
+export const SANDBOX_OUTPUT_REJECTED = 'sandbox output rejected';
+/** build-job writes `{code, signal, truncated}`: far below this. */
+export const STEP_REPORT_MAX = 4 * 1024;
+/** build-job's own clamp of a step's output (build-job.ts MAX_OUTPUT). */
+export const STEP_OUTPUT_CLAMP = 16 * 1024 * 1024;
+
+/**
+ * The most bytes build-job can legitimately write to `.step-stdout` / `.step-stderr` for a step
+ * of `maxOutputBytes`. runTool caps the raw bytes, but build-job writes them decoded as UTF-8:
+ * every invalid byte becomes U+FFFD (3 bytes), so a file can be up to 3x the raw cap. Plus room
+ * for build-job's own refusal line.
+ */
+export function stepOutputCap(maxOutputBytes: number): number {
+  const raw = Math.min(Math.max(0, Number(maxOutputBytes) || 0), STEP_OUTPUT_CLAMP);
+  return 3 * raw + 4096;
+}
 
 /** Job directory names the template accepts (polkit rule and service agree on it). */
 export const JOB_NAME = /^job-[A-Za-z0-9]{6}$/;
@@ -125,7 +149,7 @@ export class SandboxToolRunner implements ToolRunner {
     if (!JOB_NAME.test(job)) throw new Error(`bad job directory name: ${job}`);
     const unit = `${this.opts.unit}@${job}.service`;
     for (const f of [STEP_REPORT, STEP_STDOUT, STEP_STDERR])
-      await rm(join(realJobDir, f), { force: true });
+      await rm(join(realJobDir, f), { force: true, recursive: true });
     const spec: StepSpec = {
       file,
       args,
@@ -133,7 +157,8 @@ export class SandboxToolRunner implements ToolRunner {
       env: opts.env,
       maxOutputBytes: opts.maxOutputBytes,
     };
-    await writeFile(join(realJobDir, STEP_SPEC), JSON.stringify(spec), { mode: 0o640 });
+    // SEC: the job directory is the sandbox's: never write through a name it planted.
+    await writeSandboxFile(realJobDir, STEP_SPEC, JSON.stringify(spec), 0o640);
     let aborted = false;
     const stop = () => {
       aborted = true;
@@ -148,30 +173,50 @@ export class SandboxToolRunner implements ToolRunner {
       c.on('close', (code) => resolve(code));
     });
     opts.signal.removeEventListener('abort', stop);
-    const read = async (name: string) => {
+    // SEC: the step's files come out of the sandbox. Missing reads as '' (as before); anything
+    // else that is not a regular file within its limit aborts the step with a fixed text.
+    let rejected = false;
+    const read = async (name: string, maxBytes: number) => {
       try {
-        return await readFile(join(realJobDir, name), 'utf8');
-      } catch {
+        return (await readSandboxFile(realJobDir, name, { maxBytes })).toString('utf8');
+      } catch (e) {
+        const code = e instanceof SandboxFileError ? e.code : 'not_regular';
+        if (code !== 'missing') {
+          if (!rejected) logSandboxRejection('builder.step', code);
+          rejected = true;
+        }
         return '';
       }
     };
+    const outputCap = stepOutputCap(opts.maxOutputBytes);
     let report: StepReport | null;
     try {
-      report = JSON.parse(await read(STEP_REPORT)) as StepReport;
+      report = JSON.parse(await read(STEP_REPORT, STEP_REPORT_MAX)) as StepReport;
     } catch {
       report = null;
     }
-    const result: RunResult = {
-      code: report?.code ?? null,
-      signal: (report?.signal as NodeJS.Signals | null) ?? null,
-      stdout: await read(STEP_STDOUT),
-      // A unit that failed as a unit (memory or task limit, time limit, stopped) has no report.
-      stderr: (await read(STEP_STDERR)) + (report ? '' : `sandbox unit ended (${started})`),
-      truncated: report?.truncated ?? false,
-      aborted: aborted || (report === null && started !== 0),
-    };
+    const stdout = await read(STEP_STDOUT, outputCap);
+    const stderr = await read(STEP_STDERR, outputCap);
+    const result: RunResult = rejected
+      ? {
+          code: null,
+          signal: null,
+          stdout: '',
+          stderr: SANDBOX_OUTPUT_REJECTED,
+          truncated: false,
+          aborted: true,
+        }
+      : {
+          code: report?.code ?? null,
+          signal: (report?.signal as NodeJS.Signals | null) ?? null,
+          stdout,
+          // A unit that failed as a unit (memory or task limit, time limit, stopped) has no report.
+          stderr: stderr + (report ? '' : `sandbox unit ended (${started})`),
+          truncated: report?.truncated ?? false,
+          aborted: aborted || (report === null && started !== 0),
+        };
     for (const f of [STEP_SPEC, STEP_REPORT, STEP_STDOUT, STEP_STDERR])
-      await rm(join(realJobDir, f), { force: true });
+      await rm(join(realJobDir, f), { force: true, recursive: true });
     return result;
   }
 }

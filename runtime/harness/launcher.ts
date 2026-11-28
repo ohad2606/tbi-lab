@@ -14,9 +14,10 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { constants } from 'node:os';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { PassThrough, type Readable } from 'node:stream';
+import { readSandboxFileSync, writeSandboxFileSync } from './sandboxFile.js';
 
 export interface LaunchSpec {
   qemu: string;
@@ -64,6 +65,11 @@ function signalName(n: number): NodeJS.Signals {
   return (name ?? 'SIGKILL') as NodeJS.Signals;
 }
 
+/** `exited <n>` / `killed <SIG>`: a few bytes. */
+export const RUNTIME_EXIT_MAX = 64;
+/** How much of the runtime's stderr the Session Host reads. */
+export const RUNTIME_STDERR_MAX = 64 * 1024;
+
 export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
   const systemctl = opts.systemctl ?? '/usr/bin/systemctl';
   const cgroupDir =
@@ -85,7 +91,8 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
     // QEMU runs as the runtime unit's user, a member of the session group: it may connect.
     chmodSync(spec.bridgePath, 0o660);
     // The only per-session parameter the unit reads (EnvironmentFile, one numeric value).
-    writeFileSync(join(spec.dir, 'runtime.env'), `TBI_TICK_US=${spec.tickUs}\n`, { mode: 0o640 });
+    // SEC: the session directory is shared with the runtime unit: never write through a link.
+    writeSandboxFileSync(spec.dir, 'runtime.env', `TBI_TICK_US=${spec.tickUs}\n`, 0o640);
     const unit = `${opts.unit}@${session}.service`;
     const stderr = new PassThrough();
     const ev = new EventEmitter();
@@ -131,7 +138,12 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
         let code: number | null = null;
         let signal: NodeJS.Signals | null = null;
         try {
-          const [how, status] = readFileSync(join(spec.dir, 'runtime.exit'), 'utf8')
+          // SEC: written in the unit's (sandbox-writable) directory: a rejected record reads as
+          // no record (the systemd fallback below).
+          const [how, status] = readSandboxFileSync(spec.dir, 'runtime.exit', {
+            maxBytes: RUNTIME_EXIT_MAX,
+          })
+            .toString('utf8')
             .trim()
             .split(' ');
           if (how === 'exited') code = Number(status);
@@ -152,7 +164,13 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
         }
         await run(['reset-failed', unit]);
         try {
-          stderr.end(readFileSync(join(spec.dir, 'runtime.stderr')));
+          // SEC: the first RUNTIME_STDERR_MAX bytes of a regular file; anything else is empty.
+          stderr.end(
+            readSandboxFileSync(spec.dir, 'runtime.stderr', {
+              maxBytes: RUNTIME_STDERR_MAX,
+              truncate: true,
+            }),
+          );
         } catch {
           stderr.end();
         }

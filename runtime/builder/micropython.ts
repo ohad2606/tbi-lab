@@ -33,6 +33,12 @@ import {
   programPathIssue,
   type BuildProfile,
 } from '@tbi-lab/domain';
+import {
+  logSandboxRejection,
+  readSandboxFile,
+  SandboxFileError,
+  writeSandboxFile,
+} from '../harness/sandboxFile.js';
 import { libraryFiles } from '../libraries/tree.js';
 import type { BuildProvider, JobContext, ProviderOutput } from './provider.js';
 import { LocalToolRunner, type ToolRunner } from './runner.js';
@@ -243,9 +249,16 @@ export class MicroPythonProvider implements BuildProvider {
         };
       return this.internal('file system image failed', r.stderr);
     }
-    const fs = await readFile(join(job.dir, 'fs.bin'));
-    const base = await readFile(join(this.opts.home, IMAGE));
     const size = fsr.blockSize * fsr.blockCount;
+    // SEC: fs.bin is written by the sandboxed tool: a regular file of exactly the partition size.
+    let fs: Buffer;
+    try {
+      fs = await readSandboxFile(job.dir, 'fs.bin', { maxBytes: size, exactBytes: size });
+    } catch (e) {
+      logSandboxRejection('micropython.fs', e instanceof SandboxFileError ? e.code : 'not_regular');
+      return this.internal('unexpected interpreter image or file system size', '');
+    }
+    const base = await readFile(join(this.opts.home, IMAGE));
     if (
       base.length !== this.opts.record.image.bytes ||
       fs.length !== size ||
@@ -255,7 +268,8 @@ export class MicroPythonProvider implements BuildProvider {
       return this.internal('unexpected interpreter image or file system size', '');
     const image = Buffer.from(base);
     fs.copy(image, fsr.offset);
-    await writeFile(join(job.dir, 'image.bin'), image);
+    // SEC: the job directory is the sandbox's: never write through a name it planted.
+    await writeSandboxFile(job.dir, 'image.bin', image, 0o640);
     return {
       ok: true,
       imagePath: join(job.dir, 'image.bin'),

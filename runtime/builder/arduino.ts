@@ -11,7 +11,7 @@
  * into the job first (coreSeed.ts): about 7 s instead of about 29 s, the same bytes.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { arch } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +21,7 @@ import {
   programPathIssue,
   type BuildProfile,
 } from '@tbi-lab/domain';
+import { logSandboxRejection } from '../harness/sandboxFile.js';
 import { libraryFiles } from '../libraries/tree.js';
 import {
   applyCoreSeed,
@@ -425,7 +426,13 @@ export class ArduinoEsp32Provider implements BuildProvider {
     const symbols = nm.stdout.split('\n').map((l) => l.split(' ')[0] ?? '');
     const libraries =
       result.builder_result?.used_libraries?.map((l) => l.name ?? '').filter(Boolean) ??
-      safeList(d('build/libraries'));
+      safeList(job.dir, ['build', 'libraries']);
+    // SEC: a listing the sandbox tampered with fails the build: the list decides which used
+    // libraries are reported unsupported, so dropping names silently would fail open.
+    if (!libraries) {
+      logSandboxRejection('arduino.libraries', 'not_regular');
+      return this.internal('sandbox output rejected', '');
+    }
 
     return {
       ok: true,
@@ -468,12 +475,44 @@ function firstLine(text: string): string {
   return text.split('\n')[0]!.trim();
 }
 
-function safeList(dir: string): string[] {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
+/** Library directory names arduino-cli copies into build/libraries (spaces occur in names). */
+const LIBRARY_DIR = /^[A-Za-z0-9][A-Za-z0-9._ +-]{0,127}$/;
+export const LIBRARY_LIST_MAX = 256;
+
+/**
+ * The library directories of a build (`build/libraries`, written by the sandboxed compile).
+ * Missing: none (as before). null: rejected - not a real directory (a symlink included), swapped
+ * while listed, more than LIBRARY_LIST_MAX entries, or a name that is not a library name.
+ */
+export function safeList(base: string, parts: string[]): string[] | null {
+  // Every component below the job directory must be a real directory (no symlinked `build`).
+  let dir = base;
+  let before;
+  for (const part of parts) {
+    dir = join(dir, part);
+    try {
+      before = lstatSync(dir);
+    } catch {
+      return [];
+    }
+    if (!before.isDirectory()) return null;
   }
+  if (!before) return null;
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  let after;
+  try {
+    after = lstatSync(dir);
+  } catch {
+    return null;
+  }
+  if (!after.isDirectory() || after.dev !== before.dev || after.ino !== before.ino) return null;
+  if (names.length > LIBRARY_LIST_MAX || !names.every((n) => LIBRARY_DIR.test(n))) return null;
+  return names;
 }
 
 function sizesOf(out: string): Pick<ProviderOutput, 'sizes'> {
