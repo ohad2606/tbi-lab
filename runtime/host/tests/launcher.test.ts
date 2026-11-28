@@ -5,7 +5,16 @@
  * up to 100 rounds): the Session Host's one event loop - every other user's ticks, commands and
  * event streams - stood still meanwhile. The wait is asynchronous now.
  */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -121,5 +130,69 @@ describe('systemd launcher', () => {
   it('no exit record: an exit status from systemd, or nothing when QEMU never ran', async () => {
     expect(await endWithoutRecord('ExecMainCode=1\nExecMainStatus=4')).toEqual([4, null]);
     expect(await endWithoutRecord('ExecMainCode=0\nExecMainStatus=0')).toEqual([null, null]);
+  });
+
+  // SEC (directive 2026-11-28-2306 item 1): the session directory is the runtime unit's too.
+  const launchIn = (dir: string, show = 'ExecMainCode=2\nExecMainStatus=9') => {
+    const launch = systemdLauncher({
+      unit: 'tbi-test-qemu',
+      systemctl: fakeSystemctl(0, show),
+      cgroupDir: () => '/nonexistent',
+    });
+    const proc = launch({
+      qemu: '/unused',
+      args: [],
+      dir,
+      flash: join(dir, 'flash.bin'),
+      bridgePath: join(dir, 'bridge.sock'),
+      tickUs: 1000,
+      stressMainLoop: false,
+    });
+    const chunks: Buffer[] = [];
+    proc.stderr!.on('data', (c: Buffer) => chunks.push(c));
+    return new Promise<{ end: [number | null, NodeJS.Signals | null]; stderr: Buffer }>((resolve) =>
+      proc.on('close', (code, signal) =>
+        setImmediate(() => resolve({ end: [code, signal], stderr: Buffer.concat(chunks) })),
+      ),
+    );
+  };
+  const secretFile = () => {
+    const root = mkdtempSync(join(tmpdir(), 'launcher-secret-'));
+    dirs.push(root);
+    const p = join(root, 'secret');
+    writeFileSync(p, 'exited 0\nTOP-SECRET');
+    return p;
+  };
+
+  it('runtime.exit as a symlink reads as no record (the systemd fallback)', async () => {
+    const dir = sessionDir(null);
+    symlinkSync(secretFile(), join(dir, 'runtime.exit'));
+    expect((await launchIn(dir)).end).toEqual([null, 'SIGKILL']);
+  });
+
+  it('runtime.exit over 64 bytes reads as no record', async () => {
+    const dir = sessionDir(`exited 0${' '.repeat(64)}\n`);
+    expect((await launchIn(dir)).end).toEqual([null, 'SIGKILL']);
+  });
+
+  it('runtime.stderr: the first 64 KiB of a large file; a symlink reads as empty', async () => {
+    const big = sessionDir();
+    writeFileSync(join(big, 'runtime.stderr'), Buffer.alloc(200 * 1024, 0x41));
+    expect((await launchIn(big)).stderr.length).toBe(64 * 1024);
+    const linked = sessionDir();
+    symlinkSync(secretFile(), join(linked, 'runtime.stderr'));
+    const r = await launchIn(linked);
+    expect(r.stderr.length).toBe(0);
+    expect(r.end).toEqual([0, null]);
+  });
+
+  it('runtime.env planted as a symlink is replaced, never written through', async () => {
+    const dir = sessionDir();
+    const secret = secretFile();
+    symlinkSync(secret, join(dir, 'runtime.env'));
+    await launchIn(dir);
+    expect(readFileSync(secret, 'utf8')).toBe('exited 0\nTOP-SECRET');
+    expect(readFileSync(join(dir, 'runtime.env'), 'utf8')).toBe('TBI_TICK_US=1000\n');
+    expect(lstatSync(join(dir, 'runtime.env')).isFile()).toBe(true);
   });
 });

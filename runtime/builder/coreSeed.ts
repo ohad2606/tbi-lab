@@ -23,6 +23,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmod, cp, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { canonicalJson } from '@tbi-lab/domain';
+import { logSandboxRejection, type SandboxFileCode } from '../harness/sandboxFile.js';
 
 /** Bump when the seed's layout or harvesting rule changes. */
 export const CORE_SEED_FORMAT = 1;
@@ -92,6 +93,54 @@ export async function applyCoreSeed(
 }
 
 /**
+ * Bounds of a harvested seed's source. Measured (this host's arduino-cli cache, the pinned
+ * Arduino-ESP32 core of a curated build): `core` ~6.2 MB in 123 entries, `build.options.json`
+ * ~0.5 KiB - each bound is at least 10x that.
+ */
+export const SEED_MAX_BYTES = 64 * 1024 * 1024;
+export const SEED_MAX_ENTRIES = 2000;
+export const SEED_OPTIONS_MAX_BYTES = 64 * 1024;
+
+/**
+ * Why `buildDir`'s seed entries must not be harvested, or null: the build directory and every
+ * directory below `core` are real directories (no symlink, the same inode before and after the
+ * listing), every other entry is a regular file with one link, `build.options.json` is at most
+ * SEED_OPTIONS_MAX_BYTES and the whole is within SEED_MAX_BYTES / SEED_MAX_ENTRIES.
+ * (The job's step units have all ended by now, so nothing in the sandbox still writes here.)
+ */
+export async function seedSourceRejection(buildDir: string): Promise<SandboxFileCode | null> {
+  try {
+    if (!(await lstat(buildDir)).isDirectory()) return 'not_regular';
+    const options = await lstat(join(buildDir, 'build.options.json'));
+    if (!options.isFile() || options.nlink !== 1) return 'not_regular';
+    if (options.size > SEED_OPTIONS_MAX_BYTES) return 'too_large';
+    let bytes = options.size;
+    let entries = 1;
+    const stack = [join(buildDir, 'core')];
+    while (stack.length) {
+      const dir = stack.pop()!;
+      const before = await lstat(dir);
+      if (!before.isDirectory()) return 'not_regular';
+      const names = await readdir(dir);
+      const after = await lstat(dir);
+      if (!after.isDirectory() || after.dev !== before.dev || after.ino !== before.ino)
+        return 'not_regular';
+      for (const name of names) {
+        if (++entries > SEED_MAX_ENTRIES) return 'too_large';
+        const p = join(dir, name);
+        const st = await lstat(p);
+        if (st.isDirectory()) stack.push(p);
+        else if (!st.isFile() || st.nlink !== 1) return 'not_regular';
+        else if ((bytes += st.size) > SEED_MAX_BYTES) return 'too_large';
+      }
+    }
+    return null;
+  } catch {
+    return 'missing';
+  }
+}
+
+/**
  * After a successful build of a curated source: keep its core objects as the seed for `key`
  * (no-op when one exists). Written aside and renamed into place, so a seed is never partial.
  */
@@ -103,6 +152,13 @@ export async function harvestCoreSeed(
   if (await complete(seeds, key)) return false;
   for (const entry of SEED_ENTRIES)
     if (!(await lstat(join(buildDir, entry)).catch(() => null))) return false;
+  // SEC: the build directory was the sandbox's. Copy only a tree of plain files and directories
+  // within bounds; anything else harvests no seed (the build itself is unaffected).
+  const rejected = await seedSourceRejection(buildDir);
+  if (rejected) {
+    logSandboxRejection('coreSeed', rejected);
+    return false;
+  }
   const tmp = join(seeds, `.tmp-${randomBytes(6).toString('hex')}`);
   try {
     for (const entry of SEED_ENTRIES)

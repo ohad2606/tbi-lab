@@ -24,6 +24,7 @@ import {
 import { GLOBAL, Grants } from '../grants.js';
 import { verifyTicket } from '../../identity/ticket.js';
 import { FakeProvider, fakeImage, sketch, tempDir } from './support.js';
+import { liveSandboxDirs } from '../runner.js';
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -205,6 +206,25 @@ describe('BuildService', () => {
     void d;
     await service.whenIdle(); // the stalled build times out; the queue drains
     expect(provider.builds).toBe(4);
+  });
+
+  it('SEC: a job directory whose sandbox may still run is left for the next sweep', async () => {
+    const { service, provider, work } = setup();
+    provider.build = async (job) => {
+      liveSandboxDirs.add(job.dir);
+      return {
+        ok: false,
+        failure: 'internal',
+        diagnostics: [],
+        log: { text: '', truncated: false },
+      };
+    };
+    const result = await finish(service, service.submit(sketch('live'), A));
+    expect(result.ok).toBe(false);
+    expect(readdirSync(work)).toHaveLength(1);
+    liveSandboxDirs.clear();
+    await service.sweep();
+    expect(readdirSync(work)).toHaveLength(0);
   });
 
   it('a build over the hard timeout is stopped and reported; the job directory is removed', async () => {

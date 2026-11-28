@@ -9,8 +9,9 @@
  * are still stored once). A lease issues a run ticket for the Session Host.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, lstat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, opendir, readdir, rm, lstat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { logSandboxRejection, readSandboxFile, SandboxFileError } from '../harness/sandboxFile.js';
 import { checkRequestFiles, requestKey, requestLibraries } from './libraries.js';
 import {
   RequestError,
@@ -20,6 +21,7 @@ import {
   type BuildStatus,
 } from './protocol.js';
 import { PREWARM_ATTEMPTS } from './prewarm.js';
+import { liveSandboxDirs } from './runner.js';
 import type { Principal } from '../identity/principal.js';
 import { isAuthorized, type AccessView, type EmailTag } from '../identity/access.js';
 import { signTicket, type TicketFeatures } from '../identity/ticket.js';
@@ -706,14 +708,16 @@ export class BuildService {
       reason = 'timeout';
       abort.abort();
     }, this.limits.timeoutMs);
-    const watchdog = setInterval(() => {
-      void treeBytes(dir).then((bytes) => {
+    const watchdog = setInterval(
+      skipWhileRunning(async () => {
+        const bytes = await treeBytes(dir);
         if (bytes > this.limits.maxTempBytes && !abort.signal.aborted) {
           reason = 'storage_limit';
           abort.abort();
         }
-      });
-    }, this.limits.watchdogMs);
+      }),
+      this.limits.watchdogMs,
+    );
     let out: ProviderOutput;
     try {
       // Revoked before the compile started: no compile at all.
@@ -744,8 +748,22 @@ export class BuildService {
         };
         // The job's output is untrusted (it comes out of the sandbox): only a well-formed
         // merged image is published, and the store computes its identity itself.
-        const bytes = await readFile(out.imagePath);
-        if (!isMergedImage(bytes))
+        // SEC: read only from the job directory itself, without following a planted link, and
+        // only a regular file of exactly a merged image's size.
+        let bytes: Buffer | null = null;
+        if (dirname(out.imagePath) === dir)
+          try {
+            bytes = await readSandboxFile(dir, basename(out.imagePath), {
+              maxBytes: MERGED_IMAGE_BYTES,
+              exactBytes: MERGED_IMAGE_BYTES,
+            });
+          } catch (e) {
+            logSandboxRejection(
+              'builder.image',
+              e instanceof SandboxFileError ? e.code : 'not_regular',
+            );
+          }
+        if (!bytes || !isMergedImage(bytes))
           return this.failed(r, 'internal', 'Build service: the build produced no valid image.', 0);
         // Review N4: a revocation can land after the compile finished (during the reads and
         // writes below). Checked again right before publishing and right before the grant: a
@@ -775,7 +793,8 @@ export class BuildService {
     } finally {
       clearTimeout(timer);
       clearInterval(watchdog);
-      await rm(dir, { recursive: true, force: true });
+      // SEC: a directory whose sandbox may still run is left for the next start's sweep.
+      if (!liveSandboxDirs.has(dir)) await rm(dir, { recursive: true, force: true });
     }
     const buildMs = Date.now() - started;
     if (reason === 'account_disabled') return this.cancelled(r, started);
@@ -806,32 +825,70 @@ export class BuildService {
   }
 }
 
-/** A merged Classic ESP32 flash image: exactly 4 MiB, ESP image headers at 0x1000 and 0x10000. */
-export function isMergedImage(b: Buffer): boolean {
-  return b.length === 4 * 1024 * 1024 && b[0x1000] === 0xe9 && b[0x10000] === 0xe9;
+/** A tick function that does nothing while the previous call of `task` is still running. */
+export function skipWhileRunning(task: () => Promise<void>): () => void {
+  let running = false;
+  return () => {
+    if (running) return;
+    running = true;
+    void task().finally(() => {
+      running = false;
+    });
+  };
 }
 
-/** Total size of a directory tree (bytes); symlinks are not followed. */
+/** A merged Classic ESP32 flash image is exactly 4 MiB. */
+export const MERGED_IMAGE_BYTES = 4 * 1024 * 1024;
+
+/** A merged Classic ESP32 flash image: exactly 4 MiB, ESP image headers at 0x1000 and 0x10000. */
+export function isMergedImage(b: Buffer): boolean {
+  return b.length === MERGED_IMAGE_BYTES && b[0x1000] === 0xe9 && b[0x10000] === 0xe9;
+}
+
+/**
+ * treeBytes' bounds. A real job tree (sketch, libraries, arduino-cli build and cache directories)
+ * holds a few thousand entries a handful of levels deep; the sandbox may write far more.
+ */
+export const TREE_MAX_ENTRIES = 200_000;
+export const TREE_MAX_DEPTH = 64;
+
+/**
+ * Total size of a directory tree (bytes); symlinks are not followed. SEC: each directory is
+ * lstat-ed, opened, and lstat-ed again (same device and inode), so a directory the sandbox swaps
+ * for a symlink between the checks is skipped, never walked. A tree beyond TREE_MAX_ENTRIES or
+ * TREE_MAX_DEPTH reads as Infinity (over every storage limit).
+ */
 export async function treeBytes(dir: string): Promise<number> {
   let total = 0;
-  const stack = [dir];
+  let entries = 0;
+  const stack: [string, number][] = [[dir, 0]];
   while (stack.length) {
-    const d = stack.pop()!;
-    let names: string[];
+    const [d, depth] = stack.pop()!;
+    if (depth > TREE_MAX_DEPTH) return Infinity;
     try {
-      names = await readdir(d);
-    } catch {
-      continue;
-    }
-    for (const n of names) {
-      const p = join(d, n);
+      const before = await lstat(d);
+      if (!before.isDirectory()) continue;
+      const handle = await opendir(d);
       try {
-        const st = await lstat(p);
-        if (st.isDirectory()) stack.push(p);
-        else total += st.size;
-      } catch {
-        // removed meanwhile
+        const after = await lstat(d);
+        if (!after.isDirectory() || after.dev !== before.dev || after.ino !== before.ino) continue;
+        for await (const ent of handle) {
+          if (++entries > TREE_MAX_ENTRIES) return Infinity;
+          const p = join(d, ent.name);
+          try {
+            const st = await lstat(p);
+            if (st.isDirectory()) stack.push([p, depth + 1]);
+            else total += st.size;
+          } catch {
+            // removed meanwhile
+          }
+        }
+      } finally {
+        // `for await` closes the handle when it completes; close it on the early paths.
+        await handle.close().catch(() => {});
       }
+    } catch {
+      // removed meanwhile
     }
   }
   return total;

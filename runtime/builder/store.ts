@@ -121,11 +121,6 @@ export class ArtifactStore {
     return this.manifests.get(sha);
   }
 
-  /** Publish bytes from a file the service produced; returns the service-computed identity. */
-  async publishFile(path: string, origin: ArtifactInfo['origin']) {
-    return this.publish(await readFile(path), origin);
-  }
-
   /** Publish bytes. The identity is computed here, never taken from a client. */
   async publish(bytes: Buffer, origin: ArtifactInfo['origin']): Promise<ArtifactInfo> {
     const sha = createHash('sha256').update(bytes).digest('hex');

@@ -18,7 +18,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
+  lstatSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -452,7 +452,7 @@ export class HostSession {
     if (!existsSync(this.dir)) return 0;
     return readdirSync(this.dir).reduce((n, f) => {
       try {
-        return n + statSync(join(this.dir, f)).size;
+        return n + lstatSync(join(this.dir, f)).size;
       } catch {
         return n;
       }
