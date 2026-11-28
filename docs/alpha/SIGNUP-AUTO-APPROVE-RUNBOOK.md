@@ -151,6 +151,63 @@ Check the directory (expected answer: `tbi-admin:tbi-adminio 700 directory`):
 sudo stat -c '%U:%G %a %F' /var/lib/<N>-admin-auto
 ```
 
+### Owner checks on Alpha before any flag (BETA-G1 precondition 5)
+
+Owner-run only, on Alpha, with the owner's approval for this phase. Everything below is read-only except the steps
+marked **root step**. Use placeholders as written (`<N>` instance name, `<uid>`, `<name>`); never print the
+contents of a key, token or secret file (list paths, owners and modes only). Record each result in the private ops
+repository. **Any unexplained result is NO-GO: no flag is set.**
+
+1. **systemd version (NO-GO gate).** `systemctl --version`: the first line must say **257** or later. Below 257:
+   NO-GO (`PrivatePIDs=` would be ignored; the `ExecStart` wrapper refuses to start, by design).
+2. **Rendered unit, no leftovers.** In the rendered file (`systemctl cat tbi-signup.service`): `ExecStart=` contains
+   the PID test as `"$$$$"` (systemd turns `$$` into one `$`), and `systemctl show -p ExecStart tbi-signup.service`
+   shows the shell argument with `"$$" != 1`. A single `$`, a number in its place or a missing test is NO-GO. No
+   `@UPPER_CASE@` placeholder is left, in particular `@TELEGRAM_EGRESS_ALLOW@` (search the rendered file for the
+   pattern `@[A-Z_]*@`; the `SystemCallFilter=` group names such as `@system-service` are lower case and expected).
+3. **`systemd-analyze security tbi-signup.service`** on the rendered, installed unit. Record the score and explain
+   every line not marked as safe (green) in the record: why it is needed (for example `AF_INET`/`AF_INET6` for the
+   messaging provider, the store write path, the shared `User=`) or what mitigates it. A line nobody can explain is
+   NO-GO until it is either fixed in a reviewed deploy change or explained.
+4. **Readable files outside the masks.** From the check unit (the same rendered file with only `ExecStart=`
+   replaced, see the negative check above; **root step** to install and start it, remove it afterwards), run as
+   its user:
+   `find /etc /var /opt /srv -readable -type f -printf '%u:%g %m %p\n' 2>/dev/null`
+   Paths, owners and modes only: never `cat` or copy a file it finds. Look for anything secret-like (keys, tokens,
+   `.env`, credentials, backups, other services' state, database files). Every such path must be added as a mask
+   (`InaccessiblePaths=` without `-`, in a reviewed drop-in) or have its mode fixed by its owner before any flag.
+5. **Live symlink and FIFO refusal on the store** (**root step**, from the check unit, as its user, in
+   `/var/lib/tbi-signup`). Pick a throwaway name that is not a 26-character request id and not a 64-hex `.mark`, for
+   example `zz-check-<date>.json`: create a symlink of that name to a file outside the store and a FIFO of a second
+   throwaway name; confirm `stat` shows them as a link and a FIFO and that the admin log shows no crash and no hang
+   during the next admin page load; then remove **only those two names** (`rm -- <name>`). Never touch, move or
+   rename any other file in the store. The unit tests (`runtime/admin/tests/signup-store-nofollow.test.ts`) cover the
+   refusal of a symlinked or FIFO record, marker and `audit.log`; this step proves only that the live store
+   directory and its owner/mode match what the tests assume.
+6. **Unit equality before any flag.** Every `TBI_SIGNUP_*` flag that enables the intake or auto-approval stays
+   off until `systemctl show tbi-signup.service` and `systemctl show tbi-signup-check.service` differ only in the
+   fields listed in the negative check above (`ExecStart*`, name-derived fields, state and timestamps). Any other
+   difference: NO-GO.
+7. **After any admin restart** (deploy, upgrade, crash): verify the intake stopped with it
+   (`systemctl is-active tbi-signup.service` is not `active`; `BindsTo=`). Start it by hand (`systemctl start`,
+   **root step**) only after repeating the negative check. Never add `Restart=` (or `Upholds=`) to the intake as a
+   workaround: an automatic start after the admin recreated its `/run` paths would run without their masks.
+
+### Audit log growth, rotation and archival
+
+`/var/lib/tbi-signup/audit.log` is append-only and has no automatic rotation. The delete lookup (K12
+`already_deleted`) reads it **backwards from the end, at most 16 MiB** (`AUDIT_SCAN_MAX_BYTES` in
+`runtime/admin/signup/store.ts`). For a request whose record is gone and whose newest `delete` line is further
+back than that, or absent from a log larger than that, the owner's delete answers `incomplete` (fail closed:
+never `not_found` or `already_deleted`), and the log says `stage=history (audit_scan_cap)`. Old ids are then
+answered `incomplete` although they may be fully deleted.
+
+When the log nears the cap (check its size with `stat -c %s`), the owner archives it (**root step**, admin and
+intake stopped): move it to a dated name in a root-only archive directory outside the store (0700, never deleted;
+it is the deletion record), and start the services again (a new empty log is created on the next line). After
+archival, an old id's deletion is answered from the archive by hand (`grep -F ' <id> delete ' <archive>`, prints
+one id's lines only), never by a retry that assumes `not_found`. Do not truncate or edit the live log in place.
+
 ## Enable
 
 1. Create the drop-in `/etc/systemd/system/<N>-admin.service.d/auto-approve.conf` (root-owned, 0644), using
