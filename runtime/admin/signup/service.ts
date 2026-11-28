@@ -17,6 +17,7 @@ import type { SignupNotifier } from './notify.js';
 import { MailCapError, MailPausedError } from './mailGate.js';
 import { isQuiet, nextSendAt, type QuietWindow } from './quietHours.js';
 import type { EmailSender } from './email.js';
+import type { CapCondition } from './summaryNotify.js';
 import { serialById } from './locks.js';
 import { PendingStore, StoreError, type DeleteOutcome, type SignupRecord } from './store.js';
 import { validateSignup, type SignupInput } from './validate.js';
@@ -52,6 +53,8 @@ export interface IntakeDeps {
   log?: (line: string) => void;
   /** BETA-G1 s8: the browser route (`POST /signup/web`); absent = the route does not exist. */
   web?: WebIntakeDeps;
+  /** A global cap or the web store cap was hit (owner alert); must not do I/O. */
+  capHit?: (cap: CapCondition) => void;
   /** K12: funnel counters (`signup_submitted`, `signup_form_view`); null / unset = off. */
   counters?: FunnelSink | null;
   /**
@@ -121,6 +124,15 @@ const webAuthError = (r: Exclude<TokenFailure, 'too_fast'>): string =>
 
 export class SignupIntake {
   constructor(private readonly d: IntakeDeps) {}
+
+  /** The answer never depends on the alert: any failure is one class line. */
+  private capHit(cap: CapCondition): void {
+    try {
+      this.d.capHit?.(cap);
+    } catch (e) {
+      this.d.log?.(`signup: cap alert failed (${errorClass(e)})`);
+    }
+  }
 
   /** `source` is the proxy-asserted client key; `body` is the raw, already size-capped body. */
   async submit(
@@ -261,6 +273,7 @@ export class SignupIntake {
     const g = w.globalRate.take('all');
     if (!g.ok) {
       refuse('global_limit');
+      this.capHit('webCap');
       return { status: 429, error: 'rate_limited', retryAfterMs: g.retryAfterMs };
     }
     if (!w.nonces.take(t.nonce, now)) {
@@ -339,6 +352,7 @@ export class SignupIntake {
     const g = v.verifyGlobal.take('all');
     if (!g.ok) {
       refuse('global_limit');
+      this.capHit('verifyGlobalCap');
       return { status: 429, error: 'rate_limited', retryAfterMs: g.retryAfterMs };
     }
     const id = m[1]!;
@@ -396,6 +410,7 @@ export class SignupIntake {
     const g = v.resendGlobal.take('all');
     if (!g.ok) {
       refuse('global_limit');
+      this.capHit('resendGlobalCap');
       return { status: 429, error: 'rate_limited', retryAfterMs: g.retryAfterMs };
     }
     if (!w.nonces.take(t.nonce, now)) {
@@ -447,6 +462,7 @@ export class SignupIntake {
       count(this.d.counters, 'signup_submitted');
     } catch (e) {
       this.d.log?.(`signup: store failed (${e instanceof StoreError ? e.code : errorClass(e)})`);
+      if (origin && e instanceof StoreError && e.code === 'full') this.capHit('webFull');
       return 'unavailable';
     }
     if (this.d.notifier && isQuiet(now, this.d.quiet ?? null)) {

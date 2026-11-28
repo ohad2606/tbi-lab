@@ -22,7 +22,7 @@
  *                                 `source_header_missing` (they share the proxy's rate bucket)
  *   TBI_SIGNUP_NOTIFY             G1-AUTO-VERIFY slice 4b: `summary` = no alert per request; the
  *                                 morning summary and alerts from the admin's counts file instead
- *                                 (summaryNotify.ts). Unset / empty = one alert per request; any
+ *                                 (summaryNotify.ts), including the intake's global-cap alerts. Unset / empty = one alert per request; any
  *                                 other value = refusal to start
  *   TBI_SIGNUP_WEB                BETA-G1 s8: exactly `1` adds the browser route (`GET /signup/form-token`,
  *                                 `POST /signup/web`); unset / empty / `0` = off (both paths 404); any
@@ -53,7 +53,7 @@ import { parseQuiet, type QuietWindow } from './quietHours.js';
 import { readSecretFile } from './secret-file.js';
 import { SignupIntake } from './service.js';
 import { PendingStore } from './store.js';
-import { SummaryNotifier } from './summaryNotify.js';
+import { CapLatch, SummaryNotifier } from './summaryNotify.js';
 import { deriveWebKey, parseOrigins, WEB_TOKEN_TTL_MS } from './web.js';
 
 export interface IntakeConfig {
@@ -248,6 +248,8 @@ export async function startIntake(
     adminLink: c.adminLink,
     fetch: io.fetch,
   });
+  // Global-cap alerts exist only with the summary notifier (the same switch).
+  const caps = c.notify === 'summary' ? new CapLatch(now) : null;
   const summary =
     c.notify === 'summary'
       ? new SummaryNotifier({
@@ -256,6 +258,7 @@ export async function startIntake(
           quiet: c.quiet ?? null,
           now,
           log: io.log,
+          caps: caps!,
         })
       : null;
   const intake = new SignupIntake({
@@ -269,6 +272,7 @@ export async function startIntake(
     nonces: new NonceCache(),
     log: io.log,
     counters: io.counters ?? null,
+    ...(caps ? { capHit: (cap) => caps.note(cap) } : {}),
     ...(c.web
       ? {
           web: {
