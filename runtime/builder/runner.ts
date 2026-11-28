@@ -14,7 +14,7 @@
  * from the real job directory. Both views give bit-identical images (prefix maps, Phase 0).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, rm } from 'node:fs/promises';
+import { chmod, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   logSandboxRejection,
@@ -100,6 +100,55 @@ export interface SandboxOptions {
   unit: string;
   /** How `systemctl` is invoked (tests may substitute). */
   systemctl?: string;
+  /** Longest wait for the blocking stop that follows every step (default STOP_TIMEOUT_MS). */
+  stopTimeoutMs?: number;
+}
+
+/** Above the template's TimeoutStopSec (5 s) for both the kill and ExecStopPost. */
+export const STOP_TIMEOUT_MS = 30_000;
+
+/**
+ * SEC: job directories whose step unit could not be confirmed stopped. The sandbox may still be
+ * running there, so nothing in them is read or removed; the sweep of the next start (after its
+ * `stopAll`) removes them.
+ */
+export const liveSandboxDirs = new Set<string>();
+
+/** Blocking `systemctl stop` (a no-op on an inactive unit): true only when it succeeded. */
+function stopAndWait(systemctl: string, unit: string, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const c = spawn(systemctl, ['stop', unit], {
+      stdio: 'ignore',
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+    });
+    c.on('error', () => resolve(false));
+    c.on('close', (code) => resolve(code === 0));
+  });
+}
+
+/**
+ * Remove one step file: a plain unlink, never recursive. False when the name cannot be unlinked
+ * (a planted directory); the error, which carries a path, goes nowhere.
+ */
+async function unlinkStepFile(dir: string, name: string): Promise<boolean> {
+  try {
+    await unlink(join(dir, name));
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
+function rejectedResult(): RunResult {
+  return {
+    code: null,
+    signal: null,
+    stdout: '',
+    stderr: SANDBOX_OUTPUT_REJECTED,
+    truncated: false,
+    aborted: true,
+  };
 }
 
 /** Stop all running instances of a template unit (`<prefix>@*.service`). */
@@ -144,12 +193,20 @@ export class SandboxToolRunner implements ToolRunner {
     await chmod(realJobDir, 0o770);
   }
 
-  async run(realJobDir: string, file: string, args: string[], opts: ToolRunOptions) {
+  async run(
+    realJobDir: string,
+    file: string,
+    args: string[],
+    opts: ToolRunOptions,
+  ): Promise<RunResult> {
     const job = basename(realJobDir);
     if (!JOB_NAME.test(job)) throw new Error(`bad job directory name: ${job}`);
     const unit = `${this.opts.unit}@${job}.service`;
-    for (const f of [STEP_REPORT, STEP_STDOUT, STEP_STDERR])
-      await rm(join(realJobDir, f), { force: true, recursive: true });
+    for (const f of [STEP_SPEC, STEP_REPORT, STEP_STDOUT, STEP_STDERR])
+      if (!(await unlinkStepFile(realJobDir, f))) {
+        logSandboxRejection('builder.step', 'not_regular');
+        return rejectedResult();
+      }
     const spec: StepSpec = {
       file,
       args,
@@ -173,6 +230,16 @@ export class SandboxToolRunner implements ToolRunner {
       c.on('close', (code) => resolve(code));
     });
     opts.signal.removeEventListener('abort', stop);
+    // SEC: `start` can return while the unit is still stopping (the abort's stop is not awaited):
+    // wait for a stop of our own before anything in the job directory is read or removed.
+    const timeoutMs = this.opts.stopTimeoutMs ?? STOP_TIMEOUT_MS;
+    if (!(await stopAndWait(this.systemctl, unit, timeoutMs))) {
+      liveSandboxDirs.add(realJobDir);
+      process.stdout.write(
+        `${JSON.stringify({ event: 'sandbox_stop_failed', site: 'builder.step' })}\n`,
+      );
+      return rejectedResult();
+    }
     // SEC: the step's files come out of the sandbox. Missing reads as '' (as before); anything
     // else that is not a regular file within its limit aborts the step with a fixed text.
     let rejected = false;
@@ -197,15 +264,13 @@ export class SandboxToolRunner implements ToolRunner {
     }
     const stdout = await read(STEP_STDOUT, outputCap);
     const stderr = await read(STEP_STDERR, outputCap);
-    const result: RunResult = rejected
-      ? {
-          code: null,
-          signal: null,
-          stdout: '',
-          stderr: SANDBOX_OUTPUT_REJECTED,
-          truncated: false,
-          aborted: true,
-        }
+    for (const f of [STEP_SPEC, STEP_REPORT, STEP_STDOUT, STEP_STDERR])
+      if (!(await unlinkStepFile(realJobDir, f))) {
+        if (!rejected) logSandboxRejection('builder.step', 'not_regular');
+        rejected = true;
+      }
+    return rejected
+      ? rejectedResult()
       : {
           code: report?.code ?? null,
           signal: (report?.signal as NodeJS.Signals | null) ?? null,
@@ -215,8 +280,5 @@ export class SandboxToolRunner implements ToolRunner {
           truncated: report?.truncated ?? false,
           aborted: aborted || (report === null && started !== 0),
         };
-    for (const f of [STEP_SPEC, STEP_REPORT, STEP_STDOUT, STEP_STDERR])
-      await rm(join(realJobDir, f), { force: true, recursive: true });
-    return result;
   }
 }

@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { safeList, LIBRARY_LIST_MAX } from '../arduino.js';
 import { harvestCoreSeed, SEED_MAX_ENTRIES, seedSourceRejection } from '../coreSeed.js';
 import {
+  liveSandboxDirs,
   SANDBOX_OUTPUT_REJECTED,
   SandboxToolRunner,
   STEP_REPORT,
@@ -26,7 +27,7 @@ import {
   STEP_STDOUT,
   stepOutputCap,
 } from '../runner.js';
-import { TREE_MAX_DEPTH, treeBytes } from '../service.js';
+import { skipWhileRunning, TREE_MAX_DEPTH, treeBytes } from '../service.js';
 
 const SECRET = 'TOP-SECRET-0123456789';
 const dirs: string[] = [];
@@ -49,7 +50,7 @@ const hasMkfifo = (() => {
 })();
 
 /** A job directory and a fake systemctl whose `start` runs `step` (shell) inside it. */
-function jobWith(step: string) {
+function jobWith(step: string, stopStep = ':', stopTimeoutMs?: number) {
   const root = tmp();
   const job = join(root, 'job-abc123');
   mkdirSync(job);
@@ -63,12 +64,18 @@ cd "${job}" || exit 1
 case "$1" in
   start) ${step}
     exit 0 ;;
+  stop) ${stopStep}
+    ;;
   *) exit 0 ;;
 esac
 `,
   );
   chmodSync(script, 0o755);
-  const runner = new SandboxToolRunner({ unit: 'tbi-test-job', systemctl: script });
+  const runner = new SandboxToolRunner({
+    unit: 'tbi-test-job',
+    systemctl: script,
+    ...(stopTimeoutMs ? { stopTimeoutMs } : {}),
+  });
   const run = (maxOutputBytes = 1024) =>
     runner.run(job, '/opt/tbi-arduino/arduino-cli', [], {
       cwd: '/job',
@@ -155,6 +162,84 @@ describe('SandboxToolRunner reads the step files safely', () => {
     symlinkSync(secret, join(job, STEP_SPEC));
     await run();
     expect(readFileSync(secret, 'utf8')).toBe(SECRET);
+  });
+});
+
+describe('SandboxToolRunner stops the unit before touching the step files', () => {
+  it('awaits a slow stop before any read or removal', async () => {
+    // While stopping, the "sandbox" still writes: only a read after the stop sees `late`.
+    const { job, run } = jobWith(
+      `${REPORT}; printf early > .step-stdout; echo start >> ../order`,
+      `echo stop-begin >> ../order; sleep 0.3
+       [ -f ${STEP_SPEC} ] && [ -f .step-stdout ] && echo files-present >> ../order
+       printf late > .step-stdout; echo stop-end >> ../order`,
+    );
+    const r = await run();
+    expect(r).toMatchObject({ code: 0, stdout: 'late', aborted: false });
+    expect(
+      readFileSync(join(job, '..', 'order'), 'utf8')
+        .split('\n')
+        .filter(Boolean),
+    ).toEqual(['start', 'stop-begin', 'files-present', 'stop-end']);
+    expect(existsSync(join(job, '.step-stdout'))).toBe(false);
+    expect(liveSandboxDirs.has(job)).toBe(false);
+  });
+
+  it.each([
+    ['fails', 'exit 1', undefined],
+    ['times out', 'exec sleep 5', 200],
+  ])('a stop that %s: step rejected, files untouched', async (_name, stopStep, timeout) => {
+    const lines = captureLog();
+    const { job, run } = jobWith(`${REPORT}; printf out > .step-stdout`, stopStep, timeout);
+    const r = await run();
+    expect(r).toMatchObject({
+      code: null,
+      aborted: true,
+      stdout: '',
+      stderr: SANDBOX_OUTPUT_REJECTED,
+    });
+    for (const f of [STEP_SPEC, STEP_REPORT, STEP_STDOUT])
+      expect(existsSync(join(job, f))).toBe(true);
+    expect(lines).toEqual(['{"event":"sandbox_stop_failed","site":"builder.step"}\n']);
+    expect(liveSandboxDirs.has(job)).toBe(true);
+    liveSandboxDirs.delete(job);
+  });
+
+  it.each([STEP_SPEC, STEP_REPORT, STEP_STDOUT])(
+    'a directory planted as %s is rejected, not removed, no path anywhere',
+    async (name) => {
+      const lines = captureLog();
+      const { job, run } = jobWith(
+        `${REPORT}; rm -f ${name}; mkdir ${name}; echo x > ${name}/keep`,
+      );
+      const r = await run();
+      expect(r).toMatchObject({ aborted: true, stderr: SANDBOX_OUTPUT_REJECTED });
+      expect(existsSync(join(job, name, 'keep'))).toBe(true);
+      expect(JSON.stringify(r) + lines.join('')).not.toContain(job);
+      // Still there at the next step: rejected before it starts, without a thrown fs error.
+      expect(await run()).toEqual(r);
+      expect(JSON.stringify(lines)).not.toContain(job);
+    },
+  );
+});
+
+describe('the storage watchdog', () => {
+  it('skips a tick while the previous walk is in flight', async () => {
+    let calls = 0;
+    let finish = () => {};
+    const tick = skipWhileRunning(() => {
+      calls++;
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
+    tick();
+    tick();
+    tick();
+    expect(calls).toBe(1);
+    finish();
+    await new Promise((r) => setImmediate(r));
+    tick();
+    expect(calls).toBe(2);
+    finish();
   });
 });
 

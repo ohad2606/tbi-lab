@@ -21,6 +21,7 @@ import {
   type BuildStatus,
 } from './protocol.js';
 import { PREWARM_ATTEMPTS } from './prewarm.js';
+import { liveSandboxDirs } from './runner.js';
 import type { Principal } from '../identity/principal.js';
 import { isAuthorized, type AccessView, type EmailTag } from '../identity/access.js';
 import { signTicket, type TicketFeatures } from '../identity/ticket.js';
@@ -707,14 +708,16 @@ export class BuildService {
       reason = 'timeout';
       abort.abort();
     }, this.limits.timeoutMs);
-    const watchdog = setInterval(() => {
-      void treeBytes(dir).then((bytes) => {
+    const watchdog = setInterval(
+      skipWhileRunning(async () => {
+        const bytes = await treeBytes(dir);
         if (bytes > this.limits.maxTempBytes && !abort.signal.aborted) {
           reason = 'storage_limit';
           abort.abort();
         }
-      });
-    }, this.limits.watchdogMs);
+      }),
+      this.limits.watchdogMs,
+    );
     let out: ProviderOutput;
     try {
       // Revoked before the compile started: no compile at all.
@@ -790,7 +793,8 @@ export class BuildService {
     } finally {
       clearTimeout(timer);
       clearInterval(watchdog);
-      await rm(dir, { recursive: true, force: true });
+      // SEC: a directory whose sandbox may still run is left for the next start's sweep.
+      if (!liveSandboxDirs.has(dir)) await rm(dir, { recursive: true, force: true });
     }
     const buildMs = Date.now() - started;
     if (reason === 'account_disabled') return this.cancelled(r, started);
@@ -819,6 +823,18 @@ export class BuildService {
       timings: { queuedMs, buildMs },
     };
   }
+}
+
+/** A tick function that does nothing while the previous call of `task` is still running. */
+export function skipWhileRunning(task: () => Promise<void>): () => void {
+  let running = false;
+  return () => {
+    if (running) return;
+    running = true;
+    void task().finally(() => {
+      running = false;
+    });
+  };
 }
 
 /** A merged Classic ESP32 flash image is exactly 4 MiB. */
