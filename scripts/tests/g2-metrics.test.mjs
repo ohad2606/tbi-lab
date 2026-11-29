@@ -13,6 +13,12 @@ const files = (dir, { usec = 1000, throttled = 0, anon = 100 } = {}) => ({
   [`${dir}/memory.stat`]: `anon ${anon}\nfile 70\nkernel_stack 9\nkernel 30\nfile_mapped 1\nshmem 20\n`,
   [`${dir}/memory.peak`]: '6000\n',
 });
+/** readable Session Host, build and machine counters at second `s` */
+const sharedFiles = (s) => ({
+  ...files(M.G2_A1_UNITS.host, { usec: s * 1e5 }),
+  ...files(M.G2_A1_UNITS.build, { usec: s * 1e4 }),
+  '/proc/stat': `cpu  ${s * 100} 0 0 ${s * 300} 0 0 0 0\ncpu0 1\ncpu1 1\n`,
+});
 const fsOf = (map, dirs = {}) => ({
   readFile: async (p) => {
     if (!(p in map)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
@@ -274,6 +280,7 @@ describe('A1 follow-ups', () => {
     rec.addRun('c'.repeat(32), 'gpio_proof', 'drills');
     await tickTimes(rec, 40, (s) => {
       at = s * 1000;
+      Object.assign(map, sharedFiles(s));
       Object.assign(map, files(`${M.G2_A1_QEMU_SLICE}/${unit}`, { usec: s * 1e6 }));
     });
     rec.state.status = 'complete';
@@ -323,7 +330,7 @@ describe('missing data cannot look complete', () => {
     for (let s = 1; s <= 40; s++) {
       at = s * 1000;
       const dir = `${M.G2_A1_QEMU_SLICE}/${name}`;
-      Object.assign(map, files(dir, { usec: s * 1e6 }));
+      Object.assign(map, sharedFiles(s), files(dir, { usec: s * 1e6 }));
       for (const f of drop) delete map[`${dir}/${f}`];
       await rec.tick();
     }
@@ -415,6 +422,139 @@ describe('tick deadline', () => {
       await rec.tick();
     }
     expect(rec.report()).toMatchObject({ ticksTimedOut: 0, missedTicks: 0 });
+  });
+});
+
+describe('a status that cannot mislead', () => {
+  const id = '9'.repeat(32);
+  const name = `tbi-s8-qemu@${id}.service`;
+  /** 1 Hz (unless `startS` says otherwise) over one phase, one measured run, everything readable */
+  const sampled = async ({
+    startS = (i) => i,
+    ticks = 100,
+    phaseAt = () => 'a1-mix6',
+    drop = () => [],
+  } = {}) => {
+    const map = {};
+    let at = 0;
+    let phase;
+    const rec = M.g2A1Recorder(
+      fsOf(map, { [M.G2_A1_QEMU_SLICE]: [name] }),
+      () => at,
+      () => phase,
+    );
+    rec.addRun(id, 'delay', 'mix6');
+    for (let i = 1; i <= ticks; i++) {
+      const s = startS(i);
+      at = s * 1000;
+      phase = phaseAt(i);
+      Object.assign(map, sharedFiles(s), files(`${M.G2_A1_QEMU_SLICE}/${name}`, { usec: s * 1e6 }));
+      for (const path of drop(i)) delete map[path];
+      await rec.tick();
+    }
+    rec.state.status = 'complete';
+    return rec.report();
+  };
+  const hostCpu = `${M.G2_A1_UNITS.host}/cpu.stat`;
+  const buildCpu = `${M.G2_A1_UNITS.build}/cpu.stat`;
+
+  it('everything sampled in time is complete', async () => {
+    const r = await sampled();
+    expect(r.status).toBe('complete');
+    expect(r.phases[0]).toMatchObject({ samples: 100, missedTicks: 0, ticksTimedOut: 0 });
+  });
+  it.each([
+    ['host', hostCpu],
+    ['build', buildCpu],
+    ['machine', '/proc/stat'],
+  ])('%s CPU never readable in a measurement round: incomplete', async (unit, path) => {
+    const r = await sampled({ drop: () => [path] });
+    expect(r.phases[0][unit]).toBeNull();
+    expect(r.status).toBe('incomplete');
+    expect(r.unavailable[`a1-mix6 without ${unit} cpu figure`]).toBe(1);
+  });
+  it('a shared CPU figure may lack at most a tenth of its round', async () => {
+    // 99 pairs: one unreadable sample spoils two of them
+    const few = await sampled({ drop: (i) => (i > 10 && i <= 18 ? [hostCpu] : []) });
+    expect(few.status).toBe('complete');
+    const many = await sampled({ drop: (i) => (i > 10 && i <= 20 ? [hostCpu] : []) });
+    expect(many.phases[0].host).not.toBeNull();
+    expect(many.status).toBe('incomplete');
+  });
+  it('shared CPU outside the measurement rounds does not judge the status', async () => {
+    const r = await sampled({
+      phaseAt: (i) => (i <= 10 ? 'idle' : 'a1-mix6'),
+      drop: (i) => (i <= 10 ? [hostCpu] : []),
+    });
+    expect(r.status).toBe('complete');
+  });
+  /** `n` gaps of one missed slot each, after tick `from` */
+  const gaps =
+    (n, from = 1) =>
+    (i) =>
+      i + Math.max(0, Math.min(n, i - from));
+  it('more than a tenth of a round lost is incomplete, a tenth or less is not', async () => {
+    // 12 missed of 112 slots
+    const r = await sampled({ startS: gaps(12) });
+    expect(r.missedTicks).toBe(12);
+    expect(r.status).toBe('incomplete');
+    expect(r.unavailable['a1-mix6 lost ticks']).toBe(12);
+    const ok = await sampled({ startS: gaps(11) });
+    expect(ok.status).toBe('complete');
+    expect(ok.unavailable['a1-mix6 lost ticks']).toBeUndefined();
+  });
+  it('a short round with many lost slots is not hidden by a long run', async () => {
+    const r = await sampled({
+      ticks: 400,
+      phaseAt: (i) => (i <= 300 ? 'idle' : 'a1-mix6'),
+      startS: gaps(15, 310),
+    });
+    expect(r.unavailable['lost ticks']).toBeUndefined();
+    expect(r.unavailable['a1-mix6 lost ticks']).toBe(15);
+    expect(r.status).toBe('incomplete');
+  });
+  it('more than a tenth of the whole run lost is incomplete', async () => {
+    const r = await sampled({
+      ticks: 200,
+      phaseAt: (i) => (i <= 100 ? 'idle' : 'a1-mix6'),
+      startS: gaps(30),
+    });
+    expect(r.unavailable['lost ticks']).toBe(30);
+    expect(r.unavailable['a1-mix6 lost ticks']).toBeUndefined();
+    expect(r.status).toBe('incomplete');
+  });
+  it('a gap across a phase change counts for the round it led into or out of', async () => {
+    const into = await sampled({
+      ticks: 60,
+      phaseAt: (i) => (i <= 20 ? 'a1-cooldown' : 'a1-mix6'),
+      startS: (i) => (i <= 20 ? i : i + 30),
+    });
+    expect(into.unavailable['a1-mix6 lost ticks']).toBe(30);
+    const outOf = await sampled({
+      ticks: 60,
+      phaseAt: (i) => (i <= 40 ? 'a1-mix6' : 'a1-cooldown'),
+      startS: (i) => (i <= 40 ? i : i + 30),
+    });
+    expect(outOf.unavailable['a1-mix6 lost ticks']).toBe(30);
+    expect(outOf.status).toBe('incomplete');
+  });
+  it('a sample belongs to the phase in which it started', async () => {
+    let phase = 'a1-mix6';
+    let at = 0;
+    const map = sharedFiles(1);
+    const rec = M.g2A1Recorder(
+      {
+        ...fsOf(map),
+        readFile: async (p) => {
+          phase = 'a1-cooldown'; // the step changes while the reads are under way
+          return fsOf(map).readFile(p);
+        },
+      },
+      () => (at += 1000),
+      () => phase,
+    );
+    await rec.tick();
+    expect(rec.report().phases.map((p) => p.phase)).toEqual(['a1-mix6']);
   });
 });
 
