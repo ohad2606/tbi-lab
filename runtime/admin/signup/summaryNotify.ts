@@ -8,8 +8,8 @@
  *            unreadable: once per type per CONDITION day (the day it was seen), at most 2 sends per
  *            type per Israel send day. Seen during quiet hours = stored (the last 2 unsent days)
  *            and sent when they end. Pause on / off: each at most once per Israel day.
- *   Caps     the intake's own global caps (web, web store full, verify, resend): latched in memory
- *            (CapLatch), merged by the next pass into the same pending/done days and limits as the
+ *   Caps     the intake's own global caps (web, web store full, verify, resend, signed, store
+ *            full on the signed route): latched in memory (CapLatch), merged by the next pass into the same pending/done days and limits as the
  *            other alerts. Not yet merged at a restart = lost.
  *   Stale    no fresh valid summary for more than 30 minutes (counted from the first pass without
  *            one, persisted), or for 2 minutes while today's morning summary is due: one class
@@ -18,6 +18,8 @@
  *            send (a restart or crash never repeats it); a failed send is taken back and nothing is
  *            sent again for 5, 10, 20, 40, then 60 minutes. A state that cannot be written = no
  *            send. An invalid state is replaced by one that counts every type as sent today.
+ *            An unknown key makes it invalid: that is what an older version does with a state
+ *            that holds a type added later (rollback: nothing more that day, pending dropped).
  * Nothing here changes a request or anything the admin reads. Logs: class codes only.
  */
 import { join } from 'node:path';
@@ -61,6 +63,9 @@ const CAP_CONDITIONS = {
     'the global email verification limit was reached; further confirmations are refused for now.',
   resendGlobalCap:
     'the global verification resend limit was reached; further resend requests are refused for now.',
+  signedCap:
+    'the signed sign-up global limit was reached; further signed sign-ups are refused for now.',
+  signedFull: 'the sign-up store is full; new signed sign-ups are refused.',
 } as const;
 export type CapCondition = keyof typeof CAP_CONDITIONS;
 const CAP_KEYS = Object.keys(CAP_CONDITIONS) as CapCondition[];
@@ -157,7 +162,7 @@ export const pauseText = (paused: boolean, day: string): string =>
     : `TBI Lab alert (${day}): automatic sign-up is no longer paused.`;
 
 /**
- * Global caps hit and not yet stored: at most four flags and the Israel day they were seen. Setting
+ * Global caps hit and not yet stored: one flag per cap and the Israel day they were seen. Setting
  * one does no I/O (it is called while a request is answered). A hit on a later day replaces the
  * flags of an earlier one that no pass has stored.
  */

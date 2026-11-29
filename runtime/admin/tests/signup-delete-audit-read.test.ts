@@ -1,8 +1,8 @@
 /**
  * BETA-G1: an audit log that cannot be read is never an empty history. Only ENOENT is; for a GONE
  * record any other read error keeps the delete `incomplete` and removes nothing. A PRESENT record
- * is deleted without reading the history, but only answers `deleted` once `delete started` and
- * `delete ok` were appended. Temporary directories only.
+ * is deleted without scanning the history, and only once `delete started` was appended (which a log
+ * that cannot be opened for reading and appending refuses). Temporary directories only.
  */
 import {
   chmodSync,
@@ -62,7 +62,7 @@ const BROKEN: Record<string, (s: S) => () => void> = {
       if (had) renameSync(`${s.log}.saved`, s.log);
     };
   },
-  // Write-only: the line can still be appended, the history cannot be read.
+  // Write-only: neither read nor appended.
   EACCES: (s) => {
     if (!existsSync(s.log)) writeFileSync(s.log, '', { mode: 0o600 });
     chmodSync(s.log, 0o200);
@@ -125,27 +125,14 @@ describe('deleteNow: unreadable audit log', () => {
       const out = await s.store.deleteNow(r.id);
       restore();
       const text = existsSync(s.log) ? readFileSync(s.log, 'utf8') : '';
-      const lines = text.split('\n').filter(Boolean);
-      if (code === 'EACCES') {
-        // Write-only log: the history is not needed for a present record; the lines still land.
-        expect(out).toBe('deleted');
-        expect(readdirSync(s.dir)).toEqual(['audit.log']);
-        expect(lines.map((l) => l.split(' ').slice(1).join(' '))).toEqual([
-          `${r.id} delete started`,
-          `${r.id} delete ok`,
-        ]);
-        expect(s.logs).toEqual([]);
-        expect(await s.store.deleteNow(r.id)).toBe('already_deleted');
-      } else {
-        // Not even `started` can be written: nothing is removed.
-        expect(out).toBe('incomplete');
-        expect(readdirSync(s.dir).filter((f) => f !== 'audit.log')).toEqual(
-          before.filter((f) => f !== 'audit.log'),
-        );
-        expect(lines).toEqual([]);
-        expectClassOnly(s, code, r.id, 'audit');
-        expect(await s.store.deleteNow(r.id)).toBe('deleted');
-      }
+      // Not even `started` can be written (also a write-only log): nothing is removed.
+      expect(out).toBe('incomplete');
+      expect(readdirSync(s.dir).filter((f) => f !== 'audit.log')).toEqual(
+        before.filter((f) => f !== 'audit.log'),
+      );
+      expect(text).toBe('');
+      expectClassOnly(s, code, r.id, 'audit');
+      expect(await s.store.deleteNow(r.id)).toBe('deleted');
     });
   }
 
