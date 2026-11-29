@@ -76,6 +76,10 @@ export interface G2Progress {
   metrics?: Record<string, number>;
   flags?: string[];
   failures?: string[];
+  /** phase of the first failure code recorded before clean-up */
+  failurePhase?: string;
+  /** why the end of the run did not give PASSED */
+  passRefusal?: G2PassRefusal;
   /** the paid queue_full drill: `started` in a report means it did not pass; absent = not run */
   paidDrill?: 'started' | 'passed';
   /** Capacity A1 measurements (TBI_G2_A1=1 only): numbers and fixed codes, no session ids */
@@ -115,6 +119,39 @@ export const G2_FAILURES = [
   'sample_gap',
 ] as const;
 export type G2Failure = (typeof G2_FAILURES)[number];
+/** the failure codes that say clean-up (or its G7 counts) failed */
+const G2_CLEANUP_FAILURES: readonly string[] = [
+  'leftovers',
+  'leftover_check_failed',
+  'delete_failed',
+  'pause_file_not_removed',
+  'journal_counts',
+  'journal_unreadable',
+  'secret_in_journal',
+] satisfies G2Failure[];
+
+/** Record a failure code, and where the first one outside clean-up happened. */
+export function g2Fail(p: G2Progress, f: G2Failure): void {
+  (p.failures ??= []).push(f);
+  if (p.phase !== 'clean-up') p.failurePhase ??= p.phase;
+}
+
+export const G2_REFUSAL_CODES = [
+  'metrics_missing',
+  'metrics_refused',
+  'run_failures',
+  'unfinished_drill',
+  'autostop',
+  'report_write_failed',
+] as const;
+/** Fixed codes and metric names only: never error text or a value. */
+export interface G2PassRefusal {
+  codes: (typeof G2_REFUSAL_CODES)[number][];
+  /** metrics a PASSED report needs that were not measured (absent or not finite) */
+  missing: string[];
+  /** metrics measured with a value a passed run cannot have */
+  refused: string[];
+}
 
 /**
  * The drill only a run with enough extra paying identities covers: Free stops at maxFree < maxLength,
@@ -156,43 +193,83 @@ const G2_PASS_NEEDS: [G2Metric, (v: number) => boolean][] = [
   ['secretLeaks', none],
 ];
 
+/** PASSED needs these first; each group has its own error text. Without a check: presence only. */
+const G2_PASS_FIRST: [string, [G2Metric, ((v: number) => boolean)?][]][] = [
+  ['needs the build counts', [['buildsSucceeded'], ['buildsRefused']]],
+  [
+    'needs the open event stream idle drill',
+    [
+      ['idleStreamEnded', (v) => v === 1],
+      ['heldStreamOpenMs', (v) => v > G2_IDLE_MS + G2_IDLE_TOLERANCE_MS],
+    ],
+  ],
+  // the duration alone says nothing: the stream must also have been found open and alive
+  ['needs the held event stream verdict', [['heldStreamOk', (v) => v === 1]]],
+];
+
+/** Everything that forbids PASSED (undefined = nothing); `error` names the first reason. */
+function g2PassProblem(p: G2Progress): { error: string; refusal: G2PassRefusal } | undefined {
+  const refusal: G2PassRefusal = { codes: [], missing: [], refused: [] };
+  const errors: string[] = [];
+  const need = (name: G2Metric, holds: (v: number) => boolean, error: string) => {
+    const v = p.metrics?.[name];
+    const missing = v === undefined || !Number.isFinite(v);
+    if (!missing && holds(v)) return;
+    (missing ? refusal.missing : refusal.refused).push(name);
+    errors.push(error);
+  };
+  for (const [what, needs] of G2_PASS_FIRST)
+    for (const [name, holds = measured] of needs) need(name, holds, what);
+  if (p.failures?.length) refusal.codes.push('run_failures');
+  if (p.paidDrill === 'started') refusal.codes.push('unfinished_drill');
+  if (refusal.codes.length) errors.push('with a recorded failure or an unfinished drill');
+  if (p.autostop) {
+    refusal.codes.push('autostop');
+    errors.push('after an auto-stop');
+  }
+  for (const [name, holds] of G2_PASS_NEEDS) need(name, holds, `needs ${name}`);
+  if (refusal.missing.length) refusal.codes.push('metrics_missing');
+  if (refusal.refused.length) refusal.codes.push('metrics_refused');
+  const first = errors[0];
+  if (first === undefined) return undefined;
+  refusal.codes = G2_REFUSAL_CODES.filter((c) => refusal.codes.includes(c));
+  return { error: `g2 report: PASSED ${first}`, refusal };
+}
+
+/**
+ * The end of a run, after clean-up: the phase to report is where the first failure was recorded,
+ * else `clean-up` if clean-up itself recorded one, else `verdict`. Never decides PASSED: g2Report does.
+ */
+export function g2Judge(p: G2Progress): void {
+  const refusal = g2PassProblem(p)?.refusal;
+  if (refusal) p.passRefusal = refusal;
+  const cleanUp = p.failures?.some((f) => G2_CLEANUP_FAILURES.includes(f));
+  p.phase = p.failurePhase ?? (cleanUp ? 'clean-up' : 'verdict');
+}
+
 /** Report of a run: listed fields only, so no principal, token, ticket or session id gets in. */
 export function g2Report(p: G2Progress, result: 'PASSED' | 'FAILED') {
   const max = (k: 'freeLive' | 'hostLive') =>
     p.samples.length ? Math.max(...p.samples.map((s) => s[k])) : null;
-  if (
-    result === 'PASSED' &&
-    ![p.metrics?.buildsSucceeded, p.metrics?.buildsRefused].every(Number.isFinite)
-  )
-    throw new Error('g2 report: PASSED needs the build counts');
-  if (
-    result === 'PASSED' &&
-    !(
-      p.metrics?.idleStreamEnded === 1 &&
-      Number.isFinite(p.metrics.heldStreamOpenMs) &&
-      p.metrics.heldStreamOpenMs! > G2_IDLE_MS + G2_IDLE_TOLERANCE_MS
-    )
-  )
-    throw new Error('g2 report: PASSED needs the open event stream idle drill');
-  // the duration alone says nothing: the stream must also have been found open and alive
-  if (result === 'PASSED' && p.metrics?.heldStreamOk !== 1)
-    throw new Error('g2 report: PASSED needs the held event stream verdict');
-  if (result === 'PASSED' && (p.failures?.length || p.paidDrill === 'started'))
-    throw new Error('g2 report: PASSED with a recorded failure or an unfinished drill');
-  if (result === 'PASSED') {
-    if (p.autostop) throw new Error('g2 report: PASSED after an auto-stop');
-    for (const [name, holds] of G2_PASS_NEEDS) {
-      const v = p.metrics?.[name];
-      if (v === undefined || !Number.isFinite(v) || !holds(v))
-        throw new Error(`g2 report: PASSED needs ${name}`);
-    }
-  }
+  const problem = result === 'PASSED' ? g2PassProblem(p) : undefined;
+  if (problem) throw new Error(problem.error);
+  const why = result === 'FAILED' ? p.passRefusal : undefined;
+  const names = (list: string[]) => G2_METRICS.filter((k) => list.includes(k));
   const paid = p.paidDrill === 'started' ? 'failed' : (p.paidDrill ?? 'not_run');
   return {
     result,
     instance: p.instance,
     ...(result === 'FAILED' ? { failedPhase: p.phase } : {}),
     ...(p.autostop ? { reason: `autostop:${p.autostop}` } : {}),
+    ...(why
+      ? {
+          passRefusal: {
+            codes: G2_REFUSAL_CODES.filter((c) => why.codes.includes(c)),
+            missing: names(why.missing),
+            refused: names(why.refused),
+          },
+        }
+      : {}),
     metrics: Object.fromEntries(
       G2_METRICS.filter((k) => Number.isFinite(p.metrics?.[k])).map((k) => [k, p.metrics![k]]),
     ),
@@ -226,7 +303,12 @@ export function g2ReportWriter(
       record(result, g2Report(p, result));
       written = true;
     } catch (e) {
-      if (result === 'PASSED') write('FAILED');
+      if (result === 'PASSED') {
+        g2Judge(p);
+        // nothing forbids PASSED: building or recording the report failed
+        p.passRefusal ??= { codes: ['report_write_failed'], missing: [], refused: [] };
+        write('FAILED');
+      }
       throw e;
     }
   };
