@@ -2624,7 +2624,7 @@ export const en = {
   'shortcut.fit.when': 'Circuit view',
   'shortcut.toggleSwitch.action': 'Toggle a switch or motion sensor, or hold a push button',
   'shortcut.toggleSwitch.when':
-    'That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while the probe tool is on (then Space probes the part)',
+    'That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while wiring from the keyboard, or while the probe tool is on (then Space probes the part)',
   'shortcut.pinNext.action': 'Next pin of the part',
   'shortcut.pinNext.when': 'Pin mode',
   'shortcut.pinPrev.action': 'Previous pin of the part',
@@ -2661,7 +2661,8 @@ export const en = {
   'shortcut.reset3d.action': 'Reset the camera',
   'shortcut.reset3d.when': '3D view has focus',
   'shortcut.toggle3d.action': 'Toggle a selected switch, or hold a push button',
-  'shortcut.toggle3d.when': '3D view; a switch or button is selected; simulation running',
+  'shortcut.toggle3d.when':
+    '3D view; a switch or button is selected; simulation running; toggling needs a project that is not read-only',
   'shortcut.layersClose.action': 'Close the layers panel; focus returns to its button',
   'shortcut.layersClose.when': 'Layers panel open',
   'shortcut.tabsMove.action': 'Previous or next view tab (follows the reading direction)',

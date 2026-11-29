@@ -2492,7 +2492,7 @@ export const he: Record<MessageKey, string> = {
   'shortcut.fit.when': 'תצוגת המעגל',
   'shortcut.toggleSwitch.action': 'הפעלה או כיבוי של מתג או חיישן תנועה, או החזקת [[pushButton]]',
   'shortcut.toggleSwitch.when':
-    'הרכיב במיקוד; שינוי מצב דורש פרויקט שאינו לקריאה בלבד, החזקה דורשת סימולציה רצה; לא כשכלי נקודת המדידה פעיל (אז Space מודד את הרכיב)',
+    'הרכיב במיקוד; שינוי מצב דורש פרויקט שאינו לקריאה בלבד, החזקה דורשת סימולציה רצה; לא בזמן חיווט במקלדת, או כשכלי נקודת המדידה פעיל (אז Space מודד את הרכיב)',
   'shortcut.pinNext.action': 'הפין הבא ברכיב',
   'shortcut.pinNext.when': 'מצב פינים',
   'shortcut.pinPrev.action': 'הפין הקודם ברכיב',
@@ -2529,7 +2529,8 @@ export const he: Record<MessageKey, string> = {
   'shortcut.reset3d.action': 'איפוס המצלמה',
   'shortcut.reset3d.when': 'תצוגת התלת־ממד ממוקדת',
   'shortcut.toggle3d.action': 'הפעלת מתג נבחר, או החזקת לחצן',
-  'shortcut.toggle3d.when': 'תצוגת התלת־ממד; מתג או לחצן נבחרים; הסימולציה רצה',
+  'shortcut.toggle3d.when':
+    'תצוגת התלת־ממד; מתג או לחצן נבחרים; הסימולציה רצה; שינוי מצב דורש פרויקט שאינו לקריאה בלבד',
   'shortcut.layersClose.action': 'סגירת לוח השכבות; המיקוד חוזר ללחצן שלו',
   'shortcut.layersClose.when': 'לוח השכבות פתוח',
   'shortcut.tabsMove.action': 'לשונית התצוגה הקודמת או הבאה (בכיוון הקריאה)',

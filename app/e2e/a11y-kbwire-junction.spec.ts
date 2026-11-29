@@ -19,8 +19,7 @@ const TEXT = {
     nth: (n: number, total: number) => new RegExp(`, ${n} of ${total},`),
     start: /^Wire started from /,
     startOrNone: /^(Wire started from |No other pin)/,
-    doneWire: /^Connected .+ to a point on wire W\d+/,
-    doneJunction: /^Connected .+ to existing junction .?J\d+/,
+    done: /^Connected .+ to junction .?J\d+/,
   },
   he: {
     wire: /נקודה על חוט \d+ \(/,
@@ -29,8 +28,7 @@ const TEXT = {
     nth: (n: number, total: number) => new RegExp(`, ${n} מתוך ${total},`),
     start: /^התחלת חוט מ-/,
     startOrNone: /^(התחלת חוט מ-|אין פין אחר)/,
-    doneWire: /^חובר .+ אל נקודה על חוט \d+/,
-    doneJunction: /^חובר .+ אל צומת קיים .?J\d+/,
+    done: /^חובר .+ אל צומת .?J\d+/,
   },
 };
 
@@ -123,7 +121,7 @@ for (const lang of ['en', 'he'] as const) {
     const original = before.layout.wires.find((w) => w.id === splitWire)!;
     expect(original).toBeTruthy();
     await page.keyboard.press('Enter');
-    await expect(status).toHaveText(t.doneWire);
+    await expect(page.getByTestId('connection-status')).toHaveText(t.done);
     const after = await waitForStoredProject(
       page,
       (d) =>
@@ -165,7 +163,7 @@ for (const lang of ['en', 'he'] as const) {
     const src2 = await cycleTo(page, lang, t.junction);
     await expect(page.locator('.junction.kb-target[data-kb-candidate="true"]')).toHaveCount(1);
     await page.keyboard.press('Enter');
-    await expect(status).toHaveText(t.doneJunction);
+    await expect(page.getByTestId('connection-status')).toHaveText(t.done);
     const j = await waitForStoredProject(
       page,
       (d) => d.layout.wires.length === before.layout.wires.length + 3,
