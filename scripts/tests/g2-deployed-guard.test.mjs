@@ -8,7 +8,9 @@ import { DEFAULT_SIM_HOUSEKEEPING_MS } from '../../runtime/plans/hostboot.ts';
 import { defaultConfig } from '../../runtime/host/config.ts';
 import {
   g2Decision,
+  g2Fail,
   g2FailedReport,
+  g2Judge,
   g2FreeUsers,
   g2Report,
   g2ReportWriter,
@@ -300,6 +302,147 @@ describe('g2-deployed drill helpers', () => {
     write('FAILED'); // the test hook afterwards: no second report
     write('PASSED');
     expect(written).toEqual([['FAILED', 'FAILED']]);
+  });
+
+  /** a run at its end: clean-up done, nothing wrong unless `o` says so */
+  const atEnd = (o = {}, metrics = {}) => ({
+    ...passing,
+    phase: 'clean-up',
+    failures: [],
+    ...o,
+    metrics: { ...passing.metrics, ...metrics },
+  });
+  const finish = (p, record) => {
+    const written = [];
+    const write = g2ReportWriter(p, (result, report) => {
+      record?.(result);
+      written.push(report);
+    });
+    let error;
+    try {
+      write('PASSED');
+    } catch (e) {
+      error = e.message;
+    }
+    return { written, error };
+  };
+
+  it('a refused PASSED names every missing and refused metric, in phase verdict', () => {
+    const p = atEnd({}, { buildsRefused: undefined, idlePromotionMs: NaN, journalBad: 2 });
+    const { written, error } = finish(p);
+    expect(error).toBe('g2 report: PASSED needs the build counts');
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ result: 'FAILED', failedPhase: 'verdict' });
+    expect(written[0].passRefusal).toEqual({
+      codes: ['metrics_missing', 'metrics_refused'],
+      missing: ['idlePromotionMs', 'buildsRefused'],
+      refused: ['journalBad'],
+    });
+  });
+
+  it.each([
+    ['idleStreamEnded', 0],
+    ['heldStreamOpenMs', 1000],
+    ['heldStreamOk', 0],
+  ])('a refused stream verdict %s is named', (name, value) => {
+    const { written } = finish(atEnd({}, { [name]: value }));
+    expect(written[0].passRefusal).toEqual({
+      codes: ['metrics_refused'],
+      missing: [],
+      refused: [name],
+    });
+  });
+
+  it('judging a clean run adds no refusal, and PASSED carries none', () => {
+    const p = atEnd();
+    g2Judge(p);
+    expect(p.phase).toBe('verdict');
+    const { written, error } = finish(p);
+    expect(error).toBeUndefined();
+    expect(written[0].result).toBe('PASSED');
+    expect(written[0]).not.toHaveProperty('passRefusal');
+    expect(written[0]).not.toHaveProperty('failedPhase');
+  });
+
+  it('a real clean-up failure is still reported as clean-up', () => {
+    const p = atEnd({}, { leftoverUnits: 1 });
+    g2Fail(p, 'leftovers');
+    g2Judge(p);
+    expect(g2FailedReport(p)).toMatchObject({
+      failedPhase: 'clean-up',
+      failures: ['leftovers'],
+      passRefusal: { codes: ['metrics_refused', 'run_failures'], refused: ['leftoverUnits'] },
+    });
+  });
+
+  it('an earlier failure keeps its phase, also when clean-up fails afterwards', () => {
+    const p = atEnd({ phase: 'builds-under-load' });
+    g2Fail(p, 'build_lost_or_failed');
+    p.phase = 'idle';
+    g2Fail(p, 'held_session_ended');
+    p.phase = 'clean-up';
+    g2Fail(p, 'delete_failed');
+    g2Judge(p);
+    expect(g2FailedReport(p)).toMatchObject({
+      failedPhase: 'builds-under-load',
+      failures: ['build_lost_or_failed', 'held_session_ended', 'delete_failed'],
+      passRefusal: { codes: ['run_failures'], missing: [], refused: [] },
+    });
+  });
+
+  it.each(['sampler_blind', 'sample_gap', 'mem_below_400'])(
+    '%s recorded while cleaning up is not a clean-up failure',
+    (code) => {
+      const p = atEnd();
+      g2Fail(p, code);
+      g2Judge(p);
+      expect(g2FailedReport(p).failedPhase).toBe('verdict');
+    },
+  );
+
+  it('an auto-stop and an unfinished paid drill have their own codes', () => {
+    const p = atEnd({ autostop: 'manual', paidDrill: 'started' });
+    g2Judge(p);
+    expect(g2FailedReport(p)).toMatchObject({
+      failedPhase: 'verdict',
+      reason: 'autostop:manual',
+      passRefusal: { codes: ['unfinished_drill', 'autostop'] },
+    });
+  });
+
+  it('a PASSED report that cannot be written says so, without the error text', () => {
+    const { written, error } = finish(atEnd(), (result) => {
+      if (result === 'PASSED') throw new Error('EACCES /home/hunter2 token');
+    });
+    expect(error).toContain('EACCES');
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({
+      failedPhase: 'verdict',
+      passRefusal: { codes: ['report_write_failed'], missing: [], refused: [] },
+    });
+    expect(JSON.stringify(written[0])).not.toMatch(/EACCES|hunter2/);
+  });
+
+  it('a run that threw in a drill keeps that phase and claims no verdict', () => {
+    const report = g2FailedReport(atEnd({ phase: 'idle' }, { idleEndMs: undefined }));
+    expect(report.failedPhase).toBe('idle');
+    expect(report).not.toHaveProperty('passRefusal');
+  });
+
+  it('the refusal in a report holds only fixed codes and metric names', () => {
+    const passRefusal = {
+      codes: ['metrics_missing', '/home/hunter2'],
+      missing: ['idleEndMs', 'a@hunter2.example'],
+      refused: ['hunter2-token'],
+      error: 'hunter2',
+    };
+    const report = g2FailedReport(atEnd({ passRefusal }));
+    expect(report.passRefusal).toEqual({
+      codes: ['metrics_missing'],
+      missing: ['idleEndMs'],
+      refused: [],
+    });
+    expect(JSON.stringify(report)).not.toContain('hunter2');
   });
 
   it('a report that could not be recorded does not count as written', () => {

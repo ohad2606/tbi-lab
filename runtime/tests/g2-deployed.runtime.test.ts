@@ -44,6 +44,8 @@
  * G4 counts only builder_busy / memory_pressure / storage_pressure / capacity_timeout as a refusal
  * (any 429 fails); zero successful builds is flagged `dec32`. Every report lists `notCovered`.
  * Reports (numbers and fixed codes only): $TBI_RUNTIME_HOME/results/g2-deployed-<run>[-FAILED].json.
+ * A run that reached its end without passing says why in `passRefusal` (codes and metric names), with
+ * `failedPhase` = the first failure's phase, else `clean-up` (it failed) or `verdict`.
  * Capacity A1 (only with TBI_G2_A1=1, g2-metrics.ts): 1 Hz unprivileged cgroup reads for the whole
  * run and, after step 9, labelled rounds (delay solo, busy loop solo, 3 + 3 together; 120 s each,
  * up to about 35 min more). They add the report field `a1`; an unfinished round is `a1.status:
@@ -80,7 +82,9 @@ import { mutationAllowed, pipelineLockStatus } from './mutation-gate.js';
 import {
   g2Decision,
   g2ReportWriter,
+  g2Fail,
   g2FreeUsers,
+  g2Judge,
   pollUntil,
   G2_ENV,
   G2_FREE_LIVE,
@@ -221,7 +225,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         failures: [],
       };
       const metrics = progress.metrics!;
-      const fail = (f: G2Failure) => void progress.failures!.push(f);
+      const fail = (f: G2Failure) => g2Fail(progress, f);
       const abort = new AbortController();
       const checkAbort = () => abort.signal.throwIfAborted();
       /** abortable */
@@ -1125,8 +1129,10 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         }
 
         // ---- 10. clean-up and G7 counts
+        checkAbort(); // an auto-stop keeps the phase it happened in
         progress.phase = 'clean-up';
-        await cleanup();
+        await cleanup(); // throwing here is reported as clean-up
+        g2Judge(progress);
         checkAbort();
         expect(progress.failures, 'run criteria').toEqual([]);
         writeReport('PASSED');
