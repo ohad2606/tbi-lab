@@ -1055,6 +1055,7 @@ export function Canvas({
         r.event?.kind === 'repickDone'
           ? { ...emptySelection(), wires: [r.event.wire] }
           : emptySelection(),
+        r.event?.kind === 'repickDone' ? { movedWire: r.event.wire } : {},
       );
     setKb(r.state);
     if (r.event) kbAnnounce(kbText(r.event));
@@ -1950,6 +1951,9 @@ export function Canvas({
                 cx={j.x}
                 cy={j.y}
                 r={4.5}
+                // A name needs a role (WCAG 4.1.2). A graphic: no Tab stop, nothing added to the
+                // pointer target.
+                role="img"
                 aria-label={t('canvas.junctionLabel', { id: j.id })}
               />
               {selected.junctions.has(j.id) && (

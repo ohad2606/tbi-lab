@@ -20,9 +20,9 @@ const ok = (r: EditResult): ProjectDocument => {
   if (!r.ok) throw new Error(r.error);
   return r.doc;
 };
-const say = (a: ProjectDocument, b: ProjectDocument, code = 'en') => {
+const say = (a: ProjectDocument, b: ProjectDocument, code = 'en', moved?: string) => {
   const locale = getLocale(code);
-  return connectionMessage(a, b, locale, (k, p) => translate(locale, k, p))?.replace(
+  return connectionMessage(a, b, locale, (k, p) => translate(locale, k, p), moved)?.replace(
     /[⁦-⁩‎‏]/g,
     '',
   );
@@ -149,6 +149,59 @@ describe('a re-pick that also dissolves a junction', () => {
       expect(say(a, b)).toBe('Connections changed');
       expect(say(a, b, 'he')).toBe('החיבורים השתנו');
     }
+  });
+});
+
+describe('a keyboard re-pick that says which wire it moved', () => {
+  const rgb = () => EXAMPLES_WITH_DOCUMENTS.find((e) => e.id === 'rgb-mixer')!.document;
+  const dissolved = () => ({
+    doc: rgb(),
+    after: ok(reconnectWire(rgb(), 'W11', 'to', pin('SW3', 'a'))),
+  });
+
+  it('names that wire when a junction was dissolved, in both languages', () => {
+    const { doc, after } = dissolved();
+    const n = after.layout.wires.findIndex((w) => w.id === 'W11') + 1;
+    expect(say(doc, after, 'en', 'W11')).toMatch(
+      new RegExp(`^Wire ${n} reconnected: .+ to SW3 [^.]+$`),
+    );
+    expect(say(doc, after, 'he', 'W11')).toMatch(new RegExp(`^חוט ${n} חובר מחדש: .+ אל SW3 `));
+  });
+
+  it('names that wire when the new end made a junction on another wire', () => {
+    const { doc, r1, r3 } = circuit();
+    const [w1, w2] = doc.layout.wires;
+    const withThird = ok(addWire(doc, pin(r3, 'a'), pin(r3, 'b')));
+    const w3 = withThird.layout.wires[2]!;
+    const route = wireRoute(withThird, w1!)!;
+    const [a, b] = [route[0]!, route[1]!];
+    const at = { x: Math.round((a.x + b.x) / 20) * 10, y: Math.round((a.y + b.y) / 20) * 10 };
+    const after = ok(reconnectWire(withThird, w3.id, 'to', { kind: 'wire', wire: w1!.id, at }));
+    const junction = after.layout.junctions[0]!.id;
+    expect(w2!.id).not.toBe(w3.id);
+    expect(r1).toBe('R1');
+    expect(say(withThird, after)).toBe('Connections changed');
+    const n = after.layout.wires.findIndex((w) => w.id === w3.id) + 1;
+    expect(say(withThird, after, 'en', w3.id)).toMatch(
+      new RegExp(`^Wire ${n} reconnected: ${r3} .+ to junction ${junction}$`),
+    );
+  });
+
+  it('stays generic when the named wire does not describe the change', () => {
+    const { doc, after } = dissolved();
+    const gone = doc.layout.wires.find((w) => !after.layout.wires.some((x) => x.id === w.id))!;
+    const same = after.layout.wires.find((w) => {
+      const was = doc.layout.wires.find((x) => x.id === w.id);
+      return JSON.stringify([was?.from, was?.to]) === JSON.stringify([w.from, w.to]);
+    })!;
+    // Removed (merged into another), unchanged, unknown.
+    for (const id of [gone.id, same.id, 'W999'])
+      expect(say(doc, after, 'en', id), id).toBe('Connections changed');
+    // Both ends differ: the wire absorbed another one, or was changed some other way.
+    const both = structuredClone(after);
+    const w = both.layout.wires.find((x) => x.id === 'W11')!;
+    w.from = pin('SW3', 'b');
+    expect(say(doc, both, 'en', 'W11')).toBe('Connections changed');
   });
 });
 

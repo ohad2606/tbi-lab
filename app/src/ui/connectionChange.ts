@@ -1,7 +1,8 @@
 /**
  * BETA-G3 (A11Y-028): what one edit did to the circuit's connections, for the one polite
  * announcement (`ConnectionAnnouncer`). Pure: it compares the document before and after, so every
- * path (keyboard, pointer, delete, undo/redo, lists) says the same thing.
+ * path (keyboard, pointer, delete, undo/redo, lists) says the same thing. One exception: a keyboard
+ * re-pick also says which wire it moved.
  */
 import { CATALOG, type ProjectDocument, type Wire, type WireEnd } from '@tbi-lab/domain';
 import { catalogText, isolateLtr, type LocaleInfo, type MessageKey } from '../i18n/i18n.js';
@@ -134,16 +135,34 @@ export function connectionChange(
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-/** The one message for an edit's connection change, or null when there is none to say. */
+/**
+ * The wire the user said they were moving (a keyboard re-pick), as it is after the edit, or null
+ * when naming it would not be truthful: it is gone (merged or removed), or not exactly one of its
+ * own ends differs. Only the named wire is looked at; which wire moved is never guessed.
+ */
+function movedWireNow(before: ProjectDocument, after: ProjectDocument, id: string) {
+  const was = before.layout.wires.find((w) => w.id === id);
+  const i = after.layout.wires.findIndex((w) => w.id === id);
+  const now = after.layout.wires[i];
+  if (!was || !now) return null;
+  const kept = (['from', 'to'] as const).filter((side) => key(was[side]) === key(now[side]));
+  return kept.length === 1 ? { ...now, n: i + 1 } : null;
+}
+
+/**
+ * The one message for an edit's connection change, or null when there is none to say.
+ * `movedWire` is the intent of the edit, when the control that made it knows it.
+ */
 export function connectionMessage(
   before: ProjectDocument,
   after: ProjectDocument,
   locale: LocaleInfo,
   t: Translate,
+  movedWire?: string,
 ): string | null {
+  const moved = movedWire === undefined ? null : movedWireNow(before, after, movedWire);
   const change = connectionChange(before, after);
-  if (!change) return null;
-  const { added, removed, changed, partsAdded, partsRemoved, junctionsRemoved } = change;
+  if (!change && !moved) return null;
   // The same names as the connections text list and the Wires list. A removed part is named
   // from the document that still has it.
   const parts = [...after.components, ...before.components];
@@ -154,6 +173,8 @@ export function connectionMessage(
     return isolateLtr(`${end.component} ${pin ? catalogText(locale, pin.labelKey) : end.terminal}`);
   };
   const both = (w: Ends) => ({ from: name(w.from), to: name(w.to) });
+  if (moved) return t('kbwire.repick.done', { n: moved.n, ...both(moved) });
+  const { added, removed, changed, partsAdded, partsRemoved, junctionsRemoved } = change!;
   const said: string[] = [];
   const partClause = (list: string[], one: MessageKey, many: MessageKey) => {
     if (list.length === 1) said.push(t(one, { id: isolateLtr(list[0]!) }));
@@ -163,7 +184,7 @@ export function connectionMessage(
   partClause(partsAdded, 'connchange.partAdded', 'connchange.partsAdded');
   if (!partsRemoved.length && junctionsRemoved.length === 1)
     said.push(t('junctions.removed', { id: isolateLtr(junctionsRemoved[0]!) }));
-  if (change.unattributable) said.push(t('connchange.rearranged'));
+  if (change!.unattributable) said.push(t('connchange.rearranged'));
   else if (added.length + removed.length + changed.length === 1) {
     if (added[0]) said.push(t('kbwire.done', both(added[0])));
     if (removed[0]) said.push(t('kbwire.wireRemoved', both(removed[0])));

@@ -223,6 +223,8 @@ export class AppStore {
   }
   private stateValue: AppState;
   private listeners = new Set<() => void>();
+  private opens = 0;
+  private moving: string | undefined;
   private autosave: Autosave | null = null;
   /**
    * Undo/redo history of persistent edits: pairs of document contents. Session-only (a
@@ -256,6 +258,16 @@ export class AppStore {
 
   get state(): AppState {
     return this.stateValue;
+  }
+
+  /** How many times a stored project was opened: its document replaces, it does not edit. */
+  get openCount(): number {
+    return this.opens;
+  }
+
+  /** The wire the edit being notified moves (see `apply`); undefined at any other time. */
+  get movedWire(): string | undefined {
+    return this.moving;
   }
 
   subscribe(listener: () => void): () => void {
@@ -538,6 +550,7 @@ export class AppStore {
       // (after the manual-wire repair), so a route stored by another build or an older router
       // never comes back; the change is the same undoable "routes adjusted" edit.
       const repaired = this.layoutOnOpen(result.doc);
+      this.opens++;
       this.set({ ...base, screen: 'editor', doc: result.doc, readOnly: null });
       // Sprint 20 (schema v4): a migrated project is NOT written back on open. The stored record
       // stays exactly as it was (an older build can still open it) until this project is saved
@@ -560,6 +573,7 @@ export class AppStore {
       const asCurrent = { ...(result.raw as object), schemaVersion: SCHEMA_VERSION };
       const name = String((result.raw as { name?: unknown }).name ?? '');
       if (validateProject(asCurrent).length === 0) {
+        this.opens++;
         this.set({
           ...base,
           screen: 'editor',
@@ -914,6 +928,8 @@ export class AppStore {
       restore?: boolean;
       /** The caller announces a refusal itself: its notice is shown but is not a live region. */
       quiet?: boolean;
+      /** The one wire the user is moving, for the connection announcement. */
+      movedWire?: string;
     } = {},
   ): boolean {
     const current = this.stateValue.doc;
@@ -956,7 +972,9 @@ export class AppStore {
       });
       return false;
     }
+    this.moving = options.movedWire;
     this.commit(result.doc, selection);
+    this.moving = undefined;
     if (options.record ?? true) {
       const last = this.past.at(-1);
       const now = Date.now();
