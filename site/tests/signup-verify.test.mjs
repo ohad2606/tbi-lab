@@ -153,6 +153,15 @@ describe('signupVerify on', () => {
         expect(s).not.toMatch(/\d/);
     }
   });
+  it.each([
+    ['en', 'If you do not hear from us, you can ask for a new link', 'send the sign-up form again'],
+    ['he', 'אם לא קיבלתם מאיתנו מייל, אפשר לבקש קישור חדש', 'שלחו שוב את טופס ההרשמה'],
+  ])('%s: the text after any confirm click says how to ask for a new link', (l, ask, how) => {
+    const p = content[l].signupVerify.resultReceivedP;
+    expect(p).toContain(ask);
+    expect(p).toContain(how);
+    expect(page(on, l)).toContain(p);
+  });
   it('no 202 wording claims approval', () => {
     expect(
       content.en.signupVerify.resultReceivedH + content.en.signupVerify.resultReceivedP,

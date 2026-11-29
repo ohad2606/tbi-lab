@@ -1100,3 +1100,73 @@ test.describe('signups: the real list', () => {
     expect(await kinds(page)).toEqual(['decide', 'resend', 'queued']);
   });
 });
+
+/**
+ * An outcome this page does not know, kept on a row, when the row then leaves the page: by a quiet
+ * reload (after deleting another request), before the answer arrived, or by a failed Refresh.
+ */
+for (const lang of ['he', 'en'] as const)
+  for (const how of ['quiet reload', 'late answer', 'failed refresh'] as const)
+    test(`signups (${lang}): an unknown outcome stays as text after its row is gone (${how})`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      const ids = [`${'0'.repeat(25)}1`, `${'0'.repeat(25)}2`, `${'0'.repeat(25)}3`] as const;
+      const all = ids.map((id, i) =>
+        row(id, `Tester ${i + 1}`, `t${i + 1}@example.com`, `2026-11-0${i + 1}T10:00:00Z`),
+      );
+      let rows = [...all];
+      let broken = false;
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      await page.route('**/admin-api/signups**', async (route) => {
+        const req = route.request();
+        const path = new URL(req.url()).pathname.replace('/admin-api/signups', '');
+        if (path === '/auto-approve') return route.fulfill({ json: { enabled: false } });
+        if (path === '/open')
+          return broken
+            ? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+            : route.fulfill({ json: { signups: rows, rowStates: 1 } });
+        if (req.method() === 'GET') return route.fulfill({ json: { signups: all } });
+        if (req.method() === 'DELETE') {
+          // The first request left the open list meanwhile (decided elsewhere).
+          rows = [all[2]!];
+          return route.fulfill({ json: { deleted: true } });
+        }
+        if (how === 'late answer') await held;
+        return route.fulfill({ json: { record: all[0], note: 'a_newer_note' } });
+      });
+      await open(page, context, baseURL!, lang);
+      const first = page.locator(`[data-signup-id="${ids[0]}"]`);
+      await first.getByTestId('signup-approve').click();
+      if (how !== 'late answer') await expect(first.getByTestId('signup-message')).toBeVisible();
+      if (how === 'failed refresh') {
+        broken = true;
+        await page.getByTestId('signups-refresh').click();
+        await expect(page.getByTestId('signups-problem')).toBeVisible();
+        await expect(page.getByTestId('signups-refresh')).toBeFocused();
+      } else {
+        await page.getByTestId('stored-toggle').click();
+        await page.locator(`[data-stored-id="${ids[1]}"]`).getByTestId('stored-delete').click();
+        await page.getByTestId('delete-ok').click();
+        await expect(first).toHaveCount(0);
+        release();
+      }
+      const notice = page.getByTestId('signups-reload-notice');
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('Tester 1');
+      await expect(notice).not.toContainText('t1@example.com');
+      await expect(notice.locator('bdi')).toHaveCount(0);
+      await expect(notice).toHaveClass(/\bwarn\b/);
+      await expect(notice).not.toHaveClass(/\bok\b/);
+      // Visible text only: the sentence was announced when it arrived, never by this notice.
+      expect(
+        await notice.evaluate((e) => !!e.closest('[aria-live], [role="status"], [role="alert"]')),
+      ).toBe(false);
+      // A Refresh that loads shows the current state: the notice goes.
+      broken = false;
+      await page.getByTestId('signups-refresh').click();
+      await expect(notice).toHaveCount(0);
+    });
