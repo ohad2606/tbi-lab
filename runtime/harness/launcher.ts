@@ -162,6 +162,13 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
         execFile(systemctl, args, { encoding: 'utf8' }, (_err, stdout) => resolve(stdout ?? '')),
       );
     waiter.on('close', () => {
+      // Never spawned (no process id): nothing can be running, so there is no stop to confirm and
+      // nothing of the unit to read.
+      if (waiter.pid === undefined) {
+        stderr.end();
+        ev.emit('close', null, null);
+        return;
+      }
       void (async () => {
         // The waiter can end before the unit (e.g. it was signalled): report the end only once the
         // unit is really inactive, so its exit record exists and its directory is no longer bound.

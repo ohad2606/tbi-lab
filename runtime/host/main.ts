@@ -110,14 +110,15 @@ const stateDir = process.env.TBI_HOST_STATE;
 let runtimeEnvDir: string | undefined;
 let liveSessionDirs: string[] = [];
 if (runtimeUnit) {
-  // The configuration and the installed unit first (exit 78, fixed text, nothing changed yet).
+  // The configuration and the installed unit first (fixed text, nothing changed yet): exit 78,
+  // or 1 when the unit could not be read.
   try {
     runtimeEnvDir = prepareRuntimeEnvDir(stateDir);
     checkRuntimeUnitLayout(SYSTEMCTL, runtimeUnit, runtimeEnvDir);
   } catch (e) {
     if (!(e instanceof RuntimeBootRefusal)) throw e;
     process.stderr.write(`${runtimeBootRefusalLine(e)}\n`);
-    process.exit(HOST_SIM_REFUSED_EXIT);
+    process.exit(e.exitCode);
   }
   // A previous host process's runtimes end with it (their sessions are gone). One deadline for
   // all of them. Unlisted: nothing is known, nothing is swept; exit 1 (the restart policy retries).

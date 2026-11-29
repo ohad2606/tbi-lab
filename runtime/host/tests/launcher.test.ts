@@ -21,6 +21,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRuntimeDirs, systemdLauncher } from '../../harness/launcher.js';
+import { principalFor } from '../../identity/test-gate.js';
+import { createRequest, fakeHost, waitState } from './support.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -304,16 +306,21 @@ describe('systemd launcher', () => {
     ]);
   });
 
-  it('the waiter cannot be started: the environment file is removed', async () => {
-    const dir = sessionDir();
+  it('the waiter cannot be spawned: an ended start, no stop check, nothing marked live', async () => {
+    const dir = sessionDir(null);
+    // default stopRounds: the stop-confirm loop would be visible in the timing
     const launch = systemdLauncher({
       unit: 'tbi-test-qemu',
       envDir: ENV_DIR,
       systemctl: join(ENV_DIR, 'no-such-systemctl'),
-      stopRounds: 1,
       cgroupDir: () => '/nonexistent',
     });
-    const out = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const lines: string[] = [];
+    const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => {
+      lines.push(String(c));
+      return true;
+    });
+    const events: unknown[] = [];
     try {
       const proc = launch({
         qemu: '/unused',
@@ -324,12 +331,60 @@ describe('systemd launcher', () => {
         tickUs: 1000,
         stressMainLoop: false,
       });
-      await new Promise<void>((r) => proc.on('error', () => r()));
+      proc.stderr.resume();
+      proc.on('error', () => events.push('error'));
+      const t0 = performance.now();
+      await new Promise<void>((r) =>
+        proc.on('close', (...a) => {
+          events.push(a);
+          r();
+        }),
+      );
+      // 100 is-active rounds take >= 5 s
+      expect(performance.now() - t0).toBeLessThan(2_000);
     } finally {
       out.mockRestore();
     }
+    expect(events).toEqual(['error', [null, null]]);
+    expect(lines).toEqual([]);
+    expect(liveRuntimeDirs.has(dir)).toBe(false);
     expect(readdirSync(ENV_DIR)).toEqual([]);
-  });
+  }, 20_000);
+
+  it('the waiter cannot be spawned: the session reads start_failed and its directory goes', async () => {
+    const { host, art } = fakeHost('normal', {
+      launch: systemdLauncher({
+        unit: 'tbi-test-qemu',
+        envDir: ENV_DIR,
+        systemctl: join(ENV_DIR, 'no-such-systemctl'),
+        cgroupDir: () => '/nonexistent',
+      }),
+    });
+    const lines: string[] = [];
+    const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => {
+      lines.push(String(c));
+      return true;
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const r = host.create(createRequest(art.sha256), principalFor());
+      if (!r.ok) throw new Error(r.error);
+      const s = r.value.session;
+      s.run();
+      await waitState(s, 'failed');
+      await s.done();
+      expect(s.status()).toMatchObject({ state: 'failed', reason: 'start_failed' });
+      expect(liveRuntimeDirs.has(s.privateDir)).toBe(false);
+      await host.shutdown();
+      expect(existsSync(s.privateDir)).toBe(false);
+    } finally {
+      await host.shutdown();
+      out.mockRestore();
+      err.mockRestore();
+    }
+    expect(lines.filter((l) => l.includes('sandbox_'))).toEqual([]);
+    expect(readdirSync(ENV_DIR)).toEqual([]);
+  }, 20_000);
 
   it('a bad tick is refused before any file is written (the unit expands it in a shell)', () => {
     const dir = sessionDir();

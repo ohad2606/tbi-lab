@@ -249,10 +249,27 @@ describe('installed runtime unit check (systemctl show of the @check instance)',
     );
   });
 
-  it('systemctl fails: refused', () => {
-    expect(() => checkRuntimeUnitLayout(show(good, 1), 'x-qemu', envDir)).toThrow(
-      RuntimeBootRefusal,
-    );
+  it.each([
+    ['a non-zero status', () => show(good, 1), undefined],
+    ['a spawn error', () => join(temp('none-'), 'systemctl'), undefined],
+    ['a timeout', () => fakeSystemctl(`  show) exec sleep 5 ;;`).script, 200],
+  ])('%s: the unit is unread (exit 1), not a layout mismatch', (_name, script, timeoutMs) => {
+    const path = script();
+    let refused: unknown;
+    try {
+      checkRuntimeUnitLayout(path, 'x-qemu', envDir, timeoutMs);
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(RuntimeBootRefusal);
+    const r = refused as RuntimeBootRefusal;
+    expect(r.code).toBe('unit_unread');
+    expect(r.message).toBe('cannot read the installed runtime unit');
+    expect(r.exitCode).toBe(1);
+  });
+
+  it('a layout mismatch exits 78', () => {
+    expect(new RuntimeBootRefusal('unit_layout').exitCode).toBe(78);
   });
 });
 

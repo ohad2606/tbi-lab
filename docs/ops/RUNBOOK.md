@@ -92,6 +92,8 @@ a deleted state directory is not detected (limits: docs/alpha/SIGNUP-AUTO-APPROV
   A runtime unit without `TBI_HOST_STATE`, or an environment directory that is a link, not a directory or
   not owned by the host's user, is refused the same way. `switch-runtime.sh` changes only the runtime bind and
   refuses (`layout change: use install.sh`) when the template's `EnvironmentFile=` differs from the installed unit.
+  If that `systemctl show` itself fails (cannot be started, times out or exits non-zero), nothing is known about the
+  unit: the service exits 1 (`cannot read the installed runtime unit`) and `Restart=on-failure` retries.
 - **Start-up stop.** Both services stop their predecessor's sandbox units first, under one deadline (30 s)
   for all of them. If the units cannot be listed, the service exits 1 and sweeps nothing; `Restart=on-failure`
   retries every 2 s. A list that keeps failing leaves the service down (fail closed) until systemctl works

@@ -19,6 +19,8 @@ const systemd = vi.hoisted(() => ({
   checks: [] as unknown[][],
   spawned: [] as string[],
   result: { listed: true, failed: [] as string[] },
+  /** The refusal the recorded unit check throws; null: it passes. */
+  refuse: null as 'unit_unread' | 'unit_layout' | null,
 }));
 
 vi.mock('../../builder/runner.js', async (original) => ({
@@ -29,10 +31,16 @@ vi.mock('../../builder/runner.js', async (original) => ({
   },
 }));
 // The installed-unit check reads `systemctl show`: recorded here, never run.
-vi.mock('../runtimeBoot.js', async (original) => ({
-  ...(await original<typeof import('../runtimeBoot.js')>()),
-  checkRuntimeUnitLayout: (...args: unknown[]) => void systemd.checks.push(args),
-}));
+vi.mock('../runtimeBoot.js', async (original) => {
+  const real = await original<typeof import('../runtimeBoot.js')>();
+  return {
+    ...real,
+    checkRuntimeUnitLayout: (...args: unknown[]) => {
+      systemd.checks.push(args);
+      if (systemd.refuse) throw new real.RuntimeBootRefusal(systemd.refuse);
+    },
+  };
+});
 // Second barrier: no systemctl child can be started from this test process by another path.
 vi.mock('node:child_process', async (original) => {
   const real = await original<typeof import('node:child_process')>();
@@ -223,6 +231,29 @@ describe('Session Host main: the idle refusal precedes the unit stop (K3)', () =
     expect(systemd.checks).toEqual([]);
     expect(systemd.stops).toEqual([]);
   }, 60_000);
+
+  it.each([
+    ['unit_unread', 1, 'cannot read the installed runtime unit'],
+    [
+      'unit_layout',
+      HOST_SIM_REFUSED_EXIT,
+      'the installed runtime unit does not match this Session Host (environment file or stderr); reinstall the units with install.sh',
+    ],
+  ] as const)(
+    'unit check refusal %s: exit %i, fixed line, no unit stop',
+    async (code, status, text) => {
+      systemd.refuse = code;
+      try {
+        const r = await bootInProcess('300000');
+        expect(r.exit.mock.calls[0]).toEqual([status]);
+        expect(r.stderr).toBe(`tbi-session-host: ${text}; refusing to start\n`);
+        expect(systemd.stops).toEqual([]);
+      } finally {
+        systemd.refuse = null;
+      }
+    },
+    60_000,
+  );
 
   it('the runtime units cannot be listed: exit 1 (restart policy), fixed line, nothing swept', async () => {
     systemd.result = { listed: false, failed: [] };

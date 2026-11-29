@@ -4,21 +4,25 @@
  * the boot keeps after stopping the previous process's runtime units.
  *
  * Every refusal is a RuntimeBootRefusal with a fixed text (no path, no value, no error text);
- * main.ts prints it and exits 78 (excluded from the unit's restart policy: a configuration that
- * a restart cannot fix).
+ * main.ts prints it and exits with its `exitCode`: 78 (excluded from the unit's restart policy: a
+ * configuration that a restart cannot fix), or 1 when the installed unit could not be read (the
+ * restart policy retries).
  */
 import { spawnSync } from 'node:child_process';
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { templateInstance } from '../builder/runner.js';
+import { HOST_SIM_REFUSED_EXIT } from '../plans/hostflags.js';
 
 export const RUNTIME_ENV_DIR = 'runtime-env';
 
-export type RuntimeBootRefusalCode = 'no_state_dir' | 'env_dir_unsafe' | 'unit_layout';
+export type RuntimeBootRefusalCode =
+  'no_state_dir' | 'env_dir_unsafe' | 'unit_unread' | 'unit_layout';
 
 const TEXT: Record<RuntimeBootRefusalCode, string> = {
   no_state_dir: 'TBI_HOST_RUNTIME_UNIT needs TBI_HOST_STATE',
   env_dir_unsafe: 'the runtime environment directory is not a private directory of this service',
+  unit_unread: 'cannot read the installed runtime unit',
   unit_layout:
     'the installed runtime unit does not match this Session Host (environment file or stderr); reinstall the units with install.sh',
 };
@@ -27,6 +31,10 @@ export class RuntimeBootRefusal extends Error {
   constructor(readonly code: RuntimeBootRefusalCode) {
     super(TEXT[code]);
     this.name = 'RuntimeBootRefusal';
+  }
+
+  get exitCode(): number {
+    return this.code === 'unit_unread' ? 1 : HOST_SIM_REFUSED_EXIT;
   }
 }
 
@@ -71,13 +79,18 @@ export function prepareRuntimeEnvDir(stateDir: string | undefined): string {
  * file refuses the start) and discard stderr (the unit's command redirects it inside the
  * sandbox). Read through the `@check` instance, as switch-runtime.sh does; nothing is started.
  */
-export function checkRuntimeUnitLayout(systemctl: string, unit: string, envDir: string): void {
+export function checkRuntimeUnitLayout(
+  systemctl: string,
+  unit: string,
+  envDir: string,
+  timeoutMs = 10_000,
+): void {
   const r = spawnSync(
     systemctl,
     ['show', '-p', 'EnvironmentFiles', '-p', 'StandardError', `${unit}@check.service`],
-    { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' },
+    { encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL' },
   );
-  if (r.error || r.status !== 0) throw new RuntimeBootRefusal('unit_layout');
+  if (r.error || r.status !== 0) throw new RuntimeBootRefusal('unit_unread');
   const lines = (r.stdout ?? '').split('\n').filter((l) => l.length > 0);
   const envFiles = lines.filter((l) => l.startsWith('EnvironmentFiles='));
   const stderr = lines.filter((l) => l.startsWith('StandardError='));
