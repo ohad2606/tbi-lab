@@ -351,6 +351,51 @@ export function g2Loop(
   };
 }
 
+/** how often every session is read; well under a third of the host's 30 s lease */
+export const G2_LEASE_READ_MS = 5000;
+
+/**
+ * Keeps sessions leased whatever the harness is busy with (a create can outlast a lease): every
+ * G2_LEASE_READ_MS it starts `read` for each of `sessions()` that has none in flight, beside the
+ * caller. It judges nothing: a read that fails is counted and made again on the next tick.
+ */
+export function g2LeaseKeeper<S>(sessions: () => readonly S[], read: (s: S) => Promise<unknown>) {
+  const open = new Map<S, Promise<void>>();
+  let failures = 0;
+  const loop = g2Loop(
+    async () => {
+      for (const s of sessions()) {
+        if (open.has(s)) continue;
+        const done = Promise.resolve()
+          .then(() => read(s))
+          .then(
+            () => undefined,
+            () => void failures++,
+          )
+          .finally(() => open.delete(s));
+        open.set(s, done);
+      }
+    },
+    G2_LEASE_READ_MS,
+    () => void failures++,
+  );
+  return {
+    failures: () => failures,
+    /** no further read; resolves when those in flight have ended */
+    stop: async () => {
+      await loop.stop();
+      await Promise.all(open.values());
+    },
+  };
+}
+
+/**
+ * Is the end of a held session one the harness did not cause? Its own end is `terminated` seen after
+ * it sent the DELETE; the host keeps the first end reason, so every other end happened by itself.
+ */
+export const g2UnexpectedEnd = (reason: unknown, deleteSent: boolean): boolean =>
+  !(deleteSent && reason === 'terminated');
+
 /**
  * Queue waiters that must not vanish while the harness is busy: `keep(ageMs)` polls, oldest first,
  * every waiter not heard from for that long. `poll` returns the HTTP status; only 202 is a waiter.

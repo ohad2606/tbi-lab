@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../../runtime/plans/config.ts';
 import { encodeLine } from '../../runtime/plans/store.ts';
+import { defaultConfig } from '../../runtime/host/config.ts';
 import * as L from '../../runtime/tests/g2-load.ts';
 
 const MiB = 1024;
@@ -602,5 +603,94 @@ describe('G7 counts', () => {
         1000,
     );
     expect(L.G2_HOLD_LIFETIME_MS).toBeLessThanOrEqual(1_800_000);
+  });
+});
+
+describe('lease keeper: every held session is read while creates are in flight', () => {
+  afterEach(() => vi.useRealTimers());
+  it('reads sessions while a create longer than the lease is still pending', async () => {
+    vi.useFakeTimers();
+    const sessions = ['a'];
+    const reads = [];
+    const keeper = L.g2LeaseKeeper(
+      () => sessions,
+      async (s) => void reads.push([s, Date.now()]),
+    );
+    const from = Date.now();
+    // nothing else runs: the caller is stuck in one 45 s create
+    await vi.advanceTimersByTimeAsync(20_000);
+    sessions.push('b'); // registered the moment it exists
+    await vi.advanceTimersByTimeAsync(25_000);
+    await keeper.stop();
+    for (const s of ['a', 'b']) {
+      const at = reads.filter((r) => r[0] === s).map((r) => r[1]);
+      const times = [s === 'a' ? from : from + 20_000, ...at, from + 45_000];
+      const gaps = times.slice(1).map((t, i) => t - times[i]);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(L.G2_LEASE_READ_MS);
+    }
+    expect(L.G2_LEASE_READ_MS * 3).toBeLessThan(defaultConfig().leaseMs);
+    expect(keeper.failures()).toBe(0);
+  });
+  it('a hanging or failing read neither delays the others nor stops the keeper', async () => {
+    vi.useFakeTimers();
+    const reads = { hang: 0, broken: 0, fine: 0 };
+    let release;
+    const keeper = L.g2LeaseKeeper(
+      () => ['hang', 'broken', 'fine'],
+      (s) => {
+        reads[s]++;
+        if (s === 'broken') throw new Error('read failed');
+        return s === 'hang' ? new Promise((r) => (release = r)) : Promise.resolve();
+      },
+    );
+    await vi.advanceTimersByTimeAsync(4 * L.G2_LEASE_READ_MS);
+    expect(reads).toEqual({ hang: 1, broken: 4, fine: 4 });
+    expect(keeper.failures()).toBe(4);
+    let stopped = false;
+    const stop = keeper.stop().then(() => (stopped = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false); // waits for the read in flight
+    release();
+    await stop;
+    await vi.advanceTimersByTimeAsync(4 * L.G2_LEASE_READ_MS);
+    expect(reads.fine).toBe(4);
+  });
+});
+
+describe('an end of a held session is the harness own only after its DELETE', () => {
+  it('a terminated session the harness sent DELETE for is not a failure', () => {
+    expect(L.g2UnexpectedEnd('terminated', true)).toBe(false);
+  });
+  it('terminated without our DELETE is unexpected', () => {
+    expect(L.g2UnexpectedEnd('terminated', false)).toBe(true);
+  });
+  it.each(['lease_expired', 'idle_timeout', 'lifetime', 'qemu_exit', undefined])(
+    'the end reason %s stays unexpected even while the harness is ending the session',
+    (reason) => {
+      expect(L.g2UnexpectedEnd(reason, true)).toBe(true);
+      expect(L.g2UnexpectedEnd(reason, false)).toBe(true);
+    },
+  );
+});
+
+describe('harness wiring of the keepers (text contract)', () => {
+  const harness = readFileSync(
+    new URL('../../runtime/tests/g2-deployed.runtime.test.ts', import.meta.url),
+    'utf8',
+  );
+  const at = (text) => {
+    const i = harness.indexOf(text);
+    expect(i, text).toBeGreaterThan(0);
+    return i;
+  };
+  it('the lease keeper runs from before the first session until clean-up deletes them', () => {
+    expect(at('lease = L.g2LeaseKeeper(')).toBeLessThan(at('// ---- 2. admission'));
+    expect(at('await lease?.stop()')).toBeLessThan(at('mine.map((m) =>'));
+    expect(harness.match(/lease\??\.stop\(\)/g)).toHaveLength(1);
+  });
+  it('every session DELETE is marked as the harness own, and the keeper judges by it', () => {
+    expect(harness.match(/ending\.add\(m\.id\)/g)).toHaveLength(2);
+    expect(harness.match(/await endSession\(m\)/g)).toHaveLength(2);
+    expect(harness).toContain('L.g2UnexpectedEnd(s.reason, ending.has(m.id))');
   });
 });

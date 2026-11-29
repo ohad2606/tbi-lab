@@ -259,6 +259,9 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
       }
       // everything we own, registered the moment it exists
       const mine: Mine[] = [];
+      /** sessions we sent a DELETE for */
+      const ending = new Set<string>();
+      let lease: ReturnType<typeof L.g2LeaseKeeper<Mine>> | undefined;
       const tickets: { user: string; ticket: string }[] = [];
       const openBuilds = new Set<string>();
       const secrets = new Set<string>();
@@ -370,8 +373,11 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             drop(`${HOST}/sessions/queue`, as(t.user, { 'tbi-queue-ticket': t.ticket })),
           ),
         );
+        // until here the sessions stayed leased, so none lapses while we wait above
+        await lease?.stop();
+        if (lease) metrics.leaseReadFailures = lease.failures();
         const deleted = await Promise.all(
-          mine.map((m) => drop(`${HOST}/sessions/${m.id}`, auth(m))),
+          mine.map((m) => (ending.add(m.id), drop(`${HOST}/sessions/${m.id}`, auth(m)))),
         );
         metrics.deleteFailures = [...cancelled, ...deleted].filter((ok) => !ok).length;
         if (metrics.deleteFailures) fail('delete_failed');
@@ -693,6 +699,23 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           );
         };
 
+        const endSession = (m: Mine) => {
+          ending.add(m.id);
+          return call(`${HOST}/sessions/${m.id}`, { method: 'DELETE', headers: auth(m) });
+        };
+        // from the first session to clean-up: creates can outlast the lease of earlier sessions
+        const over = new Set<Mine>();
+        checkAbort(); // after an auto-stop the clean-up has begun: nothing may start behind it
+        lease = L.g2LeaseKeeper(
+          () => mine.filter((m) => !over.has(m) && !ending.has(m.id)),
+          async (m) => {
+            const r = await json(await call(`${HOST}/sessions/${m.id}`, { headers: auth(m) }));
+            // ended or already dropped by the host: nothing left to renew; the drills judge it
+            if (r.status === 404 || isEnded(r.body.state)) over.add(m);
+            else if (r.status !== 200) throw new Error(`lease read answered ${r.status}`);
+          },
+        );
+
         // ---- 2. admission
         progress.phase = 'admission';
         for (const u of [...free.slice(0, G2_FREE_LIVE), ...preview]) {
@@ -853,8 +876,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
 
         // free every seat, then wait out the Free re-queue cooldown
         progress.phase = 'cooldown';
-        for (const m of mine)
-          await call(`${HOST}/sessions/${m.id}`, { method: 'DELETE', headers: auth(m) });
+        for (const m of mine) await endSession(m);
         const emptied = await pollUntil(
           health,
           (h) => h.live === 0 && h.waiting === 0,
@@ -888,8 +910,8 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             clearTimeout(connect);
           }
         };
-        // keeps the held sessions alive: status reads renew the lease, presence resets the idle clock.
-        // Started before the first seat: creating them one after another can outlast a lease.
+        // judges the held sessions and sends their presence (which resets the idle clock); its status
+        // reads renew the lease too. Started before the first seat.
         let keep = true;
         // the silent session while no other loop reads it: status only, never presence
         let silent: Mine | undefined;
@@ -898,10 +920,14 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           while (keep) {
             if (silent) await stateOf(silent);
             for (const m of [...held]) {
-              if (isEnded(await stateOf(m))) {
+              const s = await statusOf(m);
+              if (isEnded(s.state)) {
                 held.delete(m);
-                metrics.heldEndedEarly = (metrics.heldEndedEarly ?? 0) + 1;
-                fail('held_session_ended');
+                // not the end our own clean-up asked for while this pass was under way
+                if (L.g2UnexpectedEnd(s.reason, ending.has(m.id))) {
+                  metrics.heldEndedEarly = (metrics.heldEndedEarly ?? 0) + 1;
+                  fail('held_session_ended');
+                }
                 continue;
               }
               if (performance.now() - (last.get(m) ?? m.createdMs) < L.G2_PRESENCE_MS) continue;
@@ -1137,8 +1163,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
               progress.phase = phase;
             },
             emptySeats: async () => {
-              for (const m of mine)
-                await call(`${HOST}/sessions/${m.id}`, { method: 'DELETE', headers: auth(m) });
+              for (const m of mine) await endSession(m);
               const empty = await pollUntil(
                 health,
                 (h) => h.live === 0 && h.waiting === 0,
