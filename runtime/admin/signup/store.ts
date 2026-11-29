@@ -85,6 +85,8 @@ export interface SignupRecord extends SignupInput {
   verifiedAt?: string;
 }
 
+/** An owner-alert marker (`<id>.notified`, `<id>.notifyq`). */
+const NOTIFY_MARKER_RE = /^([0-9A-HJKMNP-TV-Z]{26})\.(?:notified|notifyq)$/;
 /** G1-AUTO-VERIFY: a confirm marker dropped by the intake (`<id>.vq-<sha256(token)[0:16]>`). */
 export const VERIFY_MARKER_RE = /^([0-9A-HJKMNP-TV-Z]{26})\.vq-([0-9a-f]{16})$/;
 /** G1-AUTO-VERIFY slice 2: a resend request dropped by the intake (`<id>.rq`, empty, one per id). */
@@ -1072,6 +1074,24 @@ export class PendingStore {
           ))
         )
           await unlink(join(this.dir, f)).catch(() => undefined);
+        continue;
+      }
+      // Owner-alert markers whose record is gone. By name and lstat only: never followed or read.
+      const nm = NOTIFY_MARKER_RE.exec(f);
+      if (nm) {
+        const id = nm[1]!;
+        try {
+          const gone = await stat(this.path(id)).then(
+            () => false,
+            (e: unknown) => errCode(e) === 'ENOENT',
+          );
+          if (!gone) continue;
+          const s = await lstat(join(this.dir, f));
+          if (s.isFile() && t - s.mtimeMs > 3600_000) await this.unlinkGone(f);
+        } catch (e) {
+          if (errCode(e) !== 'ENOENT')
+            this.opts.log?.(`signup: orphan marker kept id=${id} (${logClass(e)})`);
+        }
         continue;
       }
       // Web markers whose record is gone (a crash between marker and record); not counted anyway.

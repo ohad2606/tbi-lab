@@ -24,6 +24,7 @@ import {
   signupSource,
   signupBadgeOverride,
   signupOutcomeView,
+  unknownNotesLeaving,
   signupRowKind,
   signupStatusKey,
 } from '../views.js';
@@ -405,6 +406,7 @@ export function Signups() {
     }
     setOpenStale(false);
     keepUnconfirmed(v.ok, gone);
+    keepLeft(v, gone);
     setList(v);
     // An unknown outcome stays on a row that is still listed: this load was not asked for it.
     keepMessages(
@@ -413,6 +415,17 @@ export function Signups() {
         (m.key.endsWith('.unknown') && v.ok && v.value.some((x) => x.id === id)),
     );
     setConfirming((c) => (v.ok && v.value.some((x) => x.id === c) ? c : null));
+  };
+
+  /**
+   * An unknown outcome whose row the next list drops (or replaces with its problem text) moves
+   * above the list. Not announced again: it was spoken when it arrived.
+   */
+  const keepLeft = (next: Loaded<SignupRecord[]>, gone: string | null = null) => {
+    const rows = listRef.current?.ok ? listRef.current.value : [];
+    const going = unknownNotesLeaving(rows, messagesRef.current, next.ok ? next.value : [], gone);
+    if (going.length)
+      setLeft((l) => [...l.filter((x) => !going.some((g) => g.id === x.id)), ...going]);
   };
 
   /**
@@ -482,7 +495,9 @@ export function Signups() {
     if (current) {
       setOpenStale(false);
       keepUnconfirmed(v.ok);
+      // A Refresh that loads settles what was said before it was asked.
       if (v.ok) setLeft((l) => l.filter((x) => newer(x.id)));
+      else keepLeft(v);
       setList(v);
       keepMessages(newer);
       setConfirming(null);
@@ -646,6 +661,7 @@ export function Signups() {
           if (follow) focusId.current = null;
           // What other rows said stays in view too.
           keepUnconfirmed(false);
+          keepLeft(check);
           setLost((old) => [...old.filter((x) => x.id !== r.id), { id: r.id, name: r.name }]);
           setList(check);
         } else {
@@ -699,7 +715,8 @@ export function Signups() {
         held.current = false;
         setAnnounce('');
       } else say(text);
-      if (v.removed) {
+      // Also a row that left while this answer was on its way: there is no row to say it on.
+      if (v.removed || !present) {
         // The row takes its message with it: a warning stays on the page (spoken once, above).
         if (o.kind === 'done' && !v.ok)
           setLeft((l) => [

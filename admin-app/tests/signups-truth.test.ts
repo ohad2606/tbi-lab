@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { interpretSignup, type SignupRecord } from '@tbi-lab/admin-client';
 import { LOCALES } from '../src/i18n.js';
-import { signupOutcomeView, signupStatusKey } from '../src/views.js';
+import { signupOutcomeView, signupStatusKey, unknownNotesLeaving } from '../src/views.js';
 
 const NOW = Date.parse('2026-11-01T22:00:00Z');
 const FUTURE = '2026-11-02T06:00:00.000Z';
@@ -185,5 +185,25 @@ describe('quiet hours only when the record proves it', () => {
     }
     const [en, he] = text('console.signups.refresh');
     expect([en, he]).toEqual(['Refresh requests', 'רענון הבקשות']);
+  });
+});
+
+describe('an unknown outcome whose row leaves the page', () => {
+  const rows = [
+    { id: 'a1', name: 'Dana Example' },
+    { id: 'a2', name: 'Noa Example' },
+  ];
+  const messages = {
+    a1: { key: 'console.signups.done.resend.unknown' },
+    a2: { key: 'console.signups.err.mail_cap' },
+  };
+  it('is kept with the name only, never for a listed or deleted row or another message', () => {
+    expect(unknownNotesLeaving(rows, messages, [], null)).toEqual([
+      { id: 'a1', name: 'Dana Example', key: 'console.signups.done.resend.unknown' },
+    ]);
+    expect(unknownNotesLeaving(rows, messages, [{ id: 'a1' }], null)).toEqual([]);
+    expect(unknownNotesLeaving(rows, messages, [], 'a1')).toEqual([]);
+    const withEmail = [{ ...rows[0]!, email: 'dana@example.invalid' }];
+    expect(JSON.stringify(unknownNotesLeaving(withEmail, messages, [], null))).not.toContain('@');
   });
 });
