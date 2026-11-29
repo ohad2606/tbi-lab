@@ -188,9 +188,10 @@ test('A11Y-002 kbwire s5: no T-connection while the simulation runs', async ({ p
   const status = page.getByTestId('kbwire-status');
   const part = page.locator('[data-hit="component"][data-id="R1"]');
   await part.focus();
-  for (const key of ['w', 'ArrowRight', 'Enter', 'Tab', 'Tab', 'Enter'])
-    await page.keyboard.press(key);
+  await page.keyboard.press('w');
   await expect(status).toHaveText(/unavailable while the simulation runs/);
+  // BETA-G3: Enter now acts on the focused part (it selects it); it still wires nothing.
+  for (const key of ['ArrowRight', 'Enter', 'Tab', 'Tab', 'Enter']) await page.keyboard.press(key);
   await expect(page.locator('[data-kb-candidate="true"]')).toHaveCount(0);
   await page.waitForTimeout(300);
   const stored = await waitForStoredProject(page, () => true, 'stored');
