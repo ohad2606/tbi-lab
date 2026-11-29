@@ -2,6 +2,7 @@
  * Offline unit test of the BETA-G2 queue load harness's run guard: it refuses every instance that is
  * not staging, and refuses (does not skip) a half-configured opt-in. No service, no lock, no network.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../../runtime/plans/config.ts';
 import { DEFAULT_SIM_HOUSEKEEPING_MS } from '../../runtime/plans/hostboot.ts';
@@ -18,6 +19,7 @@ import {
   pollUntil,
   G2_FREE_LIVE,
   G2_PAID_DRILL,
+  g2ServerOrder,
   G2_PAUSE_PROBE,
   G2_PAUSE_REMOVAL_MS,
   G2_QUEUED,
@@ -506,5 +508,56 @@ describe('the bail path writes its report whatever clean-up does', () => {
       ),
     ).rejects.toThrow('clean-up broke');
     expect(log).toEqual(['report']);
+  });
+});
+
+describe('queue order is judged by the server, not by answer arrival', () => {
+  const at = (ms) => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, ms)).toISOString();
+  const run = (list) =>
+    g2ServerOrder(list.map(([position, ms]) => ({ position, createdAt: at(ms) })));
+  it('answers that overtook each other are still FIFO when the host started them in order', () => {
+    // arrival order 1, 3, 2 with server stamps in queue order
+    expect(
+      run([
+        [1, 10],
+        [3, 190],
+        [2, 80],
+      ]),
+    ).toEqual([1, 2, 3]);
+  });
+  it('a host that started a later position first is reported, whatever the arrival order', () => {
+    expect(
+      run([
+        [1, 10],
+        [2, 200],
+        [3, 90],
+      ]),
+    ).toEqual([1, 3, 2]);
+  });
+  it('equal stamps cannot be ordered and are not counted', () => {
+    expect(
+      run([
+        [2, 50],
+        [1, 50],
+        [3, 60],
+      ]),
+    ).toEqual([1, 2, 3]);
+  });
+  it.each([undefined, null, '', 'soon', 5])('fails on the stamp %s, never passes', (createdAt) => {
+    expect(() => g2ServerOrder([{ position: 4, createdAt }])).toThrow('queue position 4');
+  });
+});
+
+describe('install.sh staging has no default runtime', () => {
+  // text checks only: this script changes a real instance and is never executed by a test
+  const text = readFileSync(new URL('../../deploy/dev-lab/s8/install.sh', import.meta.url), 'utf8');
+  it('takes the staging runtime from TBI_S8_RUNTIME alone', () => {
+    expect(text).toContain('    RUNTIME="${TBI_S8_RUNTIME:-}"\n');
+    expect(text).not.toContain('qemu-current');
+  });
+  it('refuses an install without it before anything is changed, and still allows uninstall', () => {
+    const refusal = text.indexOf('if [[ -z "$RUNTIME" && "$uninstall" != "--uninstall" ]]; then');
+    expect(refusal).toBeGreaterThan(0);
+    expect(refusal).toBeLessThan(text.indexOf('sudo '));
   });
 });

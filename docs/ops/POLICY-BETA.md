@@ -26,6 +26,7 @@ There is no environment toggle or bypass: the plan comes from the installed poli
 
 ## Deploy and rollback
 
+- Staging installs also need `TBI_S8_RUNTIME=<runtime prefix>` (no default).
 - Deploy: install with `TBI_S8_POLICY=<repo>/deploy/dev-lab/s8/policy.beta.json` (install.sh
   copies it to the instance's `policy.json`).
 - Rollback: install again with `TBI_S8_POLICY=<repo>/deploy/dev-lab/s8/policy.alpha.json`.
