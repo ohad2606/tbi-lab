@@ -232,10 +232,8 @@ describe.each(['he', 'en'])('signupVerify copy: %s', (l) => {
 });
 
 describe('signupVerify copy: success and no-answer texts', () => {
-  it('HE success: we activate the access, as on the alpha and FAQ pages', () => {
-    expect(content.he.signupVerify.successP[1]).toContain(
-      'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס.',
-    );
+  it('HE success: we activate the access (the verb of the alpha and FAQ pages)', () => {
+    expect(content.he.signupVerify.successP[1]).toContain('נפעיל לכם את הגישה');
     expect(JSON.stringify(content.he)).not.toContain('נפתח לכם גישה');
   });
   it('a request with no answer does not claim the server was not reached', () => {
@@ -273,7 +271,7 @@ describe('signupVerify copy: no text promises a confirmation email', () => {
       h: 'We received your details',
       p: [
         'Signing up is complete only after you confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
-        'After you confirm, we set up your access and email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
+        'If your confirmation reaches us and we set up your access, we email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
         'No email? Check your spam folder. You can also reload this page and send the form again.',
         'Sending the form again does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later.',
         'On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
@@ -284,7 +282,7 @@ describe('signupVerify copy: no text promises a confirmation email', () => {
       h: 'קיבלנו את הפרטים',
       p: [
         'ההרשמה תושלם רק אחרי שתאשרו את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
-        'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
+        'אם האישור יגיע אלינו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
         'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס.',
         'שליחה חוזרת של הטופס לא תמיד מביאה לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך.',
         'בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
@@ -317,6 +315,39 @@ describe('signupVerify copy: no text promises a confirmation email', () => {
   it.each(['he', 'en'])('%s: no changed page or sign-up view carries a promise', (l) => {
     for (const p of [...CHANGED, 'signup'])
       expect(read(main(html(on, l, p))), p || 'home').not.toMatch(promises[l]);
+  });
+});
+
+/**
+ * The public server answers "received" to every well-formed unexpired token: it cannot check the signature, so a
+ * forged, used or later rejected token gets no email, and a real one is lost if its marker cannot be written.
+ */
+describe('signupVerify copy: the received view is true for every "received" answer', () => {
+  const RECEIVED = {
+    en: {
+      h: 'We received your request to confirm',
+      p: 'This does not yet mean that your address is confirmed. If the link is valid, a sign-up is waiting for it and we set up your access, we email you when you can sign in. This can take a while, and an email may be late or not be sent. No email? Write to us at support@tbi-tech.net.',
+    },
+    he: {
+      h: 'קיבלנו את בקשת האישור',
+      p: 'זה עדיין לא אומר שהכתובת אומתה. אם הקישור תקף, יש הרשמה שמחכה לו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. זה עלול לקחת זמן, ומייל עלול להתעכב או לא להישלח. המייל לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
+    },
+  };
+  /** The one element the client script copies for this key. */
+  const element = (h, key) => {
+    const found = [...h.matchAll(new RegExp(`^<span data-vf="${key}">(.*)</span>$`, 'gm'))].map(
+      (m) => m[1],
+    );
+    expect(found, key).toHaveLength(1);
+    return found[0];
+  };
+
+  it.each(['he', 'en'])('%s: exact heading and text, with the support link', (l) => {
+    const h = html(on, l, 'signup');
+    expect(read(element(h, 'resultReceivedH'))).toBe(RECEIVED[l].h);
+    const p = element(h, 'resultReceivedP');
+    expect(read(p)).toBe(RECEIVED[l].p);
+    expect(p).toContain('href="mailto:support@tbi-tech.net"');
   });
 });
 

@@ -210,7 +210,7 @@ const en = {
     successH: 'We received your details',
     successP: [
       'Signing up is complete only after you confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
-      'After you confirm, we set up your access and email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
+      'If your confirmation reaches us and we set up your access, we email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
       'No email? Check your spam folder. You can also reload this page and send the form again.',
       'Sending the form again does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later.',
       'On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
@@ -222,9 +222,9 @@ const en = {
       'Press the button to confirm that this email address is yours. If you reload this page or change language, open the email link again.',
     confirmButton: 'Confirm my email address',
     confirmSending: 'Sending your confirmation…',
-    resultReceivedH: 'We received your confirmation',
+    resultReceivedH: 'We received your request to confirm',
     resultReceivedP:
-      'We will email you when your access is ready. On busy days it may take longer. You can close this page.',
+      'This does not yet mean that your address is confirmed. If the link is valid, a sign-up is waiting for it and we set up your access, we email you when you can sign in. This can take a while, and an email may be late or not be sent. No email? Write to us at support@tbi-tech.net.',
     resultExpiredH: 'This link has expired',
     resultExpiredP: 'A confirmation link works for 24 hours. You can ask for a new one below.',
     resultInvalidH: 'This link did not work',
@@ -705,7 +705,7 @@ const he = {
     successH: 'קיבלנו את הפרטים',
     successP: [
       'ההרשמה תושלם רק אחרי שתאשרו את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
-      'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
+      'אם האישור יגיע אלינו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
       'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס.',
       'שליחה חוזרת של הטופס לא תמיד מביאה לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך.',
       'בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
@@ -717,9 +717,9 @@ const he = {
       'לחצו על הכפתור כדי לאשר שכתובת המייל הזו שלכם. אם טוענים את הדף מחדש או מחליפים שפה, פתחו שוב את הקישור שבמייל.',
     confirmButton: 'אישור כתובת המייל שלי',
     confirmSending: 'שולחים את האישור…',
-    resultReceivedH: 'קיבלנו את האישור',
+    resultReceivedH: 'קיבלנו את בקשת האישור',
     resultReceivedP:
-      'נשלח אליכם מייל כשהגישה תהיה מוכנה. בימים עמוסים זה עלול לקחת יותר זמן. אפשר לסגור את הדף.',
+      'זה עדיין לא אומר שהכתובת אומתה. אם הקישור תקף, יש הרשמה שמחכה לו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. זה עלול לקחת זמן, ומייל עלול להתעכב או לא להישלח. המייל לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
     resultExpiredH: 'תוקף הקישור פג',
     resultExpiredP: 'קישור אישור תקף ל-24 שעות. אפשר לבקש כאן למטה קישור חדש.',
     resultInvalidH: 'הקישור לא עבד',
