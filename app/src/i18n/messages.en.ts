@@ -114,6 +114,7 @@ export const en = {
     'Simulation running: select a part to see its values. Stop to change the circuit.',
   'canvas.componentLabel': '{ref}, {type}',
   'canvas.junctionLabel': 'Junction {id}',
+  'canvas.partSelected': '{id} selected. Its settings are in the Properties panel.',
 
   'component.instrument.lab_psu.name': 'Lab power supply',
   'component.component.ground.name': '[[ground]]',
@@ -712,9 +713,9 @@ export const en = {
   'switch.state.pressed': 'pressed',
   'switch.state.released': 'released',
   'switch.button.hint':
-    'During Run, hold the button on the canvas, or hold Space while it has focus. Its pressed state is never saved.',
+    'During Run, hold the button on the canvas, or hold Space or Enter while it has focus. Its pressed state is never saved.',
   'switch.toggle.hint':
-    'Click the lever on the canvas, or press Space while it has focus. The position is saved with the project.',
+    'Click the lever on the canvas, or press Space or Enter while it has focus. The position is saved with the project.',
   'psu.panel.title': 'Laboratory power supply',
   'psu.measured': 'Output (measured)',
   'psu.settings': 'Settings',

@@ -115,6 +115,7 @@ export const he: Record<MessageKey, string> = {
     'הסימולציה פועלת: בחרו [[component]] כדי לראות את ערכיו. עצרו כדי לשנות את המעגל.',
   'canvas.componentLabel': '{ref}, {type}',
   'canvas.junctionLabel': '[[junction]] {id}',
+  'canvas.partSelected': 'הרכיב {id} נבחר. ההגדרות שלו נמצאות בחלונית המאפיינים.',
 
   'component.instrument.lab_psu.name': 'ספק כוח מעבדתי',
   'component.component.ground.name': '[[ground]]',
@@ -703,9 +704,9 @@ export const he: Record<MessageKey, string> = {
   'switch.state.pressed': 'לחוץ',
   'switch.state.released': 'משוחרר',
   'switch.button.hint':
-    'בזמן ריצה, החזיקו את ה[[pushButton]] במשטח השרטוט, או החזיקו רווח כשהוא בפוקוס. מצב הלחיצה לעולם אינו נשמר.',
+    'בזמן ריצה, החזיקו את ה[[pushButton]] במשטח השרטוט, או החזיקו רווח או Enter כשהוא בפוקוס. מצב הלחיצה לעולם אינו נשמר.',
   'switch.toggle.hint':
-    'לחצו על הידית במשטח השרטוט, או הקישו רווח כשה[[toggleSwitch]] בפוקוס. המצב נשמר עם הפרויקט.',
+    'לחצו על הידית במשטח השרטוט, או הקישו רווח או Enter כשה[[toggleSwitch]] בפוקוס. המצב נשמר עם הפרויקט.',
   'psu.panel.title': 'ספק כוח מעבדתי',
   'psu.measured': 'יציאה (נמדדת)',
   'psu.settings': 'הגדרות',

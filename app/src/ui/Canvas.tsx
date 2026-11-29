@@ -99,6 +99,7 @@ import {
 import { RGB_LOOKS, ledLook } from '../views/ledLooks.js';
 import { resolveWireColors } from '../views/wireColors.js';
 import { pressControl, toggleControl } from './controls.js';
+import { hitRadii, type HitBox } from './hitRadius.js';
 import type { GpioLevel } from '../runtime/view.js';
 import { warningsFor } from '../sim/ratings.js';
 import {
@@ -351,6 +352,7 @@ export function Canvas({
   }, [doc, placing, cursor?.x, cursor?.y]);
   const spaceHeld = useRef(false);
   const heldByKey = useRef<string | null>(null);
+  const heldKey = useRef('');
   const pointerDown = useRef(false);
   const fitted = useRef<string | null>(null);
   // The browser window's size at the last size change of the visible drawing.
@@ -1329,24 +1331,50 @@ export function Canvas({
       setKb({ mode: 'idle' });
   }, [simActive, probeMode, doc, selection]);
 
+  /** Space or Enter on a focused switch toggles it; on a push button, holds it while running. */
+  const operateControl = (
+    e: KeyboardEvent,
+    sw: NonNullable<ReturnType<typeof focusedSwitch>>,
+  ): boolean => {
+    if (CATALOG[sw.type].toggleParam) {
+      if (readOnly) return false;
+      if (!e.repeat) toggleControl(store, doc, sw.id);
+      return true;
+    }
+    // Momentary: held exactly while the key is down; auto-repeat changes nothing.
+    if (!e.repeat && simRunning && !heldByKey.current) {
+      heldByKey.current = sw.id;
+      heldKey.current = e.key;
+      pressControl(store, sw.id, true);
+    }
+    return true;
+  };
+
+  /**
+   * WCAG 4.1.2: a part is announced as a button, so Enter acts on it: it operates a switch or a
+   * push button (running), and otherwise selects the part and says where its settings are.
+   */
+  const onPartEnter = (e: KeyboardEvent): boolean => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    const part = e.target as Element | null;
+    const id = part?.getAttribute('data-hit') === 'component' && part.getAttribute('data-id');
+    if (!id || placing || mode.kind !== 'idle') return false;
+    e.preventDefault();
+    const sw = focusedSwitch(e);
+    // A stopped push button has nothing to operate: Enter selects it like any other part.
+    if (sw && (CATALOG[sw.type].toggleParam || simRunning) && operateControl(e, sw)) return true;
+    if (e.repeat) return true;
+    store.select({ ...emptySelection(), components: [id] });
+    kbAnnounce(t('canvas.partSelected', { id: isolateLtr(id) }));
+    return true;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (onMultiKey(e) || onProbeKey(e) || onKbKey(e)) return;
+    if (onMultiKey(e) || onProbeKey(e) || onKbKey(e) || onPartEnter(e)) return;
     if (e.key === ' ') {
       e.preventDefault();
       const sw = focusedSwitch(e);
-      const toggle = sw && CATALOG[sw.type].toggleParam;
-      if (sw && toggle && !readOnly) {
-        if (!e.repeat) toggleControl(store, doc, sw.id);
-        return;
-      }
-      if (sw?.type === 'component.push_button') {
-        // Momentary: held exactly while the key is down; auto-repeat changes nothing.
-        if (!e.repeat && simRunning) {
-          heldByKey.current = sw.id;
-          pressControl(store, sw.id, true);
-        }
-        return;
-      }
+      if (sw && operateControl(e, sw)) return;
       spaceHeld.current = true;
       return;
     }
@@ -1428,9 +1456,8 @@ export function Canvas({
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.key !== ' ') return;
-    spaceHeld.current = false;
-    if (heldByKey.current) {
+    if (e.key === ' ') spaceHeld.current = false;
+    if (e.key === heldKey.current && heldByKey.current) {
       pressControl(store, heldByKey.current, false);
       heldByKey.current = null;
     }
@@ -1534,6 +1561,47 @@ export function Canvas({
     for (const c of crossings) m.set(c.over, [...(m.get(c.over) ?? []), c]);
     return m;
   }, [crossings]);
+
+  // WCAG 2.5.8: how far each pin and junction takes pointer input at this zoom (hitRadius.ts).
+  const hitR = useMemo(() => {
+    const keys: string[] = [];
+    const targets: { at: Point; base: number }[] = [];
+    const levers: HitBox[] = [];
+    for (const c of view.components) {
+      for (const term of CATALOG[c.type].terminals) {
+        keys.push(`${c.id}\u0000${term.id}`);
+        targets.push({ at: terminalPosition(view, c.id, term.id)!, base: 9 });
+      }
+      const a = SYMBOLS[c.type].actuator;
+      const at = view.layout.components[c.id];
+      if (!a || !at) continue;
+      const p = rotatePoint({ x: a[0], y: a[1] }, at.rotation);
+      const q = rotatePoint({ x: a[2], y: a[3] }, at.rotation);
+      levers.push({
+        minX: at.x + Math.min(p.x, q.x),
+        minY: at.y + Math.min(p.y, q.y),
+        maxX: at.x + Math.max(p.x, q.x),
+        maxY: at.y + Math.max(p.y, q.y),
+      });
+    }
+    for (const j of view.layout.junctions) {
+      keys.push(j.id);
+      targets.push({ at: j, base: 8 });
+    }
+    const radii = hitRadii(
+      {
+        targets,
+        wires: view.layout.wires.flatMap((w) => {
+          const points = wireRoute(view, w);
+          return points ? [{ points }] : [];
+        }),
+        bodies: levers,
+        ownBodies: componentBoxes(view),
+      },
+      camera.scale,
+    );
+    return new Map(keys.map((k, i) => [k, radii[i]!]));
+  }, [view, camera.scale]);
 
   const selected = useMemo(
     () => ({
@@ -1831,7 +1899,12 @@ export function Canvas({
                       kbPin ? pinLabel({ component: c.id, terminal: term.id }) : undefined
                     }
                   >
-                    <circle class="terminal-hit" cx={p.x} cy={p.y} r={9} />
+                    <circle
+                      class="terminal-hit"
+                      cx={p.x}
+                      cy={p.y}
+                      r={hitR.get(`${c.id}\u0000${term.id}`)}
+                    />
                     <circle class="terminal-mark" cx={p.x} cy={p.y} r={3.5} />
                     {(kbPin || kbTarget || kbRepick) && (
                       <circle class="kb-ring" cx={p.x} cy={p.y} r={11} />
@@ -1870,7 +1943,7 @@ export function Canvas({
               class={`${selected.junctions.has(j.id) ? 'junction selected' : 'junction'}${kbRepickJunction === j.id ? ' kb-source' : ''}${kbJunctionTarget === j.id ? ' kb-target' : ''}`}
               data-kb-candidate={kbJunctionTarget === j.id ? 'true' : undefined}
             >
-              <circle class="junction-hit" cx={j.x} cy={j.y} r={8} />
+              <circle class="junction-hit" cx={j.x} cy={j.y} r={hitR.get(j.id)} />
               <circle
                 class="junction-dot"
                 cx={j.x}
