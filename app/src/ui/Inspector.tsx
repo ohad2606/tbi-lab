@@ -42,6 +42,7 @@ import type { SegmentPick } from './segments.js';
 import { useAnnounce } from './useAnnounce.js';
 import { useKeepFocus } from './useKeepFocus.js';
 import { removalMessage } from './removal.js';
+import { connectionChange } from './connectionChange.js';
 import { probeTargetName, readProbe, type Probe } from './probes.js';
 import { McuPanel } from './McuPanel.js';
 import { isLogicType, LogicStateView } from './LogicStateView.js';
@@ -194,12 +195,12 @@ export function Inspector({
         disabled={simActive}
         onClick={() => {
           const at = doc.layout.junctions.findIndex((j) => j.id === junction);
-          const wireNumber = doc.layout.wires.findIndex((w) => w.id === wire?.id) + 1;
           if (!store.apply(deleteSelection(doc, selection), emptySelection())) return;
-          const removed = removalMessage(selection);
-          announce(
-            wire ? t('inspector.wireRemoved', { n: wireNumber }) : t(removed.key, removed.params),
-          );
+          // Removed connections are said once, by the connection announcer.
+          if (!connectionChange(doc, store.state.doc!)) {
+            const removed = removalMessage(selection);
+            announce(t(removed.key, removed.params));
+          }
           // This button goes with the selection: focus moves to the junction now at the deleted
           // one's place in the list, or to the heading.
           requestAnimationFrame(() => {

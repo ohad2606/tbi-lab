@@ -113,6 +113,7 @@ import {
 } from './probes.js';
 import { pickedSegment, type SegmentPick } from './segments.js';
 import { removalMessage } from './removal.js';
+import { connectionChange } from './connectionChange.js';
 import {
   isSelected,
   multiSelectKey,
@@ -989,8 +990,10 @@ export function Canvas({
           distance: distanceCells(ev.candidate.distance),
           hint: ev.candidate.hint ? t(`kbwire.hint.${ev.candidate.hint}`) : '',
         });
+      // A wire made or reconnected is said once, by the connection announcer.
       case 'done':
-        return t('kbwire.done', { from: pinName(ev.from), to: targetName(ev.to) });
+      case 'repickDone':
+        return '';
       case 'cancel':
         return t('kbwire.cancel');
       case 'refused':
@@ -1034,12 +1037,6 @@ export function Canvas({
         });
       case 'repickNoTargets':
         return t('kbwire.repick.noTargets', { k: isolateLtr(ev.side === 'from' ? '1' : '2') });
-      case 'repickDone':
-        return t('kbwire.repick.done', {
-          n: wirePosition(doc, ev.wire),
-          from: wireEndName(ev.from),
-          to: wireEndName(ev.to),
-        });
       case 'repickCancel':
         return t('kbwire.repick.cancel', { n: wirePosition(doc, ev.wire) });
     }
@@ -1448,18 +1445,11 @@ export function Canvas({
       const del = deleteSelection(doc, selection);
       // Refused while the simulation runs (the store shows "stop to edit"): never announce success.
       const applied = store.apply(del, emptySelection());
-      if (!removed && del.ok && applied) {
+      if (del.ok && applied) {
+        // Removed connections are said once, by the connection announcer.
         const said = removalMessage(selection);
-        kbAnnounce(t(said.key, said.params));
-      }
-      if (removed && !(del.ok && applied)) kbAnnounce(t('kbwire.wireDeleteRefused'));
-      if (removed && del.ok && applied)
-        kbAnnounce(
-          t('kbwire.wireRemoved', {
-            from: wireEndName(removed.from),
-            to: wireEndName(removed.to),
-          }),
-        );
+        kbAnnounce(connectionChange(doc, store.state.doc!) ? '' : t(said.key, said.params));
+      } else if (removed) kbAnnounce(t('kbwire.wireDeleteRefused'));
       svgRef.current?.focus();
     } else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey && selection.components.length) {
       store.apply(rotateRouted(doc, selection.components));

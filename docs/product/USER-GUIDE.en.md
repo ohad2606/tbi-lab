@@ -33,7 +33,7 @@ With the mouse:
 
 With the keyboard (wiring with the keyboard):
 
-1. Use `Tab` to move focus to a part in the circuit view.
+1. Use `Tab` to move focus to a part in the circuit view. `Enter` on a part operates a switch or a motion sensor, and a push button while running, as described under **Run**; a stopped push button and any other part are selected, and their settings are in the Properties panel.
 2. Press `W` to enter pin mode. The arrow keys move between the part's pins.
 3. Press `Enter` on a pin to start a wire (not while the probe tool is on). The arrow keys or `Tab` and `Shift + Tab` move between possible targets: pins, junctions and points on wires, nearest first. The current target is outlined on the canvas (a dashed ring; a target wire gets a dashed outline) and the view moves so it stays visible. Each target is also read out by a screen reader.
 4. Press `Enter` to connect, or `Esc` to cancel. Pressing `Esc` in pin mode returns to the part.
@@ -53,7 +53,7 @@ Open the **Code** tab. Choose the **Programming language**: **Arduino C++** or *
 
 1. Press **Build**, then press **Run**. The status shows starting, then running. Press **Stop** to end it.
 2. The serial monitor shows what the program prints. It shows output only; there is no serial input.
-3. While running, select a part to see its values, and change environment values such as a distance. Toggle a focused switch with `Space` or `Enter`, and hold a focused push button with either key (not while the probe tool is on).
+3. While running, select a part to see its values, and change environment values such as a distance. Toggle a focused switch with `Space` or `Enter`, and hold a focused push button with either key (not while the probe tool is on). While selecting several items, `Enter` adds the focused part to the selection or takes it out, so operate it with `Space`. In a read-only project a switch cannot be toggled (`Enter` selects it), and a push button can still be held while running.
 4. The simulator is shared. If it is busy, wait a moment and press Run again.
 
 ## Probes and warnings
@@ -94,7 +94,7 @@ This list is copied from the shortcuts registry in the app (`app/src/ui/shortcut
 - <!-- shortcut:zoomIn -->`+` or `=`: Zoom in (Circuit view)
 - <!-- shortcut:zoomOut -->`-`: Zoom out (Circuit view)
 - <!-- shortcut:fit -->`F`: Fit the whole circuit to the view (the key in the F position on any keyboard layout) (Circuit view)
-- <!-- shortcut:toggleSwitch -->`Space`: Toggle a switch or motion sensor, or hold a push button (That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while the probe tool is on (then Space probes the part))
+- <!-- shortcut:toggleSwitch -->`Space`: Toggle a switch or motion sensor, or hold a push button (That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while wiring from the keyboard, or while the probe tool is on (then Space probes the part))
 
 Without dragging: the arrow buttons beside zoom and fit move the view left, right, up and down. When something is selected the arrow keys move it, so press `Esc` first to pan with the keys.
 
@@ -124,7 +124,7 @@ Without dragging: the buttons next to zoom and fit move the view left, right, up
 - <!-- shortcut:pan3d -->`Shift + Arrow keys`: Pan the view (3D view has focus)
 - <!-- shortcut:zoom3d -->`+` or `=` or `-`: Zoom in or out (3D view has focus)
 - <!-- shortcut:reset3d -->`Home`: Reset the camera (3D view has focus)
-- <!-- shortcut:toggle3d -->`Space` or `Enter`: Toggle a selected switch, or hold a push button (3D view; a switch or button is selected; simulation running)
+- <!-- shortcut:toggle3d -->`Space` or `Enter`: Toggle a selected switch, or hold a push button (3D view; a switch or button is selected; simulation running; toggling needs a project that is not read-only)
 - <!-- shortcut:layersClose -->`Esc`: Close the layers panel; focus returns to its button (Layers panel open)
 
 Without dragging: the buttons on the view rotate it, tilt it (look from higher or lower), zoom and move it left, right, up and down. As in the other views, an arrow moves the view that way (the drawing appears to move the other way), also in Hebrew.

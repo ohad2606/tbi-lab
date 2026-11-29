@@ -821,7 +821,6 @@ export const he: Record<MessageKey, string> = {
   'inspector.shortcuts':
     'מקלדת, כשתצוגת המעגל במיקוד: החצים מזיזים, R מסובב, Delete מוחק, Esc מבטל. בלי גרירה: בוחרים רכיב, או צומת ברשימת הצמתים, ומשתמשים בכפתורי ההזזה. כדי לבחור כמה פריטים מפעילים את "בחירה של כמה פריטים": אז Enter על רכיב במיקוד, או כפתור ברשימת החוטים או הצמתים, מוסיף את הפריט לבחירה או מסיר אותו. כפתורי ההזזה מזיזים יחד את הרכיבים והצמתים שנבחרו.',
   'inspector.partRemoved': '{id} הוסר',
-  'inspector.wireRemoved': 'חוט {n} הוסר',
   'inspector.selectionRemoved': '{count} פריטים שנבחרו הוסרו',
 
   'error.parse.empty': 'יש להזין ערך.',
@@ -2347,6 +2346,14 @@ export const he: Record<MessageKey, string> = {
   'kbwire.wireCleared': 'בחירת החוט בוטלה',
   'kbwire.noWires': 'אין חוטים.',
   'kbwire.endJunction': 'צומת {id}',
+  // BETA-G3: the connection announcer's summary (a single wire is named by the kbwire keys).
+  'connchange.partAdded': '{id} נוסף',
+  'connchange.partsRemoved': 'רכיבים שהוסרו: {n}',
+  'connchange.partsAdded': 'רכיבים שנוספו: {n}',
+  'connchange.removed': 'חיבורים שהוסרו: {n}',
+  'connchange.added': 'חיבורים שנוספו: {n}',
+  'connchange.changed': 'חיבורים ששונו: {n}',
+  'connchange.rearranged': 'החיבורים השתנו',
   'kbwire.target.junction': 'צומת קיים {id}',
   'kbwire.target.wire': 'נקודה על חוט {n} ({from} אל {to})',
   'kbwire.list.title': 'חוטים',
@@ -2486,7 +2493,7 @@ export const he: Record<MessageKey, string> = {
   'shortcut.fit.when': 'תצוגת המעגל',
   'shortcut.toggleSwitch.action': 'הפעלה או כיבוי של מתג או חיישן תנועה, או החזקת [[pushButton]]',
   'shortcut.toggleSwitch.when':
-    'הרכיב במיקוד; שינוי מצב דורש פרויקט שאינו לקריאה בלבד, החזקה דורשת סימולציה רצה; לא כשכלי נקודת המדידה פעיל (אז Space מודד את הרכיב)',
+    'הרכיב במיקוד; שינוי מצב דורש פרויקט שאינו לקריאה בלבד, החזקה דורשת סימולציה רצה; לא בזמן חיווט במקלדת, או כשכלי נקודת המדידה פעיל (אז Space מודד את הרכיב)',
   'shortcut.pinNext.action': 'הפין הבא ברכיב',
   'shortcut.pinNext.when': 'מצב פינים',
   'shortcut.pinPrev.action': 'הפין הקודם ברכיב',
@@ -2523,7 +2530,8 @@ export const he: Record<MessageKey, string> = {
   'shortcut.reset3d.action': 'איפוס המצלמה',
   'shortcut.reset3d.when': 'תצוגת התלת־ממד ממוקדת',
   'shortcut.toggle3d.action': 'הפעלת מתג נבחר, או החזקת לחצן',
-  'shortcut.toggle3d.when': 'תצוגת התלת־ממד; מתג או לחצן נבחרים; הסימולציה רצה',
+  'shortcut.toggle3d.when':
+    'תצוגת התלת־ממד; מתג או לחצן נבחרים; הסימולציה רצה; שינוי מצב דורש פרויקט שאינו לקריאה בלבד',
   'shortcut.layersClose.action': 'סגירת לוח השכבות; המיקוד חוזר ללחצן שלו',
   'shortcut.layersClose.when': 'לוח השכבות פתוח',
   'shortcut.tabsMove.action': 'לשונית התצוגה הקודמת או הבאה (בכיוון הקריאה)',

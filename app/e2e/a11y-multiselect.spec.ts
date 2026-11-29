@@ -556,7 +556,7 @@ const LISTS = {
     selectedWire: 'Wire W1 selected',
     selectedJunction: 'Junction J1 selected',
     hint: /^Selecting several items: a button here/,
-    deleted: /3 selected items removed/,
+    deleted: /^Junction J1 and its wires removed\. Connections removed: 3$/,
     modeOn: 'Selecting several items is on. No items selected',
     modeOff: 'Selecting several items is off',
   },
@@ -569,7 +569,7 @@ const LISTS = {
     selectedWire: 'חוט 1 נבחר',
     selectedJunction: 'צומת J1 נבחר',
     hint: /^בחירה של כמה פריטים: כפתור ברשימה/,
-    deleted: /3 פריטים שנבחרו הוסרו/,
+    deleted: /^צומת J1 והחוטים שלו הוסרו\. חיבורים שהוסרו: 3$/,
     modeOn: 'בחירה של כמה פריטים פעילה. לא נבחרו פריטים',
     modeOff: 'בחירה של כמה פריטים כבויה',
   },
@@ -681,7 +681,8 @@ for (const lang of ['en', 'he'] as const) {
     await expect(pressed).toHaveCount(3);
     await page.getByTestId('inspector-delete').focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => said(page, 'inspector-status')).toMatch(l.deleted);
+    await expect.poll(() => said(page, 'connection-status')).toMatch(l.deleted);
+    expect(await said(page, 'inspector-status')).toBe('');
     await expect(page.locator('#inspector-heading')).toBeFocused();
     const after = await waitForStoredProject(
       page,

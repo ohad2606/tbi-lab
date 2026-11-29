@@ -7,6 +7,7 @@ import { CodeView } from './CodeView.js';
 import { LazyView } from './LazyView.js';
 import { Inspector } from './Inspector.js';
 import { ConnectionsPanel } from './ConnectionsPanel.js';
+import { ConnectionAnnouncer } from './ConnectionAnnouncer.js';
 import { McuTerminal } from './McuTerminal.js';
 import { requiresMcuRuntime } from '../runtime/snapshot.js';
 import { WiresList } from './WiresList.js';
@@ -187,6 +188,7 @@ export function Editor() {
           <div class="visually-hidden" role="status" data-testid="several-status" dir={locale.dir}>
             {severalMsg}
           </div>
+          <ConnectionAnnouncer />
           {nextStep && <NextStepCard onDismiss={dismissNextStep} />}
           <div
             class="view-tabs"
