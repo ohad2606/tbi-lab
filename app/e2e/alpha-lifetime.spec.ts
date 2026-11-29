@@ -52,7 +52,9 @@ test('a minute before the maximum lifetime: a notice; then session_expired; Run 
   const shownAfterS = (Date.now() - t0) / 1000;
   expect(shownAfterS).toBeGreaterThan(4);
   expect(shownAfterS).toBeLessThan(15);
-  await expect(banner(page)).toHaveAttribute('role', 'status');
+  // Announced by the always-mounted status region around it.
+  await expect(page.getByTestId('session-status')).toHaveAttribute('role', 'status');
+  await expect(page.getByTestId('session-status').getByTestId('session-expiring')).toHaveCount(1);
   await expect(banner(page)).toContainText('will end within a minute');
   await expect(banner(page)).toContainText(/at most \u2066?2\u2069? min/); // the host's value (66 s, rounded up), not a constant
   await expect(status(page)).toHaveAttribute('data-status', 'running'); // still running
