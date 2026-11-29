@@ -316,7 +316,9 @@ export function Canvas({
 
   const svgRef = useRef<SVGSVGElement>(null);
   // 0 until the element is measured; the first fit waits for the real size.
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  // `win` is the browser window's size, so that a window resize is seen even when the element's
+  // own size stays.
+  const [size, setSize] = useState({ w: 0, h: 0, win: '' });
   const [camera, setCamera] = useState<Camera>({ x: -400, y: -300, scale: 1 });
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   // Keyboard wiring (A11Y-002): pin mode / candidate cycling, and the text the live region reads.
@@ -351,9 +353,12 @@ export function Canvas({
   const heldByKey = useRef<string | null>(null);
   const pointerDown = useRef(false);
   const fitted = useRef<string | null>(null);
-  // The browser window's size at the last fit.
-  const fittedWindow = useRef('');
-  // The camera the last "Fit" chose: while it is still in place, nobody has panned or zoomed.
+  // The browser window's size at the last size change of the visible drawing.
+  const seenWindow = useRef('');
+  // Counts window resizes during keyboard wiring: what the user follows is revealed again.
+  const [kbResized, setKbResized] = useState(0);
+  // The camera the last "Fit" chose, moved along by automatic reveals: while it is still in place,
+  // the user has not panned or zoomed.
   const fitChoice = useRef<Camera | null>(null);
   const openedAt = useRef(0);
   // Obstacles for routing a NEW wire: existing wire segments, terminals and junctions, and the
@@ -365,12 +370,16 @@ export function Canvas({
     const svg = svgRef.current!;
     const update = () => {
       const r = svg.getBoundingClientRect();
-      setSize({ w: Math.max(1, r.width), h: Math.max(1, r.height) });
+      setSize({ w: Math.max(1, r.width), h: Math.max(1, r.height), win: windowSize() });
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(svg);
-    return () => ro.disconnect();
+    window.addEventListener('resize', update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', update);
+    };
   }, []);
 
   const toWorld = (clientX: number, clientY: number): Point => {
@@ -421,7 +430,6 @@ export function Canvas({
       content.length ? boundsOf(content) : undefined,
     );
     fitChoice.current = next;
-    fittedWindow.current = windowSize();
     setCamera(next);
   };
 
@@ -432,13 +440,18 @@ export function Canvas({
   useEffect(() => {
     // A hidden view (another tab is shown) has no size; coming back to the same size is no change.
     if (size.w <= 1) return;
+    // Recorded even when nothing is fitted, so a later panel resize is not taken for this one.
+    const resized = seenWindow.current !== windowSize();
+    seenWindow.current = windowSize();
     if (fitted.current === doc.projectId) {
-      if (fittedWindow.current === windowSize() || camera !== fitChoice.current) return;
+      if (!resized) return;
+      if (kb.mode !== 'idle') setKbResized((n) => n + 1);
+      if (camera !== fitChoice.current) return;
       if (mode.kind !== 'idle' || kb.mode !== 'idle') return;
     } else openedAt.current = performance.now();
     fitted.current = doc.projectId;
     fit();
-  }, [doc.projectId, size.w, size.h]);
+  }, [doc.projectId, size.w, size.h, size.win]);
 
   // An example's probes arrive after the opening fit: their labels belong to it. A probe the
   // user adds later does not move the view.
@@ -516,6 +529,11 @@ export function Canvas({
 
   // Another project in the same view: the status and keyboard wiring belonged to the last one.
   useLayoutEffect(kbReset, [doc.projectId]);
+
+  // "Probe mode off" is no longer true once the mode is on again.
+  useLayoutEffect(() => {
+    if (probeMode && kb.mode === 'idle') kbAnnounce('');
+  }, [probeMode]);
 
   // Cancel an in-progress interaction if the tool changes underneath it.
   useEffect(() => {
@@ -1211,7 +1229,13 @@ export function Canvas({
       rectOf(':scope > .canvas-hint'),
       size.h < SHORT_VIEW_PX,
     );
-    if (dx || dy) setCamera((c) => ({ ...c, x: c.x + dx / c.scale, y: c.y + dy / c.scale }));
+    if (!dx && !dy) return;
+    setCamera((c) => {
+      const next = { ...c, x: c.x + dx / c.scale, y: c.y + dy / c.scale };
+      // Not the user's pan: a view that was fitted stays one that follows the window.
+      if (c === fitChoice.current) fitChoice.current = next;
+      return next;
+    });
   };
 
   /** The same for a point of the drawing (world units). */
@@ -1234,6 +1258,12 @@ export function Canvas({
   };
 
   // Focus follows the roving pin; it and the candidate are panned clear when hidden.
+  const pinElement = (key: string) => {
+    const [component, terminal] = key.split('\u0000');
+    return svgRef.current?.querySelector(
+      `[data-hit="terminal"][data-component="${component}"][data-terminal="${terminal}"]`,
+    ) as SVGElement | null | undefined;
+  };
   const kbPinKey =
     kb.mode === 'pins'
       ? `${kb.component}\u0000${pinsOf(doc, kb.component)[kb.index]?.terminal}`
@@ -1242,10 +1272,7 @@ export function Canvas({
         : '';
   useEffect(() => {
     if (!kbPinKey) return;
-    const [component, terminal] = kbPinKey.split('\u0000');
-    const el = svgRef.current?.querySelector(
-      `[data-hit="terminal"][data-component="${component}"][data-terminal="${terminal}"]`,
-    ) as SVGElement | null;
+    const el = pinElement(kbPinKey);
     el?.focus({ preventScroll: true });
     // While wiring, the candidate (below) is what the user is looking at.
     if (el && kb.mode === 'pins') reveal(el.getBoundingClientRect());
@@ -1273,6 +1300,13 @@ export function Canvas({
   useEffect(() => {
     if (kbCandidatePos) revealPoint(kbCandidatePos);
   }, [kbCandidatePos?.x, kbCandidatePos?.y]);
+  // WCAG 2.4.11: a window resize during keyboard wiring can leave the pin or target out of sight.
+  useEffect(() => {
+    if (!kbResized) return;
+    if (kbCandidatePos) return revealPoint(kbCandidatePos);
+    const el = kb.mode === 'pins' ? pinElement(kbPinKey) : null;
+    if (el) reveal(el.getBoundingClientRect());
+  }, [kbResized]);
   // Leaving the document state (simulation start, component removed) ends keyboard wiring.
   useEffect(() => {
     if (kb.mode === 'idle') {
@@ -1965,6 +1999,13 @@ export function Canvas({
           aria-label={t('probe.tool')}
           title={t('probe.tool')}
           onClick={() => onProbeModeChange(!probeMode)}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || !probeMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onProbeModeChange(false);
+            kbAnnounce(t('probe.kb.off'));
+          }}
         >
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" class="control-icon">
             <path d="M3 17 L9 11 M9 11 l6 -8 l2 2 l-8 6 z" />
