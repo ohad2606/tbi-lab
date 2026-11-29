@@ -137,6 +137,21 @@ describe('connectionMessage', () => {
   });
 });
 
+describe('a re-pick that also dissolves a junction', () => {
+  it('names no wire when the documents cannot tell which one was moved, both ways', () => {
+    const doc = EXAMPLES_WITH_DOCUMENTS.find((e) => e.id === 'rgb-mixer')!.document;
+    const after = ok(reconnectWire(doc, 'W11', 'to', pin('SW3', 'a')));
+    expect(after.layout.junctions.length).toBeLessThan(doc.layout.junctions.length);
+    for (const [a, b] of [
+      [doc, after],
+      [after, doc],
+    ] as const) {
+      expect(say(a, b)).toBe('Connections changed');
+      expect(say(a, b, 'he')).toBe('החיבורים השתנו');
+    }
+  });
+});
+
 describe('deleting any wire of a shipped example', () => {
   it('reports that wire by its own ends, and nothing as changed, both ways', () => {
     const wrong: string[] = [];

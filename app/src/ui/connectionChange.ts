@@ -16,6 +16,12 @@ export interface ConnectionChange {
   partsAdded: string[];
   partsRemoved: string[];
   junctionsRemoved: string[];
+  /**
+   * A wire's ends changed in an edit that also made or dissolved a junction. The two documents
+   * alone cannot tell which wire was moved and which one only absorbed a joined half, so no wire
+   * is named and nothing is counted.
+   */
+  unattributable: boolean;
 }
 
 const key = (e: WireEnd) =>
@@ -122,6 +128,7 @@ export function connectionChange(
     partsRemoved: parts(before).filter((id) => !parts(after).includes(id)),
     // A junction that went with its wires (not one dissolved because two wires were joined).
     junctionsRemoved: gone.filter((j) => removed.filter((w) => touches(w, j)).length > 1),
+    unattributable: changed.length > 0 && (gone.length > 0 || [...newJ].some((j) => !oldJ.has(j))),
   };
 }
 
@@ -156,7 +163,8 @@ export function connectionMessage(
   partClause(partsAdded, 'connchange.partAdded', 'connchange.partsAdded');
   if (!partsRemoved.length && junctionsRemoved.length === 1)
     said.push(t('junctions.removed', { id: isolateLtr(junctionsRemoved[0]!) }));
-  if (added.length + removed.length + changed.length === 1) {
+  if (change.unattributable) said.push(t('connchange.rearranged'));
+  else if (added.length + removed.length + changed.length === 1) {
     if (added[0]) said.push(t('kbwire.done', both(added[0])));
     if (removed[0]) said.push(t('kbwire.wireRemoved', both(removed[0])));
     if (changed[0]) said.push(t('kbwire.repick.done', { n: changed[0].n, ...both(changed[0]) }));
