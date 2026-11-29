@@ -18,6 +18,7 @@ import { chmod, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   logSandboxRejection,
+  logStopFailed,
   readSandboxFile,
   SandboxFileError,
   writeSandboxFile,
@@ -151,22 +152,93 @@ function rejectedResult(): RunResult {
   };
 }
 
-/** Stop all running instances of a template unit (`<prefix>@*.service`). */
-export function stopTemplateInstances(systemctl: string, prefix: string): void {
+/** What stopping a template's instances found. */
+export interface StopAllResult {
+  /** False when the running instances could not be listed: nothing is known (fail closed). */
+  listed: boolean;
+  /** Instances (full unit names) that could not be confirmed stopped. */
+  failed: string[];
+}
+
+/** Part of the deadline kept for confirming which instances stopped after a failed stop. */
+const STOP_CHECK_RESERVE_MS = 2_000;
+
+/** Unit states in which nothing of the unit runs any more. */
+const STOPPED_STATES = new Set(['inactive', 'failed']);
+
+/**
+ * Stop all running instances of a template unit (`<prefix>@*.service`) under ONE deadline for the
+ * whole call (list, one `systemctl stop` for every listed unit, confirmation), never one timeout
+ * per unit. `listed: false` when the list itself failed; `failed`: the instances still running.
+ */
+export function stopTemplateInstances(
+  systemctl: string,
+  prefix: string,
+  timeoutMs: number = STOP_TIMEOUT_MS,
+): StopAllResult {
+  const deadline = Date.now() + timeoutMs;
+  const left = () => Math.max(0, deadline - Date.now());
+  const opts = { encoding: 'utf8' as const, killSignal: 'SIGKILL' as const };
   const list = spawnSync(
     systemctl,
     ['list-units', '--no-legend', '--plain', `${prefix}@*.service`],
-    {
-      encoding: 'utf8',
-    },
+    { ...opts, timeout: left() },
   );
-  for (const line of (list.stdout ?? '').split('\n')) {
-    const unit = line.trim().split(/\s+/)[0];
-    if (unit && unit.startsWith(`${prefix}@`))
-      spawnSync(systemctl, ['stop', unit], { stdio: 'ignore' });
+  if (list.error || list.status !== 0) return { listed: false, failed: [] };
+  const units = [
+    ...new Set(
+      (list.stdout ?? '')
+        .split('\n')
+        .map((line) => line.trim().split(/\s+/)[0] ?? '')
+        .filter((unit) => unit.startsWith(`${prefix}@`) && unit.endsWith('.service')),
+    ),
+  ];
+  let failed: string[] = [];
+  if (units.length) {
+    const stopMs = left() - STOP_CHECK_RESERVE_MS;
+    const stop =
+      stopMs > 0 ? spawnSync(systemctl, ['stop', ...units], { ...opts, timeout: stopMs }) : null;
+    if (!stop || stop.error || stop.status !== 0) {
+      // Which of them still run: one `is-active` line per unit, in order. No answer: all of them.
+      const check =
+        left() > 0
+          ? spawnSync(systemctl, ['is-active', ...units], { ...opts, timeout: left() })
+          : null;
+      const states = check && !check.error ? (check.stdout ?? '').split('\n') : [];
+      failed = units.filter((_, i) => !STOPPED_STATES.has((states[i] ?? '').trim()));
+    }
   }
   // …and clear failed-unit records the previous process left (nothing runs in them).
-  spawnSync(systemctl, ['reset-failed', `${prefix}@*.service`], { stdio: 'ignore' });
+  if (left() > 0)
+    spawnSync(systemctl, ['reset-failed', `${prefix}@*.service`], {
+      ...opts,
+      stdio: 'ignore',
+      timeout: left(),
+    });
+  return { listed: true, failed };
+}
+
+/** The instance name of `<prefix>@<instance>.service`, or null. */
+export function templateInstance(prefix: string, unit: string): string | null {
+  if (!unit.startsWith(`${prefix}@`) || !unit.endsWith('.service')) return null;
+  const instance = unit.slice(prefix.length + 1, -'.service'.length);
+  return instance.length > 0 ? instance : null;
+}
+
+/**
+ * Service start: the job directories of step units that could not be stopped join
+ * liveSandboxDirs, so the sweep keeps them. Returns how many units did not stop.
+ */
+export function keepUnstoppedJobDirs(
+  prefix: string,
+  failedUnits: readonly string[],
+  workRoot: string,
+): number {
+  for (const unit of failedUnits) {
+    const job = templateInstance(prefix, unit);
+    if (job && JOB_NAME.test(job)) liveSandboxDirs.add(join(workRoot, job));
+  }
+  return failedUnits.length;
 }
 
 export class SandboxToolRunner implements ToolRunner {
@@ -184,8 +256,8 @@ export class SandboxToolRunner implements ToolRunner {
    * Stop every running instance of the step template (service start: a previous process's jobs
    * must not outlive it or write into directories that are about to be swept).
    */
-  stopAll(): void {
-    stopTemplateInstances(this.systemctl, this.opts.unit);
+  stopAll(): StopAllResult {
+    return stopTemplateInstances(this.systemctl, this.opts.unit, this.opts.stopTimeoutMs);
   }
 
   /** The job unit shares the service's primary group (no setgid: RestrictSUIDSGID forbids it). */
@@ -235,9 +307,7 @@ export class SandboxToolRunner implements ToolRunner {
     const timeoutMs = this.opts.stopTimeoutMs ?? STOP_TIMEOUT_MS;
     if (!(await stopAndWait(this.systemctl, unit, timeoutMs))) {
       liveSandboxDirs.add(realJobDir);
-      process.stdout.write(
-        `${JSON.stringify({ event: 'sandbox_stop_failed', site: 'builder.step' })}\n`,
-      );
+      logStopFailed('builder.step');
       return rejectedResult();
     }
     // SEC: the step's files come out of the sandbox. Missing reads as '' (as before); anything

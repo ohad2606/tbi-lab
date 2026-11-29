@@ -4,10 +4,18 @@
  * contract. No toolchain; the real Arduino build is the heavy suite.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openAccessPolicy } from '../../policy/testing.js';
 import { sourceKey } from '@tbi-lab/domain';
 import { createBuildHttpServer, PREBUILT_IMAGE_BYTES } from '../http.js';
@@ -24,7 +32,18 @@ import {
 import { GLOBAL, Grants } from '../grants.js';
 import { verifyTicket } from '../../identity/ticket.js';
 import { FakeProvider, fakeImage, sketch, tempDir } from './support.js';
-import { liveSandboxDirs } from '../runner.js';
+import { keepUnstoppedJobDirs, liveSandboxDirs } from '../runner.js';
+import { LEFTOVER_PREFIX } from '../../harness/sandboxFile.js';
+
+const isRoot = process.getuid?.() === 0;
+function captureStdout(): string[] {
+  const lines: string[] = [];
+  vi.spyOn(process.stdout, 'write').mockImplementation((c) => {
+    lines.push(String(c));
+    return true;
+  });
+  return lines;
+}
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -225,6 +244,86 @@ describe('BuildService', () => {
     liveSandboxDirs.clear();
     await service.sweep();
     expect(readdirSync(work)).toHaveLength(0);
+  });
+
+  it('sweep: job directories and leftovers go, live ones stay, an undeletable one does not throw', async () => {
+    const { service, work } = setup();
+    const live = join(work, 'job-live00');
+    mkdirSync(join(work, 'job-old000'));
+    mkdirSync(join(work, `${LEFTOVER_PREFIX}abc`));
+    mkdirSync(live);
+    mkdirSync(join(work, 'other'));
+    const stuck = join(work, 'job-stuck0', 'locked');
+    mkdirSync(stuck, { recursive: true });
+    writeFileSync(join(stuck, 'f'), 'x');
+    if (!isRoot) chmodSync(stuck, 0o000);
+    liveSandboxDirs.add(live);
+    const lines = captureStdout();
+    try {
+      await expect(service.sweep()).resolves.toBeUndefined();
+    } finally {
+      vi.restoreAllMocks();
+      liveSandboxDirs.clear();
+    }
+    const names = readdirSync(work);
+    expect(names).toContain('job-live00');
+    expect(names).toContain('other');
+    expect(names).not.toContain('job-old000');
+    expect(names).not.toContain(`${LEFTOVER_PREFIX}abc`);
+    if (!isRoot) {
+      expect(names).not.toContain('job-stuck0'); // set aside: the name is free again
+      expect(names.filter((n) => n.startsWith(LEFTOVER_PREFIX))).toHaveLength(1);
+      expect(lines).toEqual([
+        '{"event":"sandbox_discard_failed","site":"builder.sweep","count":1}\n',
+      ]);
+      for (const n of names.filter((x) => x.startsWith(LEFTOVER_PREFIX)))
+        chmodSync(join(work, n, 'locked'), 0o700);
+    }
+  });
+
+  it.skipIf(isRoot)('an undeletable job directory does not replace the build result', async () => {
+    const { service, provider, work } = setup();
+    const inner = provider.build.bind(provider);
+    let lockedDir = '';
+    provider.build = async (job) => {
+      lockedDir = join(job.dir, 'locked');
+      mkdirSync(lockedDir);
+      writeFileSync(join(lockedDir, 'f'), 'x');
+      chmodSync(lockedDir, 0o000);
+      return inner(job);
+    };
+    const lines = captureStdout();
+    let result;
+    try {
+      result = await finish(service, service.submit(sketch('stuck'), A));
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(result.ok).toBe(true);
+    expect(lines.filter((l) => l.includes('sandbox_discard_failed'))).toEqual([
+      '{"event":"sandbox_discard_failed","site":"builder.job","count":1}\n',
+    ]);
+    for (const n of readdirSync(work))
+      if (existsSync(join(work, n, 'locked'))) chmodSync(join(work, n, 'locked'), 0o700);
+  });
+
+  it('start: job directories of units that did not stop are kept by the sweep', async () => {
+    const { service, work } = setup();
+    mkdirSync(join(work, 'job-AbC123'));
+    mkdirSync(join(work, 'job-zzz999'));
+    expect(
+      keepUnstoppedJobDirs(
+        'tbi-build-job',
+        ['tbi-build-job@job-AbC123.service', 'tbi-build-job@../x.service'],
+        work,
+      ),
+    ).toBe(2);
+    try {
+      await service.sweep();
+    } finally {
+      liveSandboxDirs.clear();
+    }
+    expect(readdirSync(work)).toEqual(['job-AbC123']);
   });
 
   it('a build over the hard timeout is stopped and reported; the job directory is removed', async () => {

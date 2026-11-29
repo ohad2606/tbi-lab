@@ -28,6 +28,11 @@ export interface HostConfig {
    * private per-process root under `tmpParent` (tests, development).
    */
   sessionRoot?: string;
+  /**
+   * Session directories (under sessionRoot) of runtime units the boot could not stop: the boot
+   * sweep and the shutdown sweep keep them; a later start sweeps them once their unit stopped.
+   */
+  liveSessionDirs?: readonly string[];
   /** How QEMU is started (default: a direct child). The sandboxed unit in deployment. */
   launch?: RuntimeLauncher;
   /** Phase 4: plans and global limits; without it only `maxSessions` applies (tests). */

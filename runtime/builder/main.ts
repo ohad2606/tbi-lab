@@ -40,7 +40,8 @@ import { Policy } from '../policy/policy.js';
 import { RateLimiter } from '../policy/rate.js';
 import { Grants } from './grants.js';
 import { watchLiveSessions } from './live-sessions.js';
-import { SandboxToolRunner } from './runner.js';
+import { keepUnstoppedJobDirs, SandboxToolRunner } from './runner.js';
+import { logStopFailed } from '../harness/sandboxFile.js';
 import { systemBuildRequests, systemSourceKeys } from './system-sources.js';
 import { pruneCoreSeedsAtStart } from './coreSeed.js';
 import { ArduinoEsp32Provider, type ArduinoProfileRecord } from './arduino.js';
@@ -140,7 +141,18 @@ async function micropythonProvider(): Promise<MicroPythonProvider | null> {
 }
 const micropython = await micropythonProvider();
 // Jobs of a previous process never outlive it (they would write into swept directories).
-if (jobUnit) new SandboxToolRunner({ unit: jobUnit }).stopAll();
+if (jobUnit) {
+  const stopped = new SandboxToolRunner({ unit: jobUnit }).stopAll();
+  // Fail closed: without the list nothing is known about running jobs, so nothing is swept.
+  // Exit 1 (not 78): the unit's restart policy retries, its start limit ends the retries.
+  if (!stopped.listed) {
+    process.stderr.write('tbi-build: cannot list the job units; refusing to start\n');
+    process.exit(1);
+  }
+  // A job unit that did not stop keeps its directory until a later start stopped it.
+  const unstopped = keepUnstoppedJobDirs(jobUnit, stopped.failed, workRoot);
+  if (unstopped) logStopFailed('builder.start', unstopped);
+}
 await provider.verifyToolchain();
 // Sprint 26 (review L2): every managed library's vendored source matches its registry tree, or
 // the service does not start.

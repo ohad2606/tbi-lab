@@ -16,6 +16,8 @@ import { verifyTicket } from '../identity/ticket.js';
 import { Refusal } from '../policy/refusal.js';
 import { checkResources } from '../policy/resources.js';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { liveRuntimeDirs } from '../harness/launcher.js';
+import { discardDir, logDiscardFailed } from '../harness/sandboxFile.js';
 import { join } from 'node:path';
 import type { PlanId } from '../plans/config.js';
 import { limitError } from '../plans/limits.js';
@@ -192,9 +194,9 @@ export class SessionHost {
     if (config.sessionRoot) {
       // A fixed root this host owns alone (deployment): anything in it is left over from a
       // previous host process and is removed.
+      // Kept: the directories of runtime units that could not be stopped (main.ts).
       this.tmpRoot = config.sessionRoot;
-      for (const name of readdirSync(this.tmpRoot))
-        rmSync(join(this.tmpRoot, name), { recursive: true, force: true });
+      this.sweepSessionRoot('host.boot', new Set(config.liveSessionDirs ?? []));
     } else {
       removeStaleRoots(config.tmpParent);
       // Private (0700) root for every session directory of this host process.
@@ -948,9 +950,30 @@ export class SessionHost {
     await Promise.all([...this.sessions.values()].map((s) => s.done()));
     await this.awaitPendingEnds();
     if (this.config.sessionRoot)
-      for (const name of readdirSync(this.tmpRoot))
-        rmSync(join(this.tmpRoot, name), { recursive: true, force: true });
-    else rmSync(this.tmpRoot, { recursive: true, force: true });
+      this.sweepSessionRoot('host.shutdown', new Set(this.config.liveSessionDirs ?? []));
+    else if (!discardDir(this.tmpRoot)) logDiscardFailed('host.shutdown', 1);
+  }
+
+  /**
+   * Remove everything in the fixed session root (left-over `.leftover-*` directories included)
+   * except directories whose runtime unit may still run. Never throws; one count-only line for
+   * what stays.
+   */
+  private sweepSessionRoot(site: string, keep: ReadonlySet<string>): void {
+    let names: string[];
+    try {
+      names = readdirSync(this.tmpRoot);
+    } catch {
+      logDiscardFailed(site, 1);
+      return;
+    }
+    let failed = 0;
+    for (const name of names) {
+      const dir = join(this.tmpRoot, name);
+      if (keep.has(dir) || liveRuntimeDirs.has(dir)) continue;
+      if (!discardDir(dir)) failed++;
+    }
+    logDiscardFailed(site, failed);
   }
 
   /**

@@ -12,9 +12,20 @@
  * Shared by the Build Service (builder/) and the Session Host (harness/launcher.ts); both are
  * esbuild bundles, so this module ships wherever its importers do.
  */
-import { closeSync, constants, fstatSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
-import { open, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
+import { open, rename, rm } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 export type SandboxFileCode = 'missing' | 'not_regular' | 'too_large' | 'bad_size';
 
@@ -135,9 +146,22 @@ export function writeSandboxFileSync(
   mode: number,
 ): void {
   checkName(name);
-  const p = join(dir, name);
-  rmSync(p, { force: true, recursive: true });
-  const fd = openSync(p, WRITE_FLAGS, mode);
+  rmSync(join(dir, name), { force: true, recursive: true });
+  createFileExclusiveSync(dir, name, data, mode);
+}
+
+/**
+ * Create `dir/name` exclusively (O_CREAT|O_EXCL|O_NOFOLLOW): an existing name of any kind, a link
+ * included, fails the call instead of being replaced or followed.
+ */
+export function createFileExclusiveSync(
+  dir: string,
+  name: string,
+  data: string | Uint8Array,
+  mode: number,
+): void {
+  checkName(name);
+  const fd = openSync(join(dir, name), WRITE_FLAGS, mode);
   try {
     const b = typeof data === 'string' ? Buffer.from(data) : data;
     let off = 0;
@@ -163,6 +187,95 @@ export async function writeSandboxFile(
   } finally {
     await fh.close();
   }
+}
+
+/** Names a directory gets when it could not be removed (same parent; retried by the sweeps). */
+export const LEFTOVER_PREFIX = '.leftover-';
+
+function leftoverName(path: string): string | null {
+  if (basename(path).startsWith(LEFTOVER_PREFIX)) return null; // already set aside
+  return join(dirname(path), `${LEFTOVER_PREFIX}${randomBytes(8).toString('hex')}`);
+}
+
+/**
+ * Remove a directory tree that sandboxed code could write. Never throws. When the removal fails
+ * (an entry the service may not delete), whatever is left is renamed within the same parent to
+ * `.leftover-<random>`, so the original name is free again; the sweeps retry leftovers. False
+ * when anything was left behind. The caller logs (logDiscardFailed): no path, no error text.
+ */
+export function discardDir(path: string): boolean {
+  try {
+    rmSync(path, { recursive: true, force: true });
+    return true;
+  } catch {
+    const to = leftoverName(path);
+    if (to)
+      try {
+        renameSync(path, to);
+      } catch {
+        // left in place: the next sweep tries again
+      }
+    return false;
+  }
+}
+
+/** How long one directory removal may take before it counts as failed. */
+export const DISCARD_TIMEOUT_MS = 60_000;
+
+export interface DiscardOptions {
+  /** The `rm` program (default /usr/bin/rm; tests). */
+  rm?: string;
+  timeoutMs?: number;
+}
+
+/** True when `rm` removed the tree (or nothing was there); false on any failure or timeout. */
+function removeTree(path: string, opts: DiscardOptions): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      // An argument array, no shell; its output (paths, errno text) is never read.
+      const child = spawn(opts.rm ?? '/usr/bin/rm', ['-rf', '--one-file-system', '--', path], {
+        stdio: 'ignore',
+        timeout: opts.timeoutMs ?? DISCARD_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      });
+      child.on('error', () => resolve(false));
+      // Settles only once the process has ended: nothing is still removing after this.
+      child.on('close', (code) => resolve(code === 0));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * discardDir for a long-running service, in bounded memory: `fs.promises.rm` holds memory in
+ * proportion to the number of entries, which the sandbox chooses. coreutils `rm` walks by
+ * directory descriptor, follows no link, reads large directories in batches and stays on one
+ * file system. The caller must have confirmed that nothing of the sandbox still runs there.
+ */
+export async function discardDirAsync(path: string, opts: DiscardOptions = {}): Promise<boolean> {
+  if (await removeTree(path, opts)) return true;
+  const to = leftoverName(path);
+  if (to)
+    try {
+      await rename(path, to);
+    } catch {
+      // left in place: the next sweep tries again
+    }
+  return false;
+}
+
+/** The one operator line for directories that could not be removed (count only). */
+export function logDiscardFailed(site: string, count: number): void {
+  if (count > 0)
+    process.stdout.write(`${JSON.stringify({ event: 'sandbox_discard_failed', site, count })}\n`);
+}
+
+/** The one operator line for a sandbox unit that could not be confirmed stopped. */
+export function logStopFailed(site: string, count?: number): void {
+  process.stdout.write(
+    `${JSON.stringify({ event: 'sandbox_stop_failed', site, ...(count === undefined ? {} : { count }) })}\n`,
+  );
 }
 
 /** The one operator line for a rejected sandbox file (no path, no errno text, no bytes). */

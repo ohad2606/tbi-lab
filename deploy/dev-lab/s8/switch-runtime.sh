@@ -48,6 +48,14 @@ sudo test -f "$unit" || { echo "$unit is not installed (install.sh $target first
 old="$(sudo sed -n 's|^BindReadOnlyPaths=\(.*\):/opt/tbi-runtime$|\1|p' "$unit")"
 test -n "$old" || { echo "cannot read the current runtime bind from $unit" >&2; exit 1; }
 if [ "$(readlink -f "$old")" = "$prefix" ]; then echo "$N already runs $prefix ($new_id)"; exit 0; fi
+# Only the runtime bind may change here. A template whose EnvironmentFile= differs from the
+# installed unit needs a matching Session Host (it checks the unit at boot): that is install.sh.
+new_envfile="$(sed -e "s|@N@|$N|g" -e "s|@U@|$U|g" -e "s|@RUNTIME@|$prefix|g" "$here/tbi-qemu@.service.in" | grep '^EnvironmentFile=' || true)"
+old_envfile="$(sudo grep '^EnvironmentFile=' "$unit" || true)"
+if [ "$new_envfile" != "$old_envfile" ]; then
+  echo "refused: layout change: use install.sh (EnvironmentFile differs; nothing changed)" >&2
+  exit 1
+fi
 active="$(systemctl list-units --plain --no-legend --state=active "$N-qemu@*.service" | wc -l)"
 if [ "$active" -ne 0 ]; then
   echo "refused: $active $N-qemu@ session(s) active; switch when the instance is idle" >&2

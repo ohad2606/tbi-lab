@@ -20,11 +20,16 @@ BindReadOnlyPaths=@RUNTIME@:/opt/tbi-runtime
 BindPaths=/var/lib/@N@-runtime/sessions/s-%i:/session
 TemporaryFileSystem=/tmp:size=8M
 WorkingDirectory=/session
-EnvironmentFile=/var/lib/@N@-runtime/sessions/s-%i/runtime.env
+# The one per-session parameter (TBI_TICK_US), written by the Session Host in its own state
+# directory, which is never bound into this unit's view. No "-": a missing file refuses the start.
+EnvironmentFile=/var/lib/@N@-runtime/state/runtime-env/%i.env
 Environment=LANG=C
 StandardOutput=null
-StandardError=file:/var/lib/@N@-runtime/sessions/s-%i/runtime.stderr
-ExecStart=/opt/tbi-runtime/bin/qemu-system-xtensa -L /opt/tbi-runtime/share/qemu -machine esp32 -display none -monitor none -no-reboot -drive file=/session/flash.bin,if=mtd,format=raw -icount shift=3,sleep=off -chardev tbi-serial,id=tbiser -serial chardev:tbiser -device tbi-bridge,syncpath=/session/bridge.sock,tick-us=${TBI_TICK_US}
+StandardError=null
+# stderr goes to /session/runtime.stderr through the shell's redirect, opened inside this unit's
+# view as its user; `exec` keeps QEMU the main process (exit status, signals, limits). `$$` passes
+# a literal `$` so the shell expands the tick from the environment (the host writes an integer).
+ExecStart=/usr/bin/sh -c 'exec /opt/tbi-runtime/bin/qemu-system-xtensa -L /opt/tbi-runtime/share/qemu -machine esp32 -display none -monitor none -no-reboot -drive file=/session/flash.bin,if=mtd,format=raw -icount shift=3,sleep=off -chardev tbi-serial,id=tbiser -serial chardev:tbiser -device tbi-bridge,syncpath=/session/bridge.sock,tick-us=$${TBI_TICK_US} 2>/session/runtime.stderr'
 # How QEMU ended, for the Session Host (exit status 3/4 are the bridge's fail-closed codes).
 ExecStopPost=/usr/bin/sh -c 'echo "$EXIT_CODE $EXIT_STATUS" > /session/runtime.exit'
 
