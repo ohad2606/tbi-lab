@@ -60,6 +60,7 @@ describe('locale bundles', () => {
       'assist.ai.credits.plan.pro',
       // Sprint 10: RGB channel letters (R, G, B) are technical tokens, like pin names.
       'canvas.componentLabel',
+      'canvas.componentLabelWithText',
       // Sprint 13: a product name, used as-is in Hebrew.
       'capabilities.facility.bluetooth.name',
       // 2026-10-29: the DEV environment marker, the same technical token in every locale.

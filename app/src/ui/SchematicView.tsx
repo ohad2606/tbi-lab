@@ -333,6 +333,7 @@ function PartView({
         ? (MODEL_CARDS[String(c.params.model)]?.name ?? '')
         : (partNumber(c.params.model) ?? '');
   const name = catalogText(locale, CATALOG[c.type].nameKey);
+  const t = useT();
   // Vertical parts carry their labels beside the body, clear of its widest feature.
   const side = p.x + (LABEL_OFFSET[p.key] ?? 16);
   const transform = `translate(${p.x} ${p.y}) rotate(${p.vertical ? 90 : 0}) scale(${p.mirror ? -1 : 1} 1)`;
@@ -343,7 +344,7 @@ function PartView({
       data-key={p.key}
       tabindex={0}
       role="button"
-      aria-label={[c.id, name, value].filter(Boolean).join(', ')}
+      aria-label={accessibleName(t, c.id, [value], name)}
       aria-pressed={selected}
       onClick={() => onSelect(c.id)}
       onFocus={(e) => onReveal(e.currentTarget)}
@@ -388,7 +389,7 @@ function PartView({
         <>
           <text class="sch-ref" x={side} y={p.y - 4}>
             {c.id}
-          </text>
+          </text>{' '}
           {value && (
             <text class="sch-value" x={side} y={p.y + 13}>
               {value}
@@ -399,7 +400,7 @@ function PartView({
         <>
           <text class="sch-ref" x={p.x} y={p.y - 20} text-anchor="middle">
             {c.id}
-          </text>
+          </text>{' '}
           {value && (
             <text class="sch-value" x={p.x} y={p.y + 28} text-anchor="middle">
               {value}
@@ -409,6 +410,22 @@ function PartView({
       )}
     </g>
   );
+}
+
+/**
+ * WCAG 2.5.3 (Label in Name): the reference and the other texts drawn on the part come first, as
+ * one run; the localized type follows.
+ */
+function accessibleName(
+  t: ReturnType<typeof useT>,
+  ref: string,
+  drawn: (string | undefined)[],
+  type: string,
+): string {
+  const text = [...new Set(drawn.filter(Boolean))].join(', ');
+  return text
+    ? t('canvas.componentLabelWithText', { ref, text, type })
+    : t('canvas.componentLabel', { ref, type });
 }
 
 const LABEL_OFFSET: Partial<Record<SchematicSymbolKey, number>> = {
@@ -438,6 +455,7 @@ function ModuleView({
   locale: LocaleInfo;
 }) {
   const name = catalogText(locale, CATALOG[c.type].nameKey);
+  const t = useT();
   return (
     <g
       class={`sch-part sch-module${selected ? ' selected' : ''}`}
@@ -445,7 +463,7 @@ function ModuleView({
       data-key="module"
       tabindex={0}
       role="button"
-      aria-label={`${c.id}, ${name}`}
+      aria-label={accessibleName(t, c.id, [m.partName, partNumber(c.params.model)], name)}
       aria-pressed={selected}
       onClick={() => onSelect(c.id)}
       onFocus={(e) => onReveal(e.currentTarget)}
@@ -467,10 +485,10 @@ function ModuleView({
       <rect class="sch-module-body" x={m.x} y={m.y} width={m.width} height={m.height} rx={3} />
       <text class="sch-ref" x={m.x + m.width / 2} y={m.y - 10} text-anchor="middle">
         {c.id}
-      </text>
+      </text>{' '}
       <text class="sch-module-name" x={m.x + m.width / 2} y={m.y + 18} text-anchor="middle">
         {m.partName}
-      </text>
+      </text>{' '}
       {partNumber(c.params.model) && (
         // The datasheet part (a language-neutral technical token), as two-pin parts show it.
         <text class="sch-value" x={m.x + m.width / 2} y={m.y + 32} text-anchor="middle">

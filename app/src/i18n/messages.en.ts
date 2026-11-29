@@ -113,6 +113,8 @@ export const en = {
   'canvas.hint.running':
     'Simulation running: select a part to see its values. Stop to change the circuit.',
   'canvas.componentLabel': '{ref}, {type}',
+  // WCAG 2.5.3: the reference and the text drawn beside the part come first, together.
+  'canvas.componentLabelWithText': '{ref}, {text}, {type}',
   'canvas.partToggled': '{id}: {state}.',
   'canvas.junctionLabel': 'Junction {id}',
   'canvas.partSelected': '{id} selected. Its settings are in the Properties panel.',
@@ -812,6 +814,7 @@ export const en = {
   'junctions.list.selected': 'Junction {id} selected',
   'junctions.list.name': 'Junction {id}',
   'junctions.removed': 'Junction {id} and its wires removed',
+  'connchange.junctionDissolved': 'Junction {id} removed',
   'segment.title': 'Move a segment (one grid step)',
   'segment.choose': 'Segment',
   'segment.choosePlaceholder': 'Choose a segment',

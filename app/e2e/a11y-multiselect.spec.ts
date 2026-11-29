@@ -33,8 +33,8 @@ const TEXT = {
     help: 'Select all parts, wires and junctions',
     isSelected: /, selected$/,
     notSelected: /, not selected$/,
-    switchOpen: /, open, selected$/,
-    switchClosed: /, closed, selected$/,
+    switchOpen: /^SW\d+, open, .+, selected$/,
+    switchClosed: /^SW\d+, closed, .+, selected$/,
     offThen: /^Selecting several items is off\. Wire /,
   },
   he: {
@@ -49,8 +49,8 @@ const TEXT = {
     help: 'בחירת כל הרכיבים, החוטים והצמתים',
     isSelected: /, נבחר$/,
     notSelected: /, לא נבחר$/,
-    switchOpen: /, פתוח, נבחר$/,
-    switchClosed: /, סגור, נבחר$/,
+    switchOpen: /^SW\d+, פתוח, .+, נבחר$/,
+    switchClosed: /^SW\d+, סגור, .+, נבחר$/,
     offThen: /^בחירה של כמה פריטים כבויה\. /,
   },
 } as const;
