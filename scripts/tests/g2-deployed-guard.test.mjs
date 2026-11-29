@@ -108,6 +108,7 @@ const passedRun = {
   queueFullAccepted: 10,
   queueFullStatus: 429,
   abandonMs: 31_000,
+  abandonRoundTripMs: 40,
   queueTimeoutMs: 600_500,
   queueTimeoutStatus: 429,
   sampleCount: 500,
@@ -498,6 +499,41 @@ describe('g2-deployed drill helpers', () => {
     });
     expect(Object.keys(report.metrics)).toEqual(['minMemAvailableMiB']);
     expect(JSON.stringify(report)).not.toContain('secret');
+  });
+});
+
+describe('the abandon bound needs the round trip it was judged with', () => {
+  const run = (abandonRoundTripMs) => ({
+    instance: 'tbi-s8',
+    phase: 'verdict',
+    seconds: 1,
+    admitted: [],
+    builds: [],
+    promotedPositions: [],
+    samples: [],
+    metrics: {
+      ...passedRun,
+      buildsSucceeded: 2,
+      buildsRefused: 0,
+      idleStreamEnded: 1,
+      heldStreamOpenMs: 400_000,
+      heldStreamOk: 1,
+      abandonRoundTripMs,
+    },
+    failures: [],
+  });
+  it('passes with it', () => expect(g2Report(run(40), 'PASSED').result).toBe('PASSED'));
+  it.each([
+    [undefined, 'metrics_missing', 'missing'],
+    [NaN, 'metrics_missing', 'missing'],
+    [-1, 'metrics_refused', 'refused'],
+    [10_001, 'metrics_refused', 'refused'],
+  ])('refuses PASSED with a round trip of %s (%s)', (value, code, list) => {
+    const p = run(value);
+    expect(() => g2Report(p, 'PASSED')).toThrow('needs abandonRoundTripMs');
+    g2Judge(p);
+    expect(p.passRefusal.codes).toEqual([code]);
+    expect(p.passRefusal[list]).toEqual(['abandonRoundTripMs']);
   });
 });
 

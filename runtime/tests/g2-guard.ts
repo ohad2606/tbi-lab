@@ -134,7 +134,7 @@ export const G2_METRICS = [
   'unconfirmedCreates', 'unresolvedBuilds', 'deleteFailures', 'maxUnitCurrentRatio',
   'maxSampleGapMs', 'lockUnknown', 'idleStreamEnded', 'heldStreamOpenMs', 'heldStreamOk',
   'queueFullPaidNeeded', 'queueFullPaidGiven', 'queueFullPaidAccepted', 'queueFullPaidStatus',
-  'idleRunRoundTripMs', 'abandonRoundTripMs',
+  'idleRunRoundTripMs', 'abandonRoundTripMs', 'leaseReadFailures',
 ] as const; // prettier-ignore
 export const G2_FLAGS = ['dec32'] as const;
 export const G2_FAILURES = [
@@ -217,6 +217,8 @@ const G2_PASS_NEEDS: [G2Metric, (v: number, m: NonNullable<G2Progress['metrics']
   ['queueFullAccepted', measured],
   ['queueFullStatus', (v) => v === 429],
   ['abandonMs', measured],
+  // the abandon bound is judged on it: without it the verdict is unproven
+  ['abandonRoundTripMs', g2RoundTripOk],
   ['queueTimeoutMs', measured],
   ['queueTimeoutStatus', (v) => v === 429],
   ['sampleCount', (v) => v > 0],
