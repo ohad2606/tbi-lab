@@ -72,7 +72,9 @@ describe('connectionMessage', () => {
 
   it('is silent when no wire is made, lost or moved', () => {
     const { doc, r1, r3 } = circuit();
-    const moved = ok(moveSelection(doc, { ...emptySelection(), components: [r1] }, { x: 20, y: 0 }));
+    const moved = ok(
+      moveSelection(doc, { ...emptySelection(), components: [r1] }, { x: 20, y: 0 }),
+    );
     expect(say(doc, moved)).toBeUndefined();
     const gone = ok(deleteSelection(doc, { ...emptySelection(), components: [r3] }));
     expect(connectionChange(doc, gone)).toBeNull();

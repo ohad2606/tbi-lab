@@ -118,13 +118,10 @@ export function connectionMessage(
   // from the document that still has it.
   const parts = [...after.components, ...before.components];
   const name = (end: WireEnd) => {
-    if (end.kind === 'junction')
-      return t('kbwire.endJunction', { id: isolateLtr(end.junction) });
+    if (end.kind === 'junction') return t('kbwire.endJunction', { id: isolateLtr(end.junction) });
     const c = parts.find((x) => x.id === end.component);
     const pin = c && CATALOG[c.type].terminals.find((x) => x.id === end.terminal);
-    return isolateLtr(
-      `${end.component} ${pin ? catalogText(locale, pin.labelKey) : end.terminal}`,
-    );
+    return isolateLtr(`${end.component} ${pin ? catalogText(locale, pin.labelKey) : end.terminal}`);
   };
   const both = (w: Ends) => ({ from: name(w.from), to: name(w.to) });
   const said: string[] = [];
@@ -139,8 +136,7 @@ export function connectionMessage(
   if (added.length + removed.length + changed.length === 1) {
     if (added[0]) said.push(t('kbwire.done', both(added[0])));
     if (removed[0]) said.push(t('kbwire.wireRemoved', both(removed[0])));
-    if (changed[0])
-      said.push(t('kbwire.repick.done', { n: changed[0].n, ...both(changed[0]) }));
+    if (changed[0]) said.push(t('kbwire.repick.done', { n: changed[0].n, ...both(changed[0]) }));
   } else {
     if (removed.length) said.push(t('connchange.removed', { n: removed.length }));
     if (added.length) said.push(t('connchange.added', { n: added.length }));
