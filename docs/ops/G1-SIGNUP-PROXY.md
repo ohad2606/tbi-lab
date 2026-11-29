@@ -40,9 +40,10 @@ per-source and global limits: in-memory sliding windows (`SlidingWindowLimiter`,
 The windows reset when the intake restarts. **This is not a protection against network-level floods:** every request
 still reaches Caddy and the intake, and a flood can use up the global limits, so real people are refused too.
 
-With `TBI_SIGNUP_NOTIFY=summary` the owner is alerted when a web, verify or resend global limit is reached or the web
-store is full (fixed text; at most one per type per day it happened, two sends per type per day; held during quiet
-hours). Per-source refusals do not alert. A hit that has not yet been written to the notifier state (checked once a
+With `TBI_SIGNUP_NOTIFY=summary` the owner is alerted when a web, verify or resend global limit, or the signed
+route's global limit (`INTAKE_GLOBAL_LIMIT`, spent only by correctly signed requests), is reached, and when a new web
+or signed sign-up is refused because the store is full (fixed text; at most one per type per day it happened, two
+sends per type per day; held during quiet hours). Per-source refusals and unsigned requests do not alert. A hit that has not yet been written to the notifier state (checked once a
 minute) is lost if the intake restarts. The state records an alert as sent before sending it, so a restart during the
 send can lose it, but never repeats it.
 

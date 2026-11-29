@@ -162,6 +162,7 @@ export class SignupIntake {
     if (!g.ok) {
       // The nonce is already consumed: the sender must retry with a fresh nonce and signature.
       this.d.log?.('signup: global limit');
+      this.capHit('signedCap');
       return { status: 429, error: 'rate_limited', retryAfterMs: g.retryAfterMs };
     }
     let raw: unknown;
@@ -462,7 +463,8 @@ export class SignupIntake {
       count(this.d.counters, 'signup_submitted');
     } catch (e) {
       this.d.log?.(`signup: store failed (${e instanceof StoreError ? e.code : errorClass(e)})`);
-      if (origin && e instanceof StoreError && e.code === 'full') this.capHit('webFull');
+      if (e instanceof StoreError && e.code === 'full')
+        this.capHit(origin ? 'webFull' : 'signedFull');
       return 'unavailable';
     }
     if (this.d.notifier && isQuiet(now, this.d.quiet ?? null)) {

@@ -6,11 +6,12 @@ import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sign } from '../signup/hmac.js';
 import { startIntake, type RunningIntake } from '../signup/intake-server.js';
 import type { FetchLike } from '../signup/notify.js';
 import { parseQuiet } from '../signup/quietHours.js';
 import { PendingStore, StoreError } from '../signup/store.js';
-import { SEND_RETRY_MS } from '../signup/summaryNotify.js';
+import { CapLatch, NOTIFY_STATE_FILE, SEND_RETRY_MS } from '../signup/summaryNotify.js';
 
 const MIN = 60_000;
 const H = 3_600_000;
@@ -24,6 +25,8 @@ const TEXT = {
   full: 'the web sign-up store is full',
   verify: 'the global email verification limit was reached',
   resend: 'the global verification resend limit was reached',
+  signed: 'the signed sign-up global limit was reached',
+  signedFull: 'the sign-up store is full',
 } as const;
 type Cap = keyof typeof TEXT;
 const CAPS = Object.keys(TEXT) as Cap[];
@@ -111,6 +114,28 @@ async function up(o: { start?: number; notify?: boolean; root?: string } = {}) {
     clock.t -= 4000;
     return out;
   };
+  /** The signed route (Apps Script forwarder): a correctly signed post, or junk. */
+  const signed = (s: string, good = true) => {
+    const body = json({
+      name: 'Tester',
+      email: `tester${++seq}@example.com`,
+      role: 'Student',
+      lang: 'en',
+      consent: true,
+    });
+    const timestamp = Math.floor(clock.t / 1000);
+    const nonce = `nonce-${String(++seq).padStart(20, '0')}`;
+    const signature = sign(Buffer.from((good ? 's' : 'x').repeat(40)), timestamp, nonce, body);
+    return r.intake.submit(
+      s,
+      {
+        'x-tbi-timestamp': String(timestamp),
+        'x-tbi-nonce': nonce,
+        'x-tbi-signature': signature,
+      },
+      body,
+    );
+  };
   /** Drives one condition until it is hit (twice more, to show it alerts once). */
   const hit: Record<Cap, () => Promise<void>> = {
     web: async () => {
@@ -137,6 +162,19 @@ async function up(o: { start?: number; notify?: boolean; root?: string } = {}) {
         if ((await resend(src())).status === 429) refused++;
       expect(refused).toBe(3);
     },
+    signed: async () => {
+      let refused = 0;
+      for (let i = 0; i < 210 && refused < 3; i++)
+        if ((await signed(src())).status === 429) refused++;
+      expect(refused).toBe(3);
+    },
+    signedFull: async () => {
+      const spy = vi
+        .spyOn(PendingStore.prototype, 'createIfNew')
+        .mockRejectedValue(new StoreError('full'));
+      for (let i = 0; i < 3; i++) expect((await signed(src())).status).toBe(503);
+      spy.mockRestore();
+    },
   };
   /** A pass at time `t`; returns the cap alerts sent so far. */
   const tick = async (t = clock.t) => {
@@ -146,7 +184,7 @@ async function up(o: { start?: number; notify?: boolean; root?: string } = {}) {
     return alerts();
   };
   const alerts = () => texts.filter((x) => Object.values(TEXT).some((c) => x.includes(c)));
-  return { r, root, clock, texts, logs, hit, web, verify, resend, tick, alerts };
+  return { r, root, clock, texts, logs, hit, web, verify, resend, signed, tick, alerts };
 }
 
 describe('global cap alerts', () => {
@@ -225,6 +263,52 @@ describe('global cap alerts', () => {
     vi.spyOn(PendingStore.prototype, 'createIfNew').mockRejectedValue(new StoreError('corrupt'));
     expect((await a.web('203.0.113.8')).status).toBe(503);
     expect(await a.tick()).toEqual([]);
+  });
+
+  it('signed route: unsigned floods and the per-source limit never alert', async () => {
+    const a = await up();
+    for (let i = 0; i < 260; i++)
+      expect((await a.signed(`192.0.2.${i % 250}`, false)).status).toBe(401);
+    let refused = 0;
+    for (let i = 0; i < 60; i++)
+      if ((await a.signed('203.0.113.9', false)).status === 429) refused++;
+    expect(refused).toBe(30);
+    vi.spyOn(PendingStore.prototype, 'createIfNew').mockRejectedValue(new StoreError('corrupt'));
+    expect((await a.signed('203.0.113.10')).status).toBe(503);
+    expect(await a.tick()).toEqual([]);
+  });
+
+  it('a failing alert latch never changes the signed answer', async () => {
+    const a = await up();
+    vi.spyOn(CapLatch.prototype, 'note').mockImplementation(() => {
+      throw new Error('boom_latch');
+    });
+    await a.hit.signed();
+    a.clock.t += 2 * H;
+    await a.hit.signedFull();
+    expect(a.logs).toContain('signup: cap alert failed (boom_latch)');
+  });
+
+  it('a state file written before the signed caps existed is read, not reset', async () => {
+    const a = await up();
+    const day = '2026-11-23';
+    writeFileSync(
+      join(a.root, 'p', NOTIFY_STATE_FILE),
+      JSON.stringify({
+        v: 1,
+        sent: { webCap: { day, n: 1 }, summary: { day, n: 1 } },
+        done: { webCap: day },
+        pending: { webCap: [], webFull: [day] },
+        paused: false,
+        failures: 0,
+        retryAt: 0,
+      }),
+      { mode: 0o600 },
+    );
+    expect(await a.tick()).toEqual([expect.stringContaining(TEXT.full)]);
+    await a.hit.signedFull();
+    expect(await a.tick()).toHaveLength(2);
+    expect(a.logs.join('\n')).not.toContain('summary state invalid');
   });
 
   it('TBI_SIGNUP_NOTIFY unset: nothing is sent for any cap', async () => {
