@@ -211,7 +211,7 @@ Never create the new log as root: the service takes lines only into a log it own
 other actions run without an audit line, reported only in the server log). After the restart and the first
 action, check that `stat -c %U /var/lib/tbi-signup/audit.log` shows the service user.
 Rolling back to an older release: it may not accept a newer notifier state file and then sends no summary or
-alert for the rest of that day; back the state file up before an upgrade and never delete it.
+alert for the rest of that day and drops held alerts; back the state file up before an upgrade and never delete it.
 
 ## Enable
 
