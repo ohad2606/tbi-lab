@@ -468,7 +468,8 @@ export function ThreeView() {
       {control && status === 'ready' && (
         <button
           type="button"
-          class="visually-hidden"
+          class="view3d-control"
+          dir={locale.dir}
           data-testid="view3d-control"
           role={control.kind === 'toggle' ? 'switch' : undefined}
           aria-checked={control.kind === 'toggle' ? control.on : undefined}

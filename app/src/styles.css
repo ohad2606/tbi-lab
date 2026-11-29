@@ -1540,7 +1540,8 @@ select {
   background: #8c1d17;
 }
 
-.visually-hidden {
+.visually-hidden,
+.view3d-control:not(:focus) {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -3713,6 +3714,39 @@ select {
   block-size: 100%;
   touch-action: none;
   outline: none;
+}
+
+/* 2.4.7: the selected part's control, shown while it has focus (until then it is visually hidden).
+   Bottom right: below the view controls, beside the message box, which makes room for it. */
+.view3d-control:focus {
+  position: absolute;
+  z-index: 1;
+  right: 0.5rem;
+  inset-block-end: 0.5rem;
+  max-inline-size: 13rem;
+  min-block-size: 1.75rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.view3d-wrap > .view3d-control:focus ~ .view-note {
+  max-inline-size: calc(100% - 15rem);
+}
+
+@media (max-width: 30rem) {
+  .view3d-control:focus {
+    max-inline-size: 8.5rem;
+  }
+
+  .view3d-wrap > .view3d-control:focus ~ .view-note {
+    max-inline-size: calc(100% - 10.5rem);
+  }
 }
 
 .view3d-message {
