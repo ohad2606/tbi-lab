@@ -330,12 +330,30 @@ describe('drill verdicts', () => {
     expect(L.g2Baseline(h, false, true)).toHaveLength(1);
   });
   it('idle end within idleMs +/- 2 s', () => {
-    expect([297_999, 298_000, 302_000, 302_001].map(L.g2IdleOnTime)).toEqual([
+    expect([297_999, 298_000, 302_000, 302_001].map((ms) => L.g2IdleOnTime(ms, 0))).toEqual([
       false,
       true,
       true,
       false,
     ]);
+  });
+  it('the run round trip widens only the lower bound, by exactly its length', () => {
+    // from the after-stamp: lower bound sees ms + roundTrip, upper bound sees ms
+    expect(L.g2IdleOnTime(295_000, 3000)).toBe(true);
+    expect(L.g2IdleOnTime(294_999, 3000)).toBe(false);
+    expect(L.g2IdleOnTime(302_000, 3000)).toBe(true);
+    expect(L.g2IdleOnTime(302_001, 3000)).toBe(false);
+  });
+  it('an abandoned waiter may not leave early, judged from before the join', () => {
+    expect(L.g2AbandonNotEarly(25_000, 3000, 30_000)).toBe(true);
+    expect(L.g2AbandonNotEarly(24_999, 3000, 30_000)).toBe(false);
+  });
+  it('a round trip above 10 s or an impossible one fails, never widens', () => {
+    expect(L.g2IdleOnTime(300_000, 10_000)).toBe(true);
+    for (const rt of [10_001, -1, NaN]) {
+      expect(L.g2IdleOnTime(300_000, rt)).toBe(false);
+      expect(L.g2AbandonNotEarly(30_000, rt, 30_000)).toBe(false);
+    }
   });
   it('queue_timeout: only a real timeout inside the window counts (not an early vanish)', () => {
     const r = (ms, error = 'queue_timeout', status = 429) =>

@@ -243,7 +243,13 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         });
       const clock = { now: () => performance.now(), sleep };
 
+      /** client times (ms) just before a request was sent and just after its answer */
+      interface Stamps {
+        sentMs: number;
+        answeredMs: number;
+      }
       interface Mine {
+        run?: Stamps;
         user: string;
         plan: 'free' | 'preview';
         id: string;
@@ -447,7 +453,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
       };
       const bail = async (why: string) => {
         abort.abort(new Error(why));
-        await g2ThenAlways(cleanup, () => writeReport('FAILED'));
+        await g2ThenAlways(progress, cleanup, () => writeReport('FAILED'));
       };
       const onSignal = (signal: NodeJS.Signals) => {
         progress.autostop ??= 'signal';
@@ -579,6 +585,13 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         }
 
         // ---- session helpers
+        /** the round trip a verdict is widened by; above the cap the run fails instead */
+        const roundTrip = ({ sentMs, answeredMs }: Stamps) => {
+          const ms = Math.round(answeredMs - sentMs);
+          if (!L.g2RoundTripOk(ms)) fail('round_trip_too_long');
+          expect(L.g2RoundTripOk(ms), `request round trip of ${ms} ms`).toBe(true);
+          return ms;
+        };
         const starts = new Map<string, number[]>();
         const createNow = async (user: string, ticket: string | undefined, lifetimeMs: number) => {
           const sha = shaOf.get(user)!;
@@ -590,6 +603,8 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           if (stopped) throw new Error('stopped');
           checkAbort();
           let r;
+          const sentMs = performance.now();
+          let stamps: Stamps;
           try {
             r = await json(
               await call(`${HOST}/sessions`, {
@@ -608,6 +623,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
                 }),
               }),
             );
+            stamps = { sentMs, answeredMs: performance.now() };
           } catch (e) {
             metrics.unconfirmedCreates = (metrics.unconfirmedCreates ?? 0) + 1;
             throw e;
@@ -626,14 +642,16 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             };
             mine.push(m);
             secrets.add(m.token);
+            const runSentMs = performance.now();
             const run = await call(`${HOST}/sessions/${m.id}/run`, {
               method: 'POST',
               headers: auth(m),
             });
+            m.run = { sentMs: runSentMs, answeredMs: performance.now() };
             expect(run.ok, `run answered ${run.status}`).toBe(true);
             a1?.addRun(m.id, ...a1Label);
           }
-          return r;
+          return { ...r, stamps };
         };
         const create = (user: string, ticket?: string, lifetimeMs = LIFETIME_MS) => {
           if (!ticket) {
@@ -870,17 +888,15 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             clearTimeout(connect);
           }
         };
-        const subject = await seat(free[0]!);
-        const subjectRunAt = performance.now(); // `run` was just answered
-        const silentTab = await openStream(subject);
-        for (const u of [...free.slice(1, G2_FREE_LIVE), ...preview]) held.add(await seat(u));
-        const presentTab = await openStream([...held][0]!);
-        const presentTabAt = performance.now();
-        // keeps the held sessions alive: status reads renew the lease, presence resets the idle clock
+        // keeps the held sessions alive: status reads renew the lease, presence resets the idle clock.
+        // Started before the first seat: creating them one after another can outlast a lease.
         let keep = true;
+        // the silent session while no other loop reads it: status only, never presence
+        let silent: Mine | undefined;
         const keeper = (async () => {
           const last = new Map<Mine, number>();
           while (keep) {
+            if (silent) await stateOf(silent);
             for (const m of [...held]) {
               if (isEnded(await stateOf(m))) {
                 held.delete(m);
@@ -900,12 +916,29 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           }
         })();
         keeper.catch((e) => abort.abort(e));
+        const subject = await seat(free[0]!);
+        const subjectRun = subject.run!;
+        const subjectRunAt = subjectRun.answeredMs;
+        silent = subject;
+        const idleRoundTripMs = roundTrip(subjectRun);
+        const silentTab = await openStream(subject);
+        let first: Mine | undefined;
+        for (const u of [...free.slice(1, G2_FREE_LIVE), ...preview]) {
+          const m = await seat(u);
+          held.add(m);
+          first ??= m;
+        }
+        const presentTab = await openStream(first!);
+        const presentTabAt = performance.now();
 
         /** join the queue (202), then poll every pollAfterS until another answer or the deadline */
         const join = async (user: string) => {
           const r = await create(user, undefined, L.G2_HOLD_LIFETIME_MS);
           expect(r.status, `queue join: ${r.body.error}`).toBe(202);
-          return r.body.queued as { ticket: string; pollAfterS: number };
+          return {
+            ...(r.body.queued as { ticket: string; pollAfterS: number }),
+            stamps: r.stamps,
+          };
         };
         const waitAnswer = async (
           user: string,
@@ -926,6 +959,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         const idleDeadline = subjectRunAt + L.G2_IDLE_MS + 60_000;
         const promotion = waitAnswer(idleUser, idleQ, idleDeadline);
         promotion.catch((e) => abort.abort(e));
+        silent = undefined; // from here the loop below reads it
         let status = await statusOf(subject);
         while (status.state === 'running' && performance.now() < idleDeadline) {
           const early = subjectRunAt + L.G2_IDLE_MS - 10_000 - performance.now();
@@ -934,6 +968,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         }
         const idleEndAt = performance.now();
         metrics.idleEndMs = Math.round(idleEndAt - subjectRunAt);
+        metrics.idleRunRoundTripMs = idleRoundTripMs;
         const settled = await pollUntil(
           () => statusOf(subject),
           (x) => isEnded(x.state),
@@ -948,9 +983,10 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           'idle_timeout delivered on the open event stream ' +
             `(stream closedAtMs ${silentTab.state.closedAtMs}, idle end at ${idleEndAt})`,
         ).toBe(1);
-        expect(L.g2IdleOnTime(metrics.idleEndMs), `idle end after ${metrics.idleEndMs} ms`).toBe(
-          true,
-        );
+        expect(
+          L.g2IdleOnTime(metrics.idleEndMs, idleRoundTripMs),
+          `idle end ${metrics.idleEndMs} ms after the run answer (round trip ${idleRoundTripMs} ms)`,
+        ).toBe(true);
         const promotedIdle = await promotion;
         expect(promotedIdle.status, `seat passes to the queue: ${promotedIdle.error}`).toBe(201);
         metrics.idlePromotionMs = Math.round(promotedIdle.atMs - idleEndAt);
@@ -1010,7 +1046,8 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         progress.phase = 'abandon';
         const gone = free[G2_FREE_LIVE + 1]!;
         const goneQ = await join(gone);
-        const joinedAt = performance.now();
+        const joinedAt = goneQ.stamps.answeredMs;
+        metrics.abandonRoundTripMs = roundTrip(goneQ.stamps);
         expect((await health()).waiting).toBe(1);
         const left = await pollUntil(
           async () => (await health()).waiting,
@@ -1020,9 +1057,11 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         );
         metrics.abandonMs = Math.round(left.atMs - joinedAt);
         expect(left.ok, `abandoned waiter still queued after ${metrics.abandonMs} ms`).toBe(true);
-        expect(metrics.abandonMs, 'left before vanishMs').toBeGreaterThanOrEqual(
-          queue.vanishMs - 2000,
-        );
+        expect(
+          L.g2AbandonNotEarly(metrics.abandonMs, metrics.abandonRoundTripMs, queue.vanishMs),
+          `left before vanishMs: ${metrics.abandonMs} ms after the join answer ` +
+            `(round trip ${metrics.abandonRoundTripMs} ms)`,
+        ).toBe(true);
         const late = await create(gone, goneQ.ticket);
         expect([late.status, late.body.error]).toEqual([429, 'queue_timeout']);
 

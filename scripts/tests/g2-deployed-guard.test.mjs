@@ -103,6 +103,7 @@ const passedRun = {
   buildsLost: 0,
   minLiveDuringBuilds: 6,
   idleEndMs: 300_100,
+  idleRunRoundTripMs: 40,
   idlePromotionMs: 900,
   queueFullAccepted: 10,
   queueFullStatus: 429,
@@ -261,6 +262,8 @@ describe('g2-deployed drill helpers', () => {
     ['minLiveDuringBuilds', 5],
     ['idleEndMs', 297_000],
     ['idleEndMs', 303_000],
+    ['idleRunRoundTripMs', 10_001],
+    ['idleRunRoundTripMs', -1],
     ['queueFullStatus', 201],
     ['queueTimeoutStatus', 202],
     ['sampleCount', 0],
@@ -279,6 +282,16 @@ describe('g2-deployed drill helpers', () => {
   ])('PASSED is refused when %s is %s, whatever the failure list says', (name, value) => {
     const p = { ...passing, metrics: { ...passing.metrics, [name]: value } };
     expect(() => g2Report(p, 'PASSED')).toThrow(`PASSED needs ${name}`);
+  });
+
+  it('PASSED widens the idle lower bound by the measured round trip only', () => {
+    const at = (idleEndMs) => ({
+      ...passing,
+      metrics: { ...passing.metrics, idleEndMs, idleRunRoundTripMs: 3000 },
+    });
+    expect(g2Report(at(295_000), 'PASSED').result).toBe('PASSED');
+    expect(() => g2Report(at(294_999), 'PASSED')).toThrow('PASSED needs idleEndMs');
+    expect(() => g2Report(at(302_001), 'PASSED')).toThrow('PASSED needs idleEndMs');
   });
 
   it('PASSED is refused after an auto-stop', () => {
@@ -489,25 +502,40 @@ describe('g2-deployed drill helpers', () => {
 });
 
 describe('the bail path writes its report whatever clean-up does', () => {
-  it('writes after a clean-up that succeeds, in that order', async () => {
+  const progress = () => ({ phase: 'idle', samples: [], builds: [], admitted: [] });
+  it('writes after a clean-up that succeeds, in that order and with no code', async () => {
     const log = [];
+    const p = progress();
     await g2ThenAlways(
+      p,
       async () => void log.push('clean-up'),
       () => log.push('report'),
     );
     expect(log).toEqual(['clean-up', 'report']);
+    expect(p.failures).toBeUndefined();
   });
-  it('still writes when clean-up rejects, and passes the rejection on', async () => {
+  it('still writes when clean-up rejects, with cleanup_threw already recorded', async () => {
     const log = [];
+    const p = progress();
     await expect(
       g2ThenAlways(
+        p,
         async () => {
           throw new Error('clean-up broke');
         },
-        () => log.push('report'),
+        () => log.push([...p.failures]),
       ),
     ).rejects.toThrow('clean-up broke');
-    expect(log).toEqual(['report']);
+    expect(log).toEqual([['cleanup_threw']]);
+  });
+  it('cleanup_threw is a listed report code and a clean-up failure', () => {
+    const p = { ...progress(), promotedPositions: [], phase: 'clean-up' };
+    g2Fail(p, 'cleanup_threw');
+    expect(g2FailedReport(p).failures).toEqual(['cleanup_threw']);
+    expect(p.failurePhase).toBeUndefined();
+    p.phase = 'verdict';
+    g2Judge(p);
+    expect(p.phase).toBe('clean-up');
   });
 });
 

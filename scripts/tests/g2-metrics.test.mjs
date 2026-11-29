@@ -680,6 +680,37 @@ describe('measure() offline, end to end over a fake cgroup tree on disk', () => 
     expect(report.unavailable['qemu run without cpu figure']).toBe(8);
     expect(report.runs.every((r) => r.steadyCores === null)).toBe(true);
   });
+  it('reads the already open sessions before each further create, and records a dead one', async () => {
+    const log = [];
+    const paces = [];
+    let n = 0;
+    await M.g2A1Measure(
+      { pace: (id, p) => paces.push([id, p.endReason]) },
+      {
+        runId: 'r',
+        cooldownMs: 0,
+        waitMs: 90_000,
+        now: () => 0,
+        sleep: async () => {},
+        setPhase: (p) => log.push(p),
+        emptySeats: async () => {},
+        build: async () => 'sha',
+        create: async () => {
+          log.push(`create ${++n}`);
+          return { id: `s${n}` };
+        },
+        status: async ({ id }) => {
+          log.push(`status ${id}`);
+          // the first session of the mix dies before the others exist
+          return { ended: true, reason: id === 's3' ? 'lease_expired' : 'lifetime' };
+        },
+      },
+    );
+    const mix = log.slice(log.indexOf('a1-mix6') + 1);
+    expect(mix.slice(0, 4)).toEqual(['create 3', 'status s3', 'create 4', 'status s4']);
+    expect(mix.filter((l) => l === 'status s3')).toHaveLength(1);
+    expect(paces).toContainEqual(['s3', 'lease_expired']);
+  });
   it('a session that outlives its wait fails the measurement', async () => {
     await expect(
       M.g2A1Measure(
