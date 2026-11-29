@@ -42,25 +42,48 @@ function fold(
       for (const kept of split.values()) {
         const target = whole.get(kept.id);
         if (!target || !touches(kept, j) || touches(target, j)) continue;
-        const near = key(otherEnd(kept, j));
-        for (const half of split.values()) {
-          if (half.id === kept.id || whole.has(half.id) || !touches(half, j)) continue;
-          const far = otherEnd(half, j);
-          // The far end is the surviving wire's, or another junction still to be folded.
-          const reaches =
-            [key(target.from), key(target.to)].includes(key(far)) ||
-            (far.kind === 'junction' && junctions.includes(far.junction));
-          if (!reaches || key(far) === near) continue;
-          split.set(kept.id, { id: kept.id, from: otherEnd(kept, j), to: far });
-          split.delete(half.id);
-          again = true;
-          break;
-        }
-        if (again) break;
+        const path = joinedPath(split, whole, junctions, kept, target, j);
+        if (!path) continue;
+        split.set(kept.id, { id: kept.id, from: otherEnd(kept, j), to: path.end });
+        for (const id of path.halves) split.delete(id);
+        again = true;
+        break;
       }
       if (again) break;
     }
   }
+}
+
+/**
+ * The wires that were joined onto `kept` at junction `j`: the shortest chain, through junctions
+ * still to be folded, that ends where `target` ends. A wire that was merely deleted next to the
+ * join (junction to junction) is on no shortest chain, so it stays reported by its own ends.
+ */
+function joinedPath(
+  split: ReadonlyMap<string, Ends>,
+  whole: ReadonlyMap<string, Ends>,
+  junctions: readonly string[],
+  kept: Ends,
+  target: Ends,
+  j: string,
+): { end: WireEnd; halves: string[] } | null {
+  const near = key(otherEnd(kept, j));
+  const goal = [key(target.from), key(target.to)];
+  const queue = [{ at: j, halves: [] as string[] }];
+  const seen = new Set([j]);
+  for (const step of queue) {
+    for (const half of split.values()) {
+      if (half.id === kept.id || whole.has(half.id) || !touches(half, step.at)) continue;
+      const far = otherEnd(half, step.at);
+      const halves = [...step.halves, half.id];
+      if (goal.includes(key(far)) && key(far) !== near) return { end: far, halves };
+      if (far.kind === 'junction' && junctions.includes(far.junction) && !seen.has(far.junction)) {
+        seen.add(far.junction);
+        queue.push({ at: far.junction, halves });
+      }
+    }
+  }
+  return null;
 }
 
 /** The connection change from `before` to `after`, or null when no wire was made, lost or moved. */

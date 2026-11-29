@@ -12,6 +12,7 @@ import {
 } from '@tbi-lab/domain';
 import { newDoc } from '../../packages/domain/tests/helpers.js';
 import { place, wire } from '../../packages/domain/tests/circuits.js';
+import { EXAMPLES_WITH_DOCUMENTS } from '../src/examples/documents.js';
 import { getLocale, translate } from '../src/i18n/i18n.js';
 import { connectionChange, connectionMessage } from '../src/ui/connectionChange.js';
 
@@ -133,5 +134,37 @@ describe('connectionMessage', () => {
     const w = doc.layout.wires[1]!;
     const after = ok(reconnectWire(doc, w.id, 'to', pin(r3, 'a')));
     expect(say(doc, after)).toMatch(new RegExp(`^Wire 2 reconnected: R1 .+ to ${r3} `));
+  });
+});
+
+describe('deleting any wire of a shipped example', () => {
+  it('reports that wire by its own ends, and nothing as changed, both ways', () => {
+    const wrong: string[] = [];
+    let deletes = 0;
+    for (const example of EXAMPLES_WITH_DOCUMENTS) {
+      const doc = example.document;
+      for (const w of doc.layout.wires) {
+        const after = ok(deleteSelection(doc, { ...emptySelection(), wires: [w.id] }));
+        deletes++;
+        const gone = connectionChange(doc, after);
+        const back = connectionChange(after, doc);
+        const own = (list: { id: string; from: unknown; to: unknown }[] | undefined) =>
+          JSON.stringify(list?.find((x) => x.id === w.id));
+        const expected = JSON.stringify({ id: w.id, from: w.from, to: w.to });
+        if (
+          !gone ||
+          !back ||
+          gone.changed.length ||
+          back.changed.length ||
+          gone.added.length ||
+          back.removed.length ||
+          own(gone.removed) !== expected ||
+          own(back.added) !== expected
+        )
+          wrong.push(`${example.id} ${w.id}`);
+      }
+    }
+    expect(deletes).toBeGreaterThan(500);
+    expect(wrong).toEqual([]);
   });
 });

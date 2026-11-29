@@ -33,7 +33,7 @@ With the mouse:
 
 With the keyboard (wiring with the keyboard):
 
-1. Use `Tab` to move focus to a part in the circuit view. `Enter` on a part operates a switch or a push button as described under **Run**; any other part is selected, and its settings are in the Properties panel.
+1. Use `Tab` to move focus to a part in the circuit view. `Enter` on a part operates a switch or a motion sensor, and a push button while running, as described under **Run**; a stopped push button and any other part are selected, and their settings are in the Properties panel.
 2. Press `W` to enter pin mode. The arrow keys move between the part's pins.
 3. Press `Enter` on a pin to start a wire (not while the probe tool is on). The arrow keys or `Tab` and `Shift + Tab` move between possible targets: pins, junctions and points on wires, nearest first. The current target is outlined on the canvas (a dashed ring; a target wire gets a dashed outline) and the view moves so it stays visible. Each target is also read out by a screen reader.
 4. Press `Enter` to connect, or `Esc` to cancel. Pressing `Esc` in pin mode returns to the part.
