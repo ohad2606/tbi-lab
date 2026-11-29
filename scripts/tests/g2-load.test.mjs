@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../../runtime/plans/config.ts';
 import { encodeLine } from '../../runtime/plans/store.ts';
 import { defaultConfig } from '../../runtime/host/config.ts';
+import { G2_LEASE_MS } from '../../runtime/tests/g2-guard.ts';
 import * as L from '../../runtime/tests/g2-load.ts';
 
 const MiB = 1024;
@@ -692,5 +693,125 @@ describe('harness wiring of the keepers (text contract)', () => {
     expect(harness.match(/ending\.add\(m\.id\)/g)).toHaveLength(2);
     expect(harness.match(/await endSession\(m\)/g)).toHaveLength(2);
     expect(harness).toContain('L.g2UnexpectedEnd(s.reason, ending.has(m.id))');
+  });
+});
+
+describe('a lease the keeper could not prove (failed or slow reads)', () => {
+  afterEach(() => vi.useRealTimers());
+  /** `answer(n)` is the nth read; returns the keeper after `ms` */
+  const run = async (answer, ms) => {
+    vi.useFakeTimers();
+    let n = 0;
+    const from = Date.now();
+    const keeper = L.g2LeaseKeeper(
+      () => ['a'],
+      () => answer(++n),
+      { since: () => from, now: () => Date.now() },
+    );
+    await vi.advanceTimersByTimeAsync(ms);
+    const stopped = keeper.stop();
+    await vi.advanceTimersByTimeAsync(20_000); // lets a read in flight answer
+    await stopped;
+    return keeper;
+  };
+  const broken = () => Promise.reject(new Error('read failed'));
+  it('the bound is the host lease', () => {
+    expect(G2_LEASE_MS).toBe(defaultConfig().leaseMs);
+  });
+  it('one failed read between good ones stays far below the lease', async () => {
+    const k = await run((n) => (n === 3 ? broken() : Promise.resolve()), 40_000);
+    expect(k.failures()).toBe(1);
+    expect(k.maxUnreadMs()).toBe(2 * L.G2_LEASE_READ_MS);
+  });
+  it('reads that keep failing reach the lease', async () => {
+    const k = await run((n) => (n > 2 ? broken() : Promise.resolve()), 45_000);
+    expect(k.maxUnreadMs()).toBeGreaterThanOrEqual(G2_LEASE_MS);
+  });
+  it('a session never read successfully counts from its creation', async () => {
+    const k = await run(broken, 35_000);
+    expect(k.maxUnreadMs()).toBe(35_000);
+  });
+  it('counts from when the last good read was sent, not answered', async () => {
+    const slow = () => new Promise((r) => setTimeout(r, 16_000));
+    const k = await run((n) => (n === 1 ? Promise.resolve() : slow()), 40_000);
+    // good sent at 5 s; the next one sent at 10 s answers at 26 s, the third (30 s) at 46 s
+    expect(k.maxUnreadMs()).toBe(36_000);
+  });
+});
+
+describe('session ends seen by any status read', () => {
+  const body = (state, reason) => ({ state, reason });
+  it('a purged session (404) is ended, and recorded once if its end was never seen', () => {
+    const ends = L.g2SessionEnds();
+    const first = ends.observe('a', 404, { error: 'not_found' }, false);
+    expect(first).toEqual({
+      body: { error: 'not_found', state: 'ended' },
+      code: 'session_vanished',
+    });
+    expect(ends.observe('a', 404, {}, false).code).toBeUndefined();
+  });
+  it('a 404 after our own DELETE is not recorded', () => {
+    const r = L.g2SessionEnds().observe('a', 404, {}, true);
+    expect([r.body.state, r.code]).toEqual(['ended', undefined]);
+  });
+  it('a purge after an end that was seen is not recorded', () => {
+    const ends = L.g2SessionEnds();
+    expect(ends.observe('a', 200, body('ended', 'lifetime'), false).code).toBeUndefined();
+    expect(ends.observe('a', 404, {}, false).code).toBeUndefined();
+  });
+  it.each([false, true])('lease_expired has its own code (our DELETE sent: %s)', (ours) => {
+    const ends = L.g2SessionEnds();
+    expect(ends.observe('a', 200, body('ended', 'lease_expired'), ours).code).toBe(
+      'lease_expired_end',
+    );
+    expect(ends.observe('a', 200, body('ended', 'lease_expired'), ours).code).toBeUndefined();
+  });
+  it('a running session and other answers are passed through', () => {
+    const ends = L.g2SessionEnds();
+    expect(ends.observe('a', 200, body('running'), false)).toEqual({ body: body('running') });
+    expect(ends.observe('a', 500, {}, false)).toEqual({ body: {} });
+  });
+});
+
+describe('a session DELETE that did not work is not silent', () => {
+  it.each([
+    [200, true],
+    [204, true],
+    [404, true],
+    [429, false],
+    [500, false],
+  ])('status %s: %s', async (status, ok) => {
+    expect(await L.g2DeleteOk(async () => new Response(null, { status }))).toBe(ok);
+  });
+  it('a request that threw did not work', async () => {
+    expect(await L.g2DeleteOk(() => Promise.reject(new Error('cut')))).toBe(false);
+  });
+});
+
+describe('harness wiring of the recorded ends (text contract)', () => {
+  const harness = readFileSync(
+    new URL('../../runtime/tests/g2-deployed.runtime.test.ts', import.meta.url),
+    'utf8',
+  );
+  it('every session status read goes through the observer', () => {
+    expect(harness).toContain('ends.observe(m, r.status, r.body, ending.has(m.id))');
+    expect(harness.match(/call\(`\$\{HOST\}\/sessions\/\$\{m\.id\}`, \{ headers/g)).toHaveLength(1);
+  });
+  it('a failed DELETE in cooldown and A1 records end_delete_failed', () => {
+    expect(harness).toContain("fail('end_delete_failed')");
+    expect(harness).toContain('L.g2DeleteOk(');
+  });
+  it('the unread lease gap is measured after the keeper stopped and judged', () => {
+    const stop = harness.indexOf('await lease?.stop()');
+    expect(harness.indexOf('lease.maxUnreadMs()')).toBeGreaterThan(stop);
+    expect(harness).toContain("fail('lease_unproven')");
+    expect(harness).toContain('since: (m) => m.createdMs');
+  });
+  it('the bail path and the test failure hook write through g2ThenAlways', () => {
+    expect(harness).toContain(
+      "await g2ThenAlways(progress, cleanup, () => writeReport('FAILED'));",
+    );
+    expect(harness).toContain("onTestFailed(() => bail('test failed'));");
+    expect(harness).toContain("void bail('signal')");
   });
 });
