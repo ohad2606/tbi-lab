@@ -63,6 +63,27 @@ export async function pollUntil<T>(
   }
 }
 
+/**
+ * Queue positions in the order the Session Host started them. The client-side arrival order of the
+ * 201 answers is not the queue order: under load a later answer can overtake an earlier one. The
+ * host admits one request at a time and stamps `createdAt` (millisecond wall clock) when it builds
+ * the session, so a position that waited behind another may not carry an earlier stamp. Equal stamps
+ * cannot be ordered and are not counted. A missing or unreadable stamp is an error, never a pass.
+ */
+export function g2ServerOrder(
+  promoted: readonly { position: number; createdAt: unknown }[],
+): number[] {
+  return promoted
+    .map(({ position, createdAt }) => {
+      const at = typeof createdAt === 'string' ? Date.parse(createdAt) : NaN;
+      if (!Number.isFinite(at))
+        throw new Error(`g2: no readable createdAt for queue position ${position}`);
+      return { position, at };
+    })
+    .sort((a, b) => a.at - b.at || a.position - b.position)
+    .map((p) => p.position);
+}
+
 export interface G2Progress {
   instance: string;
   phase: string;
@@ -70,6 +91,8 @@ export interface G2Progress {
   admitted: number[];
   builds: { status: number; ms: number }[];
   promotedPositions: number[];
+  /** the same positions in the order the Session Host created the sessions (`createdAt`) */
+  promotedServerPositions?: number[];
   samples: { freeLive: number; hostLive: number }[];
   /** what stopped the run (auto-stop, manual stop file or signal) */
   autostop?: string;
@@ -281,6 +304,9 @@ export function g2Report(p: G2Progress, result: 'PASSED' | 'FAILED') {
     admitted: [...p.admitted],
     builds: p.builds.map(({ status, ms }) => ({ status, ms })),
     promotedPositions: [...p.promotedPositions],
+    ...(p.promotedServerPositions
+      ? { promotedServerPositions: [...p.promotedServerPositions] }
+      : {}),
     ...(p.a1 ? { a1: p.a1 } : {}),
     maxFreeLive: max('freeLive'),
     maxHostLive: max('hostLive'),

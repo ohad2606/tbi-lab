@@ -96,6 +96,7 @@ import {
   G2_STAGING,
   type G2Failure,
   type G2Progress,
+  g2ServerOrder,
 } from './g2-guard.js';
 import * as L from './g2-load.js';
 import * as M from './g2-metrics.js';
@@ -780,7 +781,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
 
         // ---- 5. drain: poll every pollAfterS; seats free themselves at the 120 s lifetime
         progress.phase = 'drain';
-        const promoted: { user: string; atMs: number; position: number }[] = [];
+        const promoted: { user: string; atMs: number; position: number; createdAt: unknown }[] = [];
         const deadline = performance.now() + SECONDS * 1000;
         const poller = async (w: Waiter) => {
           while (performance.now() < deadline && !w.done) {
@@ -789,7 +790,12 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             if (r.status === 202) continue;
             w.done = { status: r.status, atMs: performance.now(), error: r.body.error };
             if (r.status === 201) {
-              promoted.push({ user: w.user, atMs: w.done.atMs, position: w.position });
+              promoted.push({
+                user: w.user,
+                atMs: w.done.atMs,
+                position: w.position,
+                createdAt: r.body.status?.createdAt,
+              });
               progress.promotedPositions.push(w.position);
             }
           }
@@ -807,10 +813,15 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
             .map((w) => [w.position, w.done?.status, w.done?.error]),
           'every waiter promoted',
         ).toEqual([]);
-        // FIFO: promotions arrive in queue position order within one poll round of each other
-        const positions = promoted.sort((a, b) => a.atMs - b.atMs).map((p) => p.position);
-        const inversions = positions.filter((p, i) => i > 0 && p < positions[i - 1]! - 0).length;
-        expect(inversions, `promotion order ${positions.join(',')} must be FIFO`).toBe(0);
+        // FIFO: judged by the order the Session Host started the sessions, not by the order in which
+        // the answers reached the pollers (kept in the report as promotedPositions)
+        const arrived = promoted.sort((a, b) => a.atMs - b.atMs).map((p) => p.position);
+        const served = g2ServerOrder(promoted);
+        progress.promotedServerPositions = served;
+        expect(
+          served,
+          `server promotion order ${served.join(',')} must be FIFO (answers arrived ${arrived.join(',')})`,
+        ).toEqual([...served].sort((a, b) => a - b));
         // head promotion gap: first seat freed -> first 201, <= pollAfterS + 30 s
         const firstFree = Math.min(
           ...mine.filter((m) => m.terminalMs !== undefined).map((m) => m.terminalMs!),

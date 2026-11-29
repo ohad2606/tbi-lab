@@ -34,7 +34,8 @@ case "$target" in
     G=tbi-s8-gate
     STORE=/var/lib/tbi-s8-artifacts
     BUNDLES=/srv/tbi-lab/s8-staging
-    RUNTIME="${TBI_S8_RUNTIME:-/home/ubuntu/tbi-s8-rt/qemu-current}"
+    # No default: an old default once pointed at a runtime that staging no longer ran.
+    RUNTIME="${TBI_S8_RUNTIME:-}"
     # Sprint 28: staging may run the AI provider service with the deterministic mock (tests).
     ASSIST_ALLOW_MOCK=1
     ASSIST_DEFAULT=assist.staging.json
@@ -60,6 +61,10 @@ case ",${TBI_ALLOW_SERVICE_MUTATION:-}," in
 esac
 units=("$N-build.service" "$N-build-job@.service" "$N-session-host.service" "$N-qemu@.service" "$N-assist.service" "$N-admin.service")
 rule="/etc/polkit-1/rules.d/50-$N.rules"
+if [[ -z "$RUNTIME" && "$uninstall" != "--uninstall" ]]; then
+  echo "refused: set TBI_S8_RUNTIME to the runtime prefix this instance must run (for an upgrade in place: the one it runs now)" >&2
+  exit 64
+fi
 # A staging release is an exact commit: refuse a tree with uncommitted changes before any change.
 if [[ "$target" == staging && "$uninstall" != "--uninstall" ]]; then
   test -z "$(git -C "$repo" status --porcelain)" || { echo "refused: $repo has uncommitted changes" >&2; exit 1; }
