@@ -122,6 +122,40 @@ export type G2Failure = (typeof G2_FAILURES)[number];
  */
 export const G2_PAID_DRILL = 'queue_full at maxLength with paid waiters';
 
+type G2Metric = (typeof G2_METRICS)[number];
+const none = (v: number) => v === 0;
+const measured = () => true;
+/**
+ * What a PASSED report must also show, whatever the failure list says: each measurement present
+ * (finite) and holding the value of a passed run. The harness asserts or records these itself; a
+ * step that was skipped or lost its failure code must not pass silently.
+ */
+const G2_PASS_NEEDS: [G2Metric, (v: number) => boolean][] = [
+  ['buildsFailed', none],
+  ['buildsLost', none],
+  ['minLiveDuringBuilds', (v) => v >= G2_FREE_LIVE + G2_PREVIEW],
+  ['idleEndMs', (v) => Math.abs(v - G2_IDLE_MS) <= G2_IDLE_TOLERANCE_MS],
+  ['idlePromotionMs', measured],
+  ['queueFullAccepted', measured],
+  ['queueFullStatus', (v) => v === 429],
+  ['abandonMs', measured],
+  ['queueTimeoutMs', measured],
+  ['queueTimeoutStatus', (v) => v === 429],
+  ['sampleCount', (v) => v > 0],
+  ['oomKills', none],
+  ['kernelOomLines', none],
+  ['deleteFailures', none],
+  ['leftoverLive', none],
+  ['leftoverWaiting', none],
+  ['leftoverMetered', none],
+  ['leftoverUnits', none],
+  ['leftoverDirs', none],
+  ['journalSessions', (v) => v > 0],
+  ['journalBad', none],
+  ['journalUnparsable', none],
+  ['secretLeaks', none],
+];
+
 /** Report of a run: listed fields only, so no principal, token, ticket or session id gets in. */
 export function g2Report(p: G2Progress, result: 'PASSED' | 'FAILED') {
   const max = (k: 'freeLive' | 'hostLive') =>
@@ -145,6 +179,14 @@ export function g2Report(p: G2Progress, result: 'PASSED' | 'FAILED') {
     throw new Error('g2 report: PASSED needs the held event stream verdict');
   if (result === 'PASSED' && (p.failures?.length || p.paidDrill === 'started'))
     throw new Error('g2 report: PASSED with a recorded failure or an unfinished drill');
+  if (result === 'PASSED') {
+    if (p.autostop) throw new Error('g2 report: PASSED after an auto-stop');
+    for (const [name, holds] of G2_PASS_NEEDS) {
+      const v = p.metrics?.[name];
+      if (v === undefined || !Number.isFinite(v) || !holds(v))
+        throw new Error(`g2 report: PASSED needs ${name}`);
+    }
+  }
   const paid = p.paidDrill === 'started' ? 'failed' : (p.paidDrill ?? 'not_run');
   return {
     result,

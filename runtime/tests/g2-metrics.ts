@@ -9,6 +9,12 @@ import { G2_STAGING } from './g2-guard.js';
 export const G2_A1_SAMPLE_MS = 1000;
 /** a tick gives up on reads still unanswered after this long, so a hanging one cannot stop sampling */
 export const G2_A1_TICK_DEADLINE_MS = 2000;
+/**
+ * A1 is `incomplete` when more than this share of the sampling slots (missed or timed out) is lost,
+ * over the whole run or in one measurement round, or when in one round the CPU figure of the Session
+ * Host, the build unit or the machine lacks more than this share of the consecutive sample pairs.
+ */
+export const G2_A1_MAX_LOST_RATIO = 0.1;
 /** the steady window starts this long after `run` was answered; before it is start-up */
 export const G2_A1_STEADY_AFTER_MS = 25_000;
 /** a shorter steady window says nothing */
@@ -270,6 +276,36 @@ interface Tick {
   machine: G2A1Machine | null;
 }
 
+interface Slots {
+  samples: number;
+  missedTicks: number;
+  ticksTimedOut: number;
+}
+/** A timed-out tick and the slots it delayed both count: conservative. */
+const tooManyLost = (s: Slots) =>
+  s.missedTicks + s.ticksTimedOut > (s.samples + s.missedTicks) * G2_A1_MAX_LOST_RATIO;
+
+/** Shared CPU figures of one phase that lack too many of its sample pairs. */
+function lackingCpu(ticks: Tick[], phase: string) {
+  const pairs = ticks
+    .slice(1)
+    .map((b, i) => [ticks[i]!, b] as const)
+    .filter(([a, b]) => a.phase === phase && b.phase === phase);
+  const lacks = (usable: (a: Tick, b: Tick) => unknown) => {
+    const bad = pairs.filter(([a, b]) => !usable(a, b)).length;
+    return !pairs.length || bad > pairs.length * G2_A1_MAX_LOST_RATIO;
+  };
+  const unit = (name: G2A1Unit) =>
+    lacks((a, b) => growth([a.units[name], b.units[name]], 'usageUsec'));
+  return [
+    ...(unit('host') ? ['host'] : []),
+    ...(unit('build') ? ['build'] : []),
+    ...(lacks((a, b) => a.machine && b.machine && b.machine.total > a.machine.total)
+      ? ['machine']
+      : []),
+  ];
+}
+
 /** CPU of the shared units and of the machine per harness phase, from consecutive samples. */
 export function g2A1Phases(ticks: Tick[]) {
   const phases = [...new Set(ticks.map((t) => t.phase))];
@@ -336,9 +372,14 @@ export function g2A1Recorder(fs: G2A1Fs, now: () => number, phase: () => string)
   const ticks: Tick[] = [];
   const unavailable: Record<string, number> = {};
   const miss = (what: string) => void (unavailable[what] = (unavailable[what] ?? 0) + 1);
-  let ticksTimedOut = 0;
-  let missedTicks = 0;
-  let lastStartMs: number | undefined;
+  const total: Slots = { samples: 0, missedTicks: 0, ticksTimedOut: 0 };
+  const byPhase = new Map<string, Slots>();
+  const slotsOf = (name: string) => {
+    let s = byPhase.get(name);
+    if (!s) byPhase.set(name, (s = { samples: 0, missedTicks: 0, ticksTimedOut: 0 }));
+    return s;
+  };
+  let last: { startMs: number; phase: string } | undefined;
   /** a read that never answered is not started again: at most one is stuck per path */
   const pending = new Set<string>();
   const bounded = (expired: Promise<never>): G2A1Fs => {
@@ -373,14 +414,22 @@ export function g2A1Recorder(fs: G2A1Fs, now: () => number, phase: () => string)
     /** One sample, at most G2_A1_TICK_DEADLINE_MS long. Never throws. */
     async tick() {
       const startMs = now();
+      // the reads start now: the sample belongs to this phase even if the step changes meanwhile
+      const startPhase = phase();
+      const slot = slotsOf(startPhase);
       // sampling slots that passed without a sample since the previous one started
-      if (lastStartMs !== undefined)
-        missedTicks += Math.max(0, Math.round((startMs - lastStartMs) / G2_A1_SAMPLE_MS) - 1);
-      lastStartMs = startMs;
+      if (last) {
+        const missed = Math.max(0, Math.round((startMs - last.startMs) / G2_A1_SAMPLE_MS) - 1);
+        total.missedTicks += missed;
+        // across a phase change it is unknown whose slots they were: counted for both
+        for (const s of new Set([slot, slotsOf(last.phase)])) s.missedTicks += missed;
+      }
+      last = { startMs, phase: startPhase };
       let timer: ReturnType<typeof setTimeout> | undefined;
       const expired = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          ticksTimedOut++;
+          total.ticksTimedOut++;
+          slot.ticksTimedOut++;
           reject(new Error('tick deadline'));
         }, G2_A1_TICK_DEADLINE_MS);
       });
@@ -398,7 +447,9 @@ export function g2A1Recorder(fs: G2A1Fs, now: () => number, phase: () => string)
         ]);
         const machine = stat === null ? null : g2A1ProcStat(stat);
         if (!machine) miss('proc stat');
-        ticks.push({ phase: phase(), atMs: now(), units, machine });
+        ticks.push({ phase: startPhase, atMs: now(), units, machine });
+        total.samples++;
+        slot.samples++;
       };
       const own = async () => {
         // only our own runs; a finished one has no directory any more.
@@ -445,23 +496,33 @@ export function g2A1Recorder(fs: G2A1Fs, now: () => number, phase: () => string)
       const noMemory = measured.filter((r) =>
         [r.memoryPeakBytes, r.memoryCurrentMaxBytes, r.workingSetMaxBytes].includes(null),
       ).length;
+      // why the samples themselves do not support a complete report
+      const gaps: Record<string, number> = {};
+      if (tooManyLost(total)) gaps['lost ticks'] = total.missedTicks + total.ticksTimedOut;
+      for (const round of new Set(G2_A1_ROUNDS.map((r) => r.phase))) {
+        const s = byPhase.get(round);
+        if (!s) continue; // never sampled: its runs have no CPU figure, counted above
+        if (tooManyLost(s)) gaps[`${round} lost ticks`] = s.missedTicks + s.ticksTimedOut;
+        for (const unit of lackingCpu(ticks, round))
+          gaps[`${round} without ${unit} cpu figure`] = 1;
+      }
+      const partial = noCpu || noMemory || Object.keys(gaps).length > 0;
       return {
         ...out,
-        status: out.status === 'complete' && (noCpu || noMemory) ? 'incomplete' : out.status,
+        status: out.status === 'complete' && partial ? 'incomplete' : out.status,
         steadyAfterSeconds: G2_A1_STEADY_AFTER_MS / 1000,
-        samples: ticks.length,
-        ticksTimedOut,
-        missedTicks,
+        ...total,
         /** failed reads by source; the values concerned are null, not zero */
         unavailable: {
           ...unavailable,
           ...(blind.length ? { 'qemu run without readings': blind.length } : {}),
           ...(noCpu ? { 'qemu run without cpu figure': noCpu } : {}),
           ...(noMemory ? { 'qemu run without memory figure': noMemory } : {}),
+          ...gaps,
         },
         byType: g2A1ByType(perRun),
         runs: perRun,
-        phases: g2A1Phases(ticks),
+        phases: g2A1Phases(ticks).map((p) => ({ ...p, ...byPhase.get(p.phase)! })),
       };
     },
   };

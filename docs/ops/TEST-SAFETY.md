@@ -97,6 +97,8 @@ whose working set (cgroup `memory.stat`) is near its memory limit, an OOM kill, 
 lost pipeline lock (or 3 lock checks in a row without an answer) or the manual stop file
 `$TBI_RUNTIME_HOME/g2-stop`. A whole sample has a 15 s deadline. Sustained load above 2 x CPUs, more
 than 10 % failed samples or more than 30 s between good samples fail the run without stopping it.
+A `PASSED` report is also refused (a `FAILED` one is written) after an auto-stop, or when a drill,
+sampler or clean-up measurement it relies on is missing or does not show a passed run.
 One clean-up (success, failure, timeout, SIGINT/SIGTERM/SIGHUP) removes only what the run created and
 counts the rest. The root relays exit when the harness's stdin pipe to them closes. A killed process
 (SIGKILL, power loss) cannot clean up: sessions then end by their lease,
@@ -129,6 +131,16 @@ With it:
   `config.pace` is `"off"` or a number; `null` = not set on the host unit. A run with no readable
   cgroup is counted as `qemu run without readings`; if it belongs to a measurement round, `status`
   is `incomplete`. A CPU figure whose counter went backwards is `null`.
+- `a1.samples` counts samples taken, `a1.missedTicks` the 1 Hz slots that passed without one,
+  `a1.ticksTimedOut` the samples that gave up on a read after 2 s. Each entry of `a1.phases` carries
+  the same three counts for its phase; a sample belongs to the phase in which it started, and slots
+  missed across a phase change count for both phases.
+- `a1.status` is also `incomplete` when (missed + timed out) exceeds 10 % of (samples + missed),
+  over the whole run or in one round (`a1-delay-solo`, `a1-busy-solo`, `a1-mix6`), or when in one of
+  those rounds the Session Host, build unit or machine CPU figure lacks more than 10 % of the pairs
+  of consecutive samples. `a1.unavailable` names the cause (`... lost ticks`,
+  `<phase> without <unit> cpu figure`). The drill phases (for example `builds-under-load`) do not
+  decide the status by themselves: read their counts before using their figures.
 - Check `a1.status` and `a1.unavailable` before using the numbers. Auto-stop and the run criteria
   also apply during the rounds: a code in `failures` that is not in `a1.failuresBefore` arose after
   they began (for example `load_above_2x_cpus` under busy loops).

@@ -92,6 +92,33 @@ describe('g2-deployed guard', () => {
   });
 });
 
+/** the further measurements of a run that passed */
+const passedRun = {
+  buildsFailed: 0,
+  buildsLost: 0,
+  minLiveDuringBuilds: 6,
+  idleEndMs: 300_100,
+  idlePromotionMs: 900,
+  queueFullAccepted: 10,
+  queueFullStatus: 429,
+  abandonMs: 31_000,
+  queueTimeoutMs: 600_500,
+  queueTimeoutStatus: 429,
+  sampleCount: 500,
+  oomKills: 0,
+  kernelOomLines: 0,
+  deleteFailures: 0,
+  leftoverLive: 0,
+  leftoverWaiting: 0,
+  leftoverMetered: 0,
+  leftoverUnits: 0,
+  leftoverDirs: 0,
+  journalSessions: 30,
+  journalBad: 0,
+  journalUnparsable: 0,
+  secretLeaks: 0,
+};
+
 describe('g2-deployed drill helpers', () => {
   const clock = () => {
     let t = 0;
@@ -155,6 +182,7 @@ describe('g2-deployed drill helpers', () => {
         idleStreamEnded: 1,
         heldStreamOpenMs: 400_000,
         heldStreamOk: 1,
+        ...passedRun,
       },
       flags: ['dec32'],
     };
@@ -193,6 +221,64 @@ describe('g2-deployed drill helpers', () => {
       );
     const codes = ['load_above_2x_cpus', 'sampler_blind'];
     expect(g2FailedReport({ ...p, failures: codes }).failures).toEqual(codes);
+  });
+
+  const passing = {
+    instance: 'tbi-s8',
+    phase: 'clean-up',
+    seconds: 1,
+    admitted: [],
+    builds: [],
+    promotedPositions: [],
+    samples: [],
+    metrics: {
+      ...passedRun,
+      buildsSucceeded: 2,
+      buildsRefused: 0,
+      idleStreamEnded: 1,
+      heldStreamOpenMs: 400_000,
+      heldStreamOk: 1,
+    },
+  };
+
+  it.each(Object.keys(passedRun))('PASSED is refused when %s was not measured', (name) => {
+    expect(g2Report(passing, 'PASSED').result).toBe('PASSED');
+    for (const value of [undefined, NaN]) {
+      const p = { ...passing, metrics: { ...passing.metrics, [name]: value } };
+      expect(() => g2Report(p, 'PASSED')).toThrow(`PASSED needs ${name}`);
+      expect(g2FailedReport(p).result).toBe('FAILED');
+    }
+  });
+
+  it.each([
+    ['buildsFailed', 1],
+    ['buildsLost', 1],
+    ['minLiveDuringBuilds', 5],
+    ['idleEndMs', 297_000],
+    ['idleEndMs', 303_000],
+    ['queueFullStatus', 201],
+    ['queueTimeoutStatus', 202],
+    ['sampleCount', 0],
+    ['oomKills', 1],
+    ['kernelOomLines', 1],
+    ['deleteFailures', 1],
+    ['leftoverLive', 1],
+    ['leftoverWaiting', 1],
+    ['leftoverMetered', 1],
+    ['leftoverUnits', 1],
+    ['leftoverDirs', 1],
+    ['journalSessions', 0],
+    ['journalBad', 1],
+    ['journalUnparsable', 1],
+    ['secretLeaks', 1],
+  ])('PASSED is refused when %s is %s, whatever the failure list says', (name, value) => {
+    const p = { ...passing, metrics: { ...passing.metrics, [name]: value } };
+    expect(() => g2Report(p, 'PASSED')).toThrow(`PASSED needs ${name}`);
+  });
+
+  it('PASSED is refused after an auto-stop', () => {
+    expect(() => g2Report({ ...passing, autostop: 'mem' }, 'PASSED')).toThrow('auto-stop');
+    expect(g2FailedReport({ ...passing, autostop: 'mem' }).reason).toBe('autostop:mem');
   });
 
   it('a PASSED report that throws still leaves a FAILED one, never a PASSED one', () => {
