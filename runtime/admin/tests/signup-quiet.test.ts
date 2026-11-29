@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminSignupConfigFromEnv } from '../signup/admin-wiring.js';
 import { NonceCache, sign } from '../signup/hmac.js';
 import { intakeConfigFromEnv } from '../signup/intake-server.js';
@@ -275,6 +275,22 @@ describe('owner alert in quiet hours', () => {
     expect((await s.store.list())[0]).toMatchObject({ notified: true, notifyPending: false });
     expect(await s.intake.drainNotifications()).toBe(0);
     expect(s.texts).toHaveLength(1);
+  });
+
+  it('a deferral marker whose record is gone: the drain sends nothing and logs nothing', async () => {
+    const c = clock(NIGHT);
+    const s = await setup(c);
+    await s.post('a');
+    const [r] = await s.store.list();
+    await s.store.update(r!.id, { status: 'rejected' });
+    await s.store.markNotifyPending('7ZZZZZZZZZZZZZZZZZZZZZZZZZ');
+    const warn = vi.spyOn(console, 'warn');
+    const log = vi.spyOn(console, 'log');
+    c.t = MORNING;
+    expect(await s.intake.drainNotifications()).toBe(0);
+    expect(s.texts).toEqual([]);
+    expect([...warn.mock.calls, ...log.mock.calls]).toEqual([]);
+    vi.restoreAllMocks();
   });
 
   it('daytime alerts go out at once; a request decided meanwhile is not alerted', async () => {
