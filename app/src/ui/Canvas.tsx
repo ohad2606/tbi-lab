@@ -1793,10 +1793,7 @@ export function Canvas({
               component={c}
               selected={selected.components.has(c.id)}
               {...selectionProps(c.id)}
-              label={t('canvas.componentLabel', {
-                ref: c.id,
-                type: catalogText(state.locale, CATALOG[c.type].nameKey),
-              })}
+              typeName={catalogText(state.locale, CATALOG[c.type].nameKey)}
               onFocus={(el) => {
                 // A pointer focus never moves the view. After the render: the hint may change.
                 if (!pointerDown.current && el.matches(':focus-visible'))
@@ -2258,7 +2255,7 @@ function ComponentView({
   selected,
   current,
   selectionState,
-  label,
+  typeName,
   onFocus,
   result,
   showRuntime,
@@ -2273,7 +2270,7 @@ function ComponentView({
   current: boolean;
   /** "selected" / "not selected" as part of the name (partState.ts), else empty. */
   selectionState: string;
-  label: string;
+  typeName: string;
   onFocus(el: SVGGElement): void;
   /** Solved values while a simulation runs; runtime state, never part of the document. */
   result: ComponentResult | undefined;
@@ -2322,6 +2319,12 @@ function ComponentView({
           })
         : t('lcd.blank')
       : '';
+  // WCAG 2.5.3 (Label in Name): the name starts with what is drawn beside the part (its
+  // reference, then its value or switch state), as one run; the type and the rest follow.
+  const drawn = values || switchState;
+  const name = drawn
+    ? t('canvas.componentLabelWithText', { ref: c.id, text: drawn, type: typeName })
+    : t('canvas.componentLabel', { ref: c.id, type: typeName });
   return (
     <g
       data-hit="component"
@@ -2333,9 +2336,7 @@ function ComponentView({
       tabindex={0}
       role="button"
       aria-current={current ? 'true' : undefined}
-      aria-label={[label, values, switchState, motionState, screen, selectionState]
-        .filter(Boolean)
-        .join(', ')}
+      aria-label={[name, motionState, screen, selectionState].filter(Boolean).join(', ')}
       data-closed={c.type === 'component.toggle_switch' ? String(symbolState.closed) : undefined}
       data-pressed={c.type === 'component.push_button' ? String(symbolState.pressed) : undefined}
       data-energized={c.type === 'component.relay' ? String(!!symbolState.energized) : undefined}
@@ -2463,6 +2464,7 @@ function ComponentView({
           {c.id}
         </text>
       )}
+      {/* Not drawn in SVG: keeps the part's texts separate words for text-reading tools. */}{' '}
       {values && (
         <text
           class="value-label"

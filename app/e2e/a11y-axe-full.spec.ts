@@ -22,9 +22,15 @@ const axeSource = readFileSync(
 const EXCEPTIONS: { rule: string; selector: string; reason: string }[] = [
   {
     rule: 'label-content-name-mismatch',
-    selector: 'g[data-id=',
+    selector: 'g[data-id="U1"]',
     reason:
-      'Canvas part (role=button): aria-label "R1, Resistor, 220 Ω" vs visible text "R1220 Ω" (SVG text, pin labels); axe string match, product decision, not fixed.',
+      'ESP32 board part: its 38 drawn pin names are part of the visible text axe compares, not the label. The name starts with the drawn reference "U1"; pin names are not added to it.',
+  },
+  {
+    rule: 'label-content-name-mismatch',
+    selector: 'g[data-id="D1"]',
+    reason:
+      'Only while a simulation runs: the solved readout drawn under the part is a live result, not its label, and is not added to the name. The idle case is checked in a11y-g3-label-in-name.spec.ts.',
   },
 ];
 

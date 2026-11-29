@@ -162,10 +162,16 @@ describe('a keyboard re-pick that says which wire it moved', () => {
   it('names that wire when a junction was dissolved, in both languages', () => {
     const { doc, after } = dissolved();
     const n = after.layout.wires.findIndex((w) => w.id === 'W11') + 1;
-    expect(say(doc, after, 'en', 'W11')).toMatch(
-      new RegExp(`^Wire ${n} reconnected: .+ to SW3 [^.]+$`),
+    const gone = doc.layout.junctions.filter(
+      (j) => !after.layout.junctions.some((x) => x.id === j.id),
     );
-    expect(say(doc, after, 'he', 'W11')).toMatch(new RegExp(`^חוט ${n} חובר מחדש: .+ אל SW3 `));
+    expect(gone.length).toBeGreaterThan(0);
+    const en = say(doc, after, 'en', 'W11')!;
+    const he = say(doc, after, 'he', 'W11')!;
+    expect(en).toMatch(new RegExp(`^Wire ${n} reconnected: .+ to SW3 [^.]+\\. Junction `));
+    expect(he).toMatch(new RegExp(`^חוט ${n} חובר מחדש: .+ אל SW3 `));
+    expect(en.endsWith(gone.map((j) => `. Junction ${j.id} removed`).join(''))).toBe(true);
+    expect(he.endsWith(gone.map((j) => `. צומת ${j.id} הוסר`).join(''))).toBe(true);
   });
 
   it('names that wire when the new end made a junction on another wire', () => {

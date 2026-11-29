@@ -114,6 +114,8 @@ export const he: Record<MessageKey, string> = {
   'canvas.hint.running':
     'הסימולציה פועלת: בחרו [[component]] כדי לראות את ערכיו. עצרו כדי לשנות את המעגל.',
   'canvas.componentLabel': '{ref}, {type}',
+  // WCAG 2.5.3: the reference and the text drawn beside the part come first, together.
+  'canvas.componentLabelWithText': '{ref}, {text}, {type}',
   'canvas.partToggled': '{id}, המצב: {state}.',
   'canvas.junctionLabel': '[[junction]] {id}',
   'canvas.partSelected': 'הרכיב {id} נבחר. ההגדרות שלו נמצאות בחלונית המאפיינים.',
@@ -803,6 +805,7 @@ export const he: Record<MessageKey, string> = {
   'junctions.list.selected': 'צומת {id} נבחר',
   'junctions.list.name': 'צומת {id}',
   'junctions.removed': 'צומת {id} והחוטים שלו הוסרו',
+  'connchange.junctionDissolved': 'צומת {id} הוסר',
   'segment.title': 'הזזת מקטע (צעד רשת אחד)',
   'segment.choose': 'מקטע',
   'segment.choosePlaceholder': 'בחרו מקטע',

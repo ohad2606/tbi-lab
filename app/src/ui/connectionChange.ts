@@ -173,7 +173,13 @@ export function connectionMessage(
     return isolateLtr(`${end.component} ${pin ? catalogText(locale, pin.labelKey) : end.terminal}`);
   };
   const both = (w: Ends) => ({ from: name(w.from), to: name(w.to) });
-  if (moved) return t('kbwire.repick.done', { n: moved.n, ...both(moved) });
+  if (moved) {
+    // A junction the re-pick dissolved (its two other wires were joined) is said after the wire.
+    const dissolved = before.layout.junctions
+      .filter((j) => !after.layout.junctions.some((x) => x.id === j.id))
+      .map((j) => t('connchange.junctionDissolved', { id: isolateLtr(j.id) }));
+    return [t('kbwire.repick.done', { n: moved.n, ...both(moved) }), ...dissolved].join('. ');
+  }
   const { added, removed, changed, partsAdded, partsRemoved, junctionsRemoved } = change!;
   const said: string[] = [];
   const partClause = (list: string[], one: MessageKey, many: MessageKey) => {
