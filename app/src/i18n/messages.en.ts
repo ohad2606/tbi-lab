@@ -830,7 +830,6 @@ export const en = {
   'inspector.shortcuts':
     'Keyboard, while the circuit view has focus: arrows move, R rotates, Delete removes, Esc cancels. Without dragging: select a part, or a junction in the Junctions list, and use the Move buttons. To select several, turn on “Select several items”: then Enter on a focused part, or a button in the Wires or Junctions list, adds it to the selection or takes it out. The Move buttons move the selected parts and junctions together.',
   'inspector.partRemoved': '{id} removed',
-  'inspector.wireRemoved': 'Wire {n} removed',
   'inspector.selectionRemoved': '{count} selected items removed',
 
   'error.parse.empty': 'Enter a value.',
@@ -2472,6 +2471,13 @@ export const en = {
   'kbwire.wireCleared': 'Wire selection cleared',
   'kbwire.noWires': 'There are no wires.',
   'kbwire.endJunction': 'junction {id}',
+  // BETA-G3: the connection announcer's summary (a single wire is named by the kbwire keys).
+  'connchange.partAdded': '{id} added',
+  'connchange.partsRemoved': 'Parts removed: {n}',
+  'connchange.partsAdded': 'Parts added: {n}',
+  'connchange.removed': 'Connections removed: {n}',
+  'connchange.added': 'Connections added: {n}',
+  'connchange.changed': 'Connections changed: {n}',
   // Slice 5: T-connection targets in the candidate cycle (and in "Connected ... to ...").
   'kbwire.target.junction': 'existing junction {id}',
   'kbwire.target.wire': 'a point on wire W{n} ({from} to {to})',
