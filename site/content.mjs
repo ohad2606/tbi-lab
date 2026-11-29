@@ -222,7 +222,7 @@ const en = {
     confirmSending: 'Sending your confirmation…',
     resultReceivedH: 'We received your confirmation',
     resultReceivedP:
-      'We will email you when your access is ready. On busy days it may take longer. If you do not hear from us, you can ask for a new link: reload this page and send the sign-up form again with the same email address. Otherwise you can close this page.',
+      'We will email you when your access is ready. On busy days it may take longer. You can close this page.',
     resultExpiredH: 'This link has expired',
     resultExpiredP: 'A confirmation link works for 24 hours. You can ask for a new one below.',
     resultInvalidH: 'This link did not work',
@@ -710,7 +710,7 @@ const he = {
     confirmSending: 'שולחים את האישור…',
     resultReceivedH: 'קיבלנו את האישור',
     resultReceivedP:
-      'נשלח אליכם מייל כשהגישה תהיה מוכנה. בימים עמוסים זה עלול לקחת יותר זמן. אם לא קיבלתם מאיתנו מייל, אפשר לבקש קישור חדש: טענו מחדש את הדף ושלחו שוב את טופס ההרשמה עם אותה כתובת מייל. אחרת אפשר לסגור את הדף.',
+      'נשלח אליכם מייל כשהגישה תהיה מוכנה. בימים עמוסים זה עלול לקחת יותר זמן. אפשר לסגור את הדף.',
     resultExpiredH: 'תוקף הקישור פג',
     resultExpiredP: 'קישור אישור תקף ל-24 שעות. אפשר לבקש כאן למטה קישור חדש.',
     resultInvalidH: 'הקישור לא עבד',
