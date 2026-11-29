@@ -45,6 +45,8 @@ const section = (h, id) =>
   [...h.matchAll(/<section>[\s\S]*?<\/section>/g)]
     .map((m) => m[0])
     .find((s) => s.includes(`id="${id}"`));
+const successView = (o, l) =>
+  html(o, l, 'signup').match(/<section id="su-success" hidden>[\s\S]*?<\/section>/)[0];
 const items = (s) => [...s.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => read(m[1]));
 const paragraphs = (s) => [...s.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => read(m[1]));
 
@@ -61,7 +63,7 @@ const COPY = {
     home: 'TBI Lab is in an early access program. It is free and places are limited. Sign up, confirm your email, and you are in. On busy days it may take longer. Read how it works on the Alpha program page.',
     selectionH: 'How you get access',
     selection: [
-      'Sending the form is not enough: you also confirm your email address with a link we send you.',
+      'Sending the form is not enough: you also need to confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
       'After you confirm, we set up your access and email you when you can sign in.',
       'Places are limited. On busy days it may take longer.',
       'Only accounts that we have activated can sign in to the Lab.',
@@ -73,7 +75,7 @@ const COPY = {
     ],
     accessH: 'How do I get access?',
     access:
-      'Fill in the sign-up form with the email address of your Google account, open the link we email you and press the confirm button. Then we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
+      'Fill in the sign-up form with the email address of your Google account. You also need to confirm your email address: if a confirmation email from us arrives, open the link in it and press the confirm button. After you confirm, we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
     noMailH: 'I didn’t get the confirmation email. What can I do?',
     noMail: [
       'Check your spam folder. A confirmation link works for 24 hours.',
@@ -104,7 +106,7 @@ const COPY = {
     home: 'TBI Lab נמצא בתוכנית גישה מוקדמת. זה ללא עלות ומספר המקומות מוגבל. נרשמים, מאשרים את המייל ונכנסים. בימים עמוסים זה עלול לקחת יותר זמן. איך זה עובד מוסבר בעמוד תוכנית אלפא.',
     selectionH: 'איך מקבלים גישה',
     selection: [
-      'שליחת הטופס לבדה לא מספיקה: צריך גם לאשר את כתובת המייל בקישור שנשלח אליכם.',
+      'שליחת הטופס לבדה לא מספיקה: צריך גם לאשר את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
       'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס.',
       'מספר המקומות מוגבל. בימים עמוסים זה עלול לקחת יותר זמן.',
       'רק חשבונות שהפעלנו יכולים להיכנס למעבדה.',
@@ -116,7 +118,7 @@ const COPY = {
     ],
     accessH: 'איך מקבלים גישה?',
     access:
-      'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון Google שלכם, פותחים את הקישור שנשלח למייל ולוחצים על כפתור האישור. אחר כך נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
+      'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון Google שלכם. צריך גם לאשר את כתובת המייל: אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור. אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
     noMailH: 'לא קיבלתי את מייל האישור. מה עושים?',
     noMail: [
       'בדקו בתיקיית הספאם. קישור אישור תקף ל-24 שעות.',
@@ -260,6 +262,64 @@ describe('signupVerify copy: success and no-answer texts', () => {
   });
 });
 
+/**
+ * The server answers a sign-up with success also when it mails nothing (address already confirmed, the gap between
+ * mails, the per-address / per-sign-up / daily caps, the mail pause, a failed send), so no text may promise a
+ * confirmation email.
+ */
+describe('signupVerify copy: no text promises a confirmation email', () => {
+  const VIEW = {
+    en: {
+      h: 'We received your details',
+      p: [
+        'Signing up is complete only after you confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
+        'After you confirm, we set up your access and email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
+        'No email? Check your spam folder. You can also reload this page and send the form again.',
+        'Sending the form again does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later.',
+        'On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
+      ],
+      hint: 'During the Alpha you sign in with a Google account, using exactly this address. When we send a confirmation link, it goes to this address.',
+    },
+    he: {
+      h: 'קיבלנו את הפרטים',
+      p: [
+        'ההרשמה תושלם רק אחרי שתאשרו את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
+        'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
+        'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס.',
+        'שליחה חוזרת של הטופס לא תמיד מביאה לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך.',
+        'בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
+      ],
+      hint: 'ב-Alpha נכנסים עם חשבון Google בלבד, עם הכתובת הזו בדיוק. כשאנחנו שולחים קישור לאישור, הוא נשלח לכתובת הזו.',
+    },
+  };
+  const promises = {
+    en: /check your email to confirm|we will send (?:a|an|the) (?:new )?confirmation|we will send a confirmation|link we (?:email|send) you|we will send a confirmation link to it/i,
+    he: /בדקו את המייל כדי לאשר|נשלח מייל אישור|נשלח אליה קישור|בקישור שנשלח אליכם|הקישור שנשלח למייל/,
+  };
+
+  it.each(['he', 'en'])('%s: the success view says what we know, then what to do if', (l) => {
+    const s = successView(on, l);
+    expect(h2(s)).toBe(VIEW[l].h);
+    expect(s).toContain('<h2 id="su-success-h" tabindex="-1">');
+    expect(paragraphs(s)).toEqual(VIEW[l].p);
+    expect(s.match(/<p>[\s\S]*?<\/p>/g).at(-1)).toContain('href="mailto:support@tbi-tech.net"');
+    expect(read(s)).not.toMatch(promises[l]);
+  });
+
+  it.each(['he', 'en'])('%s: the email hint, before sending, in both forms', (l) => {
+    const h = html(on, l, 'signup');
+    for (const id of ['su-hint-email', 'vf-hint-email']) {
+      const hint = h.match(new RegExp(`<p class="hint-text" id="${id}">([\\s\\S]*?)</p>`))[1];
+      expect(read(hint), id).toBe(VIEW[l].hint);
+    }
+  });
+
+  it.each(['he', 'en'])('%s: no changed page or sign-up view carries a promise', (l) => {
+    for (const p of [...CHANGED, 'signup'])
+      expect(read(main(html(on, l, p))), p || 'home').not.toMatch(promises[l]);
+  });
+});
+
 describe('signupVerify copy: scope', () => {
   it('changes exactly the home, alpha, FAQ, accessibility and sign-up pages and the module', () => {
     const changed = walk(on)
@@ -309,7 +369,7 @@ describe('asking for a new link: the limits are said where the person asks', () 
     ]).toEqual([10, 3, 7, 5]);
   });
   const noPromise = { en: /we will send/i, he: /נשלח אליה/ };
-  const notAlways = { en: 'does not always send an email', he: 'לא תמיד מביא לשליחת מייל' };
+  const notAlways = { en: 'does not always send an email', he: 'לא תמיד מביא' };
 
   it.each(['he', 'en'])('%s: the form note and the answer state them and promise no mail', (l) => {
     const v = content[l].signupVerify;
@@ -324,7 +384,7 @@ describe('asking for a new link: the limits are said where the person asks', () 
   it.each(['he', 'en'])(
     '%s: "send the form again" states the same limits and the support address',
     (l) => {
-      const success = content[l].signupVerify.successP[2];
+      const success = content[l].signupVerify.successP.slice(2).join(' ');
       const faqPage = content[l].signupVerify.pages.faq;
       const faq = faqPage['q-access'].next.find((s) => s.id === 'q-no-email').p;
       for (const text of [success, faq.join(' ')]) {
@@ -333,7 +393,8 @@ describe('asking for a new link: the limits are said where the person asks', () 
         expect(text).toContain('support@tbi-tech.net');
         expect(text).not.toMatch(noPromise[l]);
       }
-      expect(html(on, l, 'signup')).toContain(exact[l].slice(-30));
+      // Scoped: the resend form on the same page carries the same limits.
+      expect(read(successView(on, l)).toLowerCase()).toContain(exact[l].toLowerCase());
       expect(section(html(on, l, 'faq'), 'q-no-email')).toContain(
         'href="mailto:support@tbi-tech.net"',
       );

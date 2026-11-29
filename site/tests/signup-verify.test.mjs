@@ -139,7 +139,9 @@ describe('signupVerify on', () => {
     expect(h).toContain(
       l === 'he' ? 'כתובת המייל של חשבון' : 'The email address of your Google account',
     );
-    expect(h).toContain(l === 'he' ? 'בדקו את המייל כדי לאשר' : 'Check your email to confirm');
+    expect(h).toContain(
+      `<h2 id="su-success-h" tabindex="-1">${l === 'he' ? 'קיבלנו את הפרטים' : 'We received your details'}</h2>`,
+    );
     expect(h).not.toContain(content[l].signup.emailHint);
     expect(h).not.toContain(content[l].signup.successP[0]);
     expect(h).not.toContain(l === 'he' ? 'בהדרגה' : 'gradually');
