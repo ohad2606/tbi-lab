@@ -163,9 +163,33 @@ describe('quiet hours only when the record proves it', () => {
   it('the row send time is the earliest one, not a promised one', () => {
     // runtime service.ts drainEmails: never before emailSendAfter; later is possible.
     expect(text('console.signups.sendAfter')).toEqual([
-      'Earliest email send time: {time}',
-      'המועד המוקדם ביותר לשליחת המייל: {time}',
+      'The email will not be sent before: {time}. It may be sent later.',
+      'המייל לא יישלח לפני: {time}. ייתכן שיישלח מאוחר יותר.',
     ]);
+  });
+  it('a queued status says the email waits, not that a send is scheduled', () => {
+    // runtime service.ts: email_queued also covers a mail limit and a retry after it.
+    expect(text('console.signups.all.status.email_queued')).toEqual([
+      'Email waiting to be sent',
+      'המייל ממתין לשליחה',
+    ]);
+    for (const t of text('console.signups.count.queuedOnly'))
+      expect(t).not.toMatch(/scheduled|מתוזמנ/i);
+  });
+  it('approving never says the account is surely added', () => {
+    // runtime service.ts doApprove: the account add can fail (pending, cap_reached, error).
+    for (const k of [
+      'console.signups.intro',
+      'console.signups.confirmApprove.unconfirmed',
+      'console.signups.confirmApprove.changed',
+      'console.signups.confirmApprove.unknown',
+    ]) {
+      const [en, he] = text(k);
+      expect(en).toMatch(/tries to/);
+      expect(en).not.toMatch(/Approv\w+ adds/);
+      expect(he).toContain('ננסה');
+      expect(he).not.toMatch(/יוסיף|מוסיף/);
+    }
   });
   it('the unconfirmed-address warning promises no immediate send', () => {
     for (const state of ['unconfirmed', 'changed', 'unknown']) {

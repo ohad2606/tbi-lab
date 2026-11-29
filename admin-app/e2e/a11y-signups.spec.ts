@@ -1170,3 +1170,74 @@ for (const lang of ['he', 'en'] as const)
       await page.getByTestId('signups-refresh').click();
       await expect(notice).toHaveCount(0);
     });
+
+/** One request is named in one notice, and a request deleted here does not come back as one. */
+for (const lang of ['he', 'en'] as const)
+  for (const how of ['acted again, no list', 'deleted before the answer'] as const)
+    test(`signups (${lang}): one notice per request (${how})`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      const ids = [`${'0'.repeat(25)}1`, `${'0'.repeat(25)}2`] as const;
+      const all = ids.map((id, i) =>
+        row(id, `Tester ${i + 1}`, `t${i + 1}@example.com`, `2026-11-0${i + 1}T10:00:00Z`),
+      );
+      let rows = [...all];
+      let posts = 0;
+      let off = false;
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      await page.route('**/admin-api/signups**', async (route) => {
+        const req = route.request();
+        const path = new URL(req.url()).pathname.replace('/admin-api/signups', '');
+        if (path === '/auto-approve') return route.fulfill({ json: { enabled: false } });
+        if (path === '/open')
+          return off
+            ? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+            : route.fulfill({ json: { signups: rows, rowStates: 1 } });
+        if (req.method() === 'GET') return route.fulfill({ json: { signups: all } });
+        if (req.method() === 'DELETE') {
+          rows = [all[1]!];
+          return route.fulfill({ json: { deleted: true } });
+        }
+        if (how === 'deleted before the answer') await held;
+        else if (++posts > 1) {
+          off = true;
+          return route.fulfill({ status: 404, json: { error: 'not_found' } });
+        }
+        return route.fulfill({ json: { record: all[0], note: 'a_newer_note' } });
+      });
+      await open(page, context, baseURL!, lang);
+      const first = page.locator(`[data-signup-id="${ids[0]}"]`);
+      const left = page.getByTestId('signups-reload-notice');
+      const lost = page.getByTestId('signups-unconfirmed');
+      await first.getByTestId('signup-approve').click();
+      if (how === 'acted again, no list') {
+        await expect(first.getByTestId('signup-message')).toBeVisible();
+        await first.getByTestId('signup-approve').click();
+        await expect(page.getByTestId('signups-problem')).toBeVisible();
+        await expect(lost).toHaveCount(1);
+        await expect(lost).toContainText('Tester 1');
+        await expect(left).toHaveCount(0);
+        await expect(page.getByTestId('signups-refresh')).toBeFocused();
+      } else {
+        await page.getByTestId('stored-toggle').click();
+        await page.locator(`[data-stored-id="${ids[0]}"]`).getByTestId('stored-delete').click();
+        await page.getByTestId('delete-ok').click();
+        await expect(first).toHaveCount(0);
+        // The deletion is said first, so the late answer's sentence comes after it.
+        await expect(page.getByTestId('signups-live')).toContainText(ids[0]);
+        const answered = page.waitForResponse((r) => r.request().method() === 'POST');
+        release();
+        await (await answered).finished();
+        // The answer is handled: its sentence is announced; the other row is usable again.
+        await expect(
+          page.locator(`[data-signup-id="${ids[1]}"]`).getByTestId('signup-approve'),
+        ).toBeEnabled();
+        await expect(page.getByTestId('signups-live')).toContainText('Tester 1');
+        await expect(left).toHaveCount(0);
+        await expect(lost).toHaveCount(0);
+        await expect(first).toHaveCount(0);
+      }
+    });

@@ -120,10 +120,11 @@ export const consoleEn = {
   'console.nav.signups': 'Sign-up requests',
   'console.signups.heading': 'Open sign-up requests',
   'console.signups.intro':
-    'People who asked to join, and approved requests whose email has not gone out yet. Approve adds the account and sends the welcome email.',
+    'People who asked to join, and approved requests whose email has not gone out yet. Approve tries to add the account and then to send the welcome email, now or later.',
   'console.signups.count.one': '1 request waiting for you',
   'console.signups.count.other': '{count} requests waiting for you',
-  'console.signups.count.queuedOnly': 'No requests need your action. Scheduled emails: {count}',
+  'console.signups.count.queuedOnly':
+    'No requests need your action. Emails waiting to be sent: {count}',
   'console.signups.count.held': 'Held emails: {count}',
   'console.signups.count.noAction': 'No requests need your action',
   'console.signups.count.auto.one': '1 request is waiting for automatic approval',
@@ -197,11 +198,11 @@ export const consoleEn = {
   'console.signups.unconfirmed.counted': 'Listed under "Not confirmed yet": {count}',
   'console.signups.confirmApprove.title': 'Approve the request of {name}?',
   'console.signups.confirmApprove.unconfirmed':
-    'The email address has not been confirmed. Approving adds the account anyway and tries to email this address, now or later.',
+    'The email address has not been confirmed. Approving still tries to add the account; if it is added, the service tries to email this address, now or later.',
   'console.signups.confirmApprove.changed':
-    'The address changed, and the current address has not been confirmed. Approving adds the account anyway and tries to email this address, now or later.',
+    'The address changed, and the current address has not been confirmed. Approving still tries to add the account; if it is added, the service tries to email this address, now or later.',
   'console.signups.confirmApprove.unknown':
-    'We could not check whether the email address was confirmed. Approving adds the account anyway and tries to email this address, now or later.',
+    'We could not check whether the email address was confirmed. Approving still tries to add the account; if it is added, the service tries to email this address, now or later.',
   'console.signups.confirmApprove.ok': 'Approve anyway',
   'console.signups.safeguards.heading': 'Email confirmation and mail limits',
   'console.signups.safeguards.verifyToday': 'Confirmation emails today: {count} of {limit}',
@@ -212,7 +213,7 @@ export const consoleEn = {
     'Paused: the kill switch stops confirmation emails and automatic approval.',
   'console.signups.safeguards.paused.no': 'Not paused.',
   'console.signups.safeguards.paused.unknown': 'Pause state is unknown.',
-  'console.signups.sendAfter': 'Earliest email send time: {time}',
+  'console.signups.sendAfter': 'The email will not be sent before: {time}. It may be sent later.',
   'console.signups.status.working': 'Working on it…',
   'console.signups.approve': 'Approve',
   'console.signups.reject': 'Reject',
@@ -306,7 +307,7 @@ export const consoleEn = {
   'console.signups.all.status.pending': 'Waiting for a decision',
   'console.signups.all.status.approved': 'Approved, not finished',
   'console.signups.all.status.rejected': 'Rejected',
-  'console.signups.all.status.email_queued': 'Email scheduled',
+  'console.signups.all.status.email_queued': 'Email waiting to be sent',
   'console.signups.all.status.email_held': 'Email held',
   'console.signups.all.status.email_sent': 'Email sent',
   'console.signups.all.status.email_failed': 'Email failed',

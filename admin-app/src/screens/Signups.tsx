@@ -301,6 +301,8 @@ export function Signups() {
   // K12: bumped when the stored requests may have changed here; ids whose account add may be open.
   const [storedVersion, setStoredVersion] = useState(0);
   const approving = useRef(new Set<string>());
+  // Requests deleted here: a late answer never brings one back as a notice.
+  const deleted = useRef(new Set<string>());
   const keptId = useRef<string | null>(null);
   // The list as it is now (an action's answer arrives later than its click), and the order of the
   // list loads: an older answer never replaces a newer one.
@@ -388,6 +390,7 @@ export function Signups() {
    */
   const reloadQuietly = async (gone: string | null) => {
     if (gone) {
+      deleted.current.add(gone);
       setList((old) =>
         old?.ok ? { ok: true, value: old.value.filter((x) => x.id !== gone) } : old,
       );
@@ -663,8 +666,11 @@ export function Signups() {
           keepUnconfirmed(false);
           keepLeft(check);
           setLost((old) => [...old.filter((x) => x.id !== r.id), { id: r.id, name: r.name }]);
+          // One notice per request: this newer answer replaces what moved above the list.
+          setLeft((l) => l.filter((x) => x.id !== r.id));
           setList(check);
         } else {
+          setLeft((l) => l.filter((x) => x.id !== r.id));
           setMessages((m) => ({
             ...m,
             [r.id]: { key: 'console.signups.err.not_found.unconfirmed', ok: false },
@@ -718,7 +724,7 @@ export function Signups() {
       // Also a row that left while this answer was on its way: there is no row to say it on.
       if (v.removed || !present) {
         // The row takes its message with it: a warning stays on the page (spoken once, above).
-        if (o.kind === 'done' && !v.ok)
+        if (o.kind === 'done' && !v.ok && !deleted.current.has(r.id))
           setLeft((l) => [
             ...l.filter((x) => x.id !== r.id),
             { id: r.id, name: r.name, key: v.key as MessageKey },
