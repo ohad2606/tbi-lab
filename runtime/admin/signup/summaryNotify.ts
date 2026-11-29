@@ -8,6 +8,9 @@
  *            unreadable: once per type per CONDITION day (the day it was seen), at most 2 sends per
  *            type per Israel send day. Seen during quiet hours = stored (the last 2 unsent days)
  *            and sent when they end. Pause on / off: each at most once per Israel day.
+ *   Caps     the intake's own global caps (web, web store full, verify, resend): latched in memory
+ *            (CapLatch), merged by the next pass into the same pending/done days and limits as the
+ *            other alerts. Not yet merged at a restart = lost.
  *   Stale    no fresh valid summary for more than 30 minutes (counted from the first pass without
  *            one, persisted), or for 2 minutes while today's morning summary is due: one class
  *            code (stale|missing|unreadable|invalid), once per Israel day, not in quiet hours.
@@ -48,11 +51,25 @@ const CONDITIONS = {
   mail30d80: 'at least 80% of the 30-day mail limit is used.',
   verifyKey: 'the verification key cannot be read; email verification is not working.',
 } as const satisfies Record<keyof SummaryAlerts, string>;
-type Condition = keyof SummaryAlerts;
-const CONDITION_KEYS = Object.keys(CONDITIONS) as Condition[];
+type SummaryCondition = keyof SummaryAlerts;
+const SUMMARY_KEYS = Object.keys(CONDITIONS) as SummaryCondition[];
+/** Seen by the intake itself; per-source limits are deliberately not among them. */
+const CAP_CONDITIONS = {
+  webCap: 'the web sign-up global limit was reached; further web sign-ups are refused for now.',
+  webFull: 'the web sign-up store is full; new web sign-ups are refused.',
+  verifyGlobalCap:
+    'the global email verification limit was reached; further confirmations are refused for now.',
+  resendGlobalCap:
+    'the global verification resend limit was reached; further resend requests are refused for now.',
+} as const;
+export type CapCondition = keyof typeof CAP_CONDITIONS;
+const CAP_KEYS = Object.keys(CAP_CONDITIONS) as CapCondition[];
+const ALL_CONDITIONS = { ...CONDITIONS, ...CAP_CONDITIONS };
+type Condition = keyof typeof ALL_CONDITIONS;
+const CONDITION_KEYS = Object.keys(ALL_CONDITIONS) as Condition[];
 const TYPES = ['summaryStale', 'summary', ...CONDITION_KEYS, 'pauseOn', 'pauseOff'] as const;
 type MessageType = (typeof TYPES)[number];
-const isCondition = (t: MessageType): t is Condition => Object.hasOwn(CONDITIONS, t);
+const isCondition = (t: MessageType): t is Condition => Object.hasOwn(ALL_CONDITIONS, t);
 
 type StaleClass = 'stale' | 'missing' | 'unreadable' | 'invalid';
 const staleClass = (r: SummaryRefusal): StaleClass =>
@@ -129,7 +146,7 @@ export function summaryText(s: Summary): string {
 }
 
 export const alertText = (type: Condition, day: string): string =>
-  `TBI Lab alert (${day}): ${CONDITIONS[type]}`;
+  `TBI Lab alert (${day}): ${ALL_CONDITIONS[type]}`;
 
 export const noSummaryText = (code: StaleClass, day: string): string =>
   `TBI Lab alert (${day}): no fresh sign-up summary (${code}); check the services.`;
@@ -139,7 +156,36 @@ export const pauseText = (paused: boolean, day: string): string =>
     ? `TBI Lab alert (${day}): automatic sign-up is paused.`
     : `TBI Lab alert (${day}): automatic sign-up is no longer paused.`;
 
+/**
+ * Global caps hit and not yet stored: at most four flags and the Israel day they were seen. Setting
+ * one does no I/O (it is called while a request is answered). A hit on a later day replaces the
+ * flags of an earlier one that no pass has stored.
+ */
+export class CapLatch {
+  private day = '';
+  private readonly hit = new Set<CapCondition>();
+  constructor(private readonly now: () => number = Date.now) {}
+
+  note(c: CapCondition): void {
+    const day = israelDay(this.now());
+    if (day !== this.day) this.hit.clear();
+    this.day = day;
+    this.hit.add(c);
+  }
+
+  peek(): { day: string; caps: CapCondition[] } {
+    return { day: this.day, caps: CAP_KEYS.filter((c) => this.hit.has(c)) };
+  }
+
+  /** Forgets what was stored (not a hit of a later day that arrived meanwhile). */
+  clear(stored: { day: string; caps: CapCondition[] }): void {
+    if (stored.day === this.day) for (const c of stored.caps) this.hit.delete(c);
+  }
+}
+
 export interface SummaryNotifierDeps {
+  /** The intake's global-cap latch; absent = no cap alerts. */
+  caps?: CapLatch;
   storeDir: string;
   send: (text: string) => Promise<void>;
   quiet: QuietWindow | null;
@@ -223,22 +269,26 @@ export class SummaryNotifier {
     // Observe first (also in quiet hours), so a condition that ends overnight is not lost.
     const seen: NotifyState = { ...state, pending: { ...state.pending } };
     let changed = false;
+    const observe = (k: Condition, day: string) => {
+      const days = seen.pending[k] ?? [];
+      if (state!.done[k] === day || days.includes(day)) return;
+      seen.pending[k] = [...days, day].slice(-2);
+      changed = true;
+    };
     if (s) {
       changed = seen.noSummarySince !== undefined;
       delete seen.noSummarySince;
-      for (const k of CONDITION_KEYS) {
-        const days = seen.pending[k] ?? [];
-        if (s.alerts[k] && state.done[k] !== s.day && !days.includes(s.day)) {
-          seen.pending[k] = [...days, s.day].slice(-2);
-          changed = true;
-        }
-      }
+      for (const k of SUMMARY_KEYS) if (s.alerts[k]) observe(k, s.day);
     } else if (seen.noSummarySince === undefined || seen.noSummarySince > t) {
       // A start in the future means the clock went back: counted again from now.
       seen.noSummarySince = t;
       changed = true;
     }
+    const latched = this.d.caps?.peek();
+    for (const k of latched?.caps ?? []) observe(k, latched!.day);
     if (changed) await this.save((state = seen));
+    // Only now stored: a failed save above keeps the latch for the next pass.
+    if (latched) this.d.caps!.clear(latched);
     if (isQuiet(t, this.d.quiet)) return;
     // A retry time further ahead than the longest delay means the clock went back: ignored.
     if (t < state.retryAt && state.retryAt - t <= SEND_RETRY_MAX_MS) return;

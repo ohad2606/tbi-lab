@@ -22,15 +22,49 @@ Intake side: `docs/plans/BETA-G1-WEB-INTAKE.md`.
 | Logging | No `log` directive, so no access logs. If logging is ever added, do not log `Origin`, `Referer`, client addresses or bodies. |
 | No-JS | A plain HTML form POST (`application/x-www-form-urlencoded`) gets **415** from the intake. The page needs its script. |
 
-### Not in this template (OPEN, owner decisions)
+## Rate limits (decided: in the intake, none in the proxy)
 
-- **Proxy-level rate limit: OPEN.** Caddy core has no rate limiter. The primary control is the intake's
-  limiters (per source, per /64, global; see the plan). Options, each RED (owner approval):
-  (a) a third-party Caddy module built with xcaddy (a new binary on the host); (b) nftables connection or rate
-  limits on 443 (host firewall); (c) a CDN in front (a third party; also needs (d)).
-- **(d) CDN or load balancer in front:** `{remote_host}` would be the CDN's address. That needs
-  `trusted_proxies` plus taking the client address from the CDN header, and an owner review. It is not in this
-  template, and the template must not be used behind one as it is.
+Stock Caddy has no rate-limit handler, and we have not adopted a third-party plugin. The control is the intake's
+per-source and global limits: in-memory sliding windows (`SlidingWindowLimiter`,
+`runtime/admin/signup/limits.ts`) with these constants in `runtime/admin/signup/intake-server.ts`:
+
+| Constant | Limit |
+| --- | --- |
+| `WEB_TOKEN_SOURCE_LIMIT` | 20 per source per 10 min |
+| `WEB_POST_SOURCE_LIMIT` | 10 per source per 10 min |
+| `WEB_GLOBAL_LIMIT` | 200 per hour |
+| `VERIFY_SOURCE_LIMIT` / `VERIFY_GLOBAL_LIMIT` | 10 per source per 10 min / 300 per hour |
+| `RESEND_SOURCE_LIMIT` / `RESEND_GLOBAL_LIMIT` | 5 per source per 10 min / 100 per hour |
+| `WEB_MAX_RECORDS` | 1,500 stored web requests |
+
+The windows reset when the intake restarts. **This is not a protection against network-level floods:** every request
+still reaches Caddy and the intake, and a flood can use up the global limits, so real people are refused too.
+
+With `TBI_SIGNUP_NOTIFY=summary` the owner is alerted when a web, verify or resend global limit is reached or the web
+store is full (fixed text; at most one per type per day it happened, two sends per type per day; held during quiet
+hours). Per-source refusals do not alert. A hit that has not yet been written to the notifier state (checked once a
+minute) is lost if the intake restarts. The state records an alert as sent before sending it, so a restart during the
+send can lose it, but never repeats it.
+
+## Anti-bot measures
+
+- A honeypot field.
+- A minimum fill time of 3 s (`WEB_MIN_FILL_MS`).
+- A signed, expiring, single-use form token (a honeypot hit does not consume it).
+- `Origin` (or `Referer`) allow-list and `Content-Type` checks on the posts.
+- Email verification, when `TBI_SIGNUP_VERIFY=1`.
+
+No CAPTCHA: it would add third-party data processing and accessibility barriers (including WCAG 2.2 success criterion
+3.3.8, Accessible Authentication). These measures do not stop a determined bot, and this section makes no compliance
+claim.
+
+### Not in this template (owner decisions)
+
+- Further network-level controls, each RED (owner approval): nftables connection or rate limits on 443 (host
+  firewall), or a CDN in front (a third party).
+- **A CDN or load balancer in front** would make `{remote_host}` its address. That needs `trusted_proxies` plus
+  taking the client address from its header, and an owner review. It is not in this template, and the template must
+  not be used behind one as it is.
 
 ## Kill switch (two layers)
 
