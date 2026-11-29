@@ -6,7 +6,7 @@
  */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openPolicyConfig } from '../../policy/testing.js';
 import { Policy, validatePolicy, type PolicyConfig } from '../../policy/policy.js';
 import { RateLimiter } from '../../policy/rate.js';
@@ -27,13 +27,15 @@ class CountingProvider extends FakeProvider {
   started: string[] = [];
   running = 0;
   peak = 0;
+  /** When set, each build is held until the test calls its entry (same index as `started`). */
+  releases: (() => void)[] | null = null;
   override async build(job: JobContext): Promise<ProviderOutput> {
     this.started.push(job.files[0]!.text);
     this.running++;
     this.peak = Math.max(this.peak, this.running);
     try {
-      // Hold every build briefly so that concurrency is observable.
-      await new Promise((r) => setTimeout(r, 50));
+      // Hold every build so that concurrency is observable: until released, or briefly.
+      await new Promise<void>((r) => (this.releases ? this.releases.push(r) : setTimeout(r, 50)));
       return await super.build(job);
     } finally {
       this.running--;
@@ -95,7 +97,20 @@ describe('parallel build workers (global.build.maxActive)', () => {
 
   it('maxActive 2: two compile at once, the rest wait in order', async () => {
     const { service, provider } = setup({ maxQueued: 10, maxActive: 2 });
+    provider.releases = [];
+    const started = (n: number) =>
+      vi.waitFor(() => expect(provider.started).toHaveLength(n), { timeout: 10_000 });
     for (const [i, u] of users.entries()) service.submit(sketch(`s${i}`), u);
+    await started(2);
+    // One worker is freed at a time: a build's async preparation (its job directory) may finish
+    // out of order with another's, so two freed together could reach the provider either way.
+    for (let i = 0; i < 3; i++) {
+      expect(provider.running).toBe(2);
+      provider.releases[i]!();
+      await started(i + 3);
+    }
+    provider.releases[3]!();
+    provider.releases[4]!();
     await service.whenIdle();
     expect(provider.peak).toBe(2);
     // First come, first served: the two that start together (s0, s1) may begin in either order (their
