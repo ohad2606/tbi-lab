@@ -42,6 +42,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'help', scope: 'global', keys: ['?'], file: 'ShortcutsDialog.tsx' },
   { id: 'cancelPlace', scope: 'global', keys: ['Esc'], file: 'Editor.tsx' },
 
+  { id: 'partEnter', scope: 'circuit', keys: ['Enter'], file: 'Canvas.tsx' },
   { id: 'pinMode', scope: 'circuit', keys: ['W'], file: 'Canvas.tsx' },
   { id: 'probePlace', scope: 'circuit', keys: ['Enter', 'Space'], file: 'Canvas.tsx' },
   { id: 'wireSelect', scope: 'circuit', keys: [']', '['], file: 'Canvas.tsx' },

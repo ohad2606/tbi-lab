@@ -53,7 +53,7 @@ Open the **Code** tab. Choose the **Programming language**: **Arduino C++** or *
 
 1. Press **Build**, then press **Run**. The status shows starting, then running. Press **Stop** to end it.
 2. The serial monitor shows what the program prints. It shows output only; there is no serial input.
-3. While running, select a part to see its values, and change environment values such as a distance. Toggle a focused switch with `Space` (not while the probe tool is on).
+3. While running, select a part to see its values, and change environment values such as a distance. Toggle a focused switch with `Space` or `Enter`, and hold a focused push button with either key (not while the probe tool is on).
 4. The simulator is shared. If it is busy, wait a moment and press Run again.
 
 ## Probes and warnings
@@ -79,6 +79,7 @@ This list is copied from the shortcuts registry in the app (`app/src/ui/shortcut
 
 ### Circuit view
 
+- <!-- shortcut:partEnter -->`Enter`: Act on the focused part: a toggle switch or motion sensor changes state; a push button, while running, is held until the key is released; any other part, a stopped push button, or a switch or sensor in a read-only project is selected, and its settings are in the Properties panel (A part has focus; no Shift, Ctrl/Cmd or Alt; not while placing a part, wiring from the keyboard, selecting several items (then Enter adds or removes the part) or probing (then Enter probes))
 - <!-- shortcut:pinMode -->`W`: Start wiring from the focused part: choose one of its pins (A part has focus; not while running; not while the probe tool is on (then W only reaches pins to probe))
 - <!-- shortcut:probePlace -->`Enter` or `Space`: Probe the focused part (current), pin or selected wire (voltage); in probe mode W reaches the pins, also while running; switches and buttons are probed, not operated (Probe tool on; not read-only)
 - <!-- shortcut:wireSelect -->`]` or `[`: Select the previous or next wire; its ends are announced (Circuit view, not in pin mode)
@@ -93,7 +94,7 @@ This list is copied from the shortcuts registry in the app (`app/src/ui/shortcut
 - <!-- shortcut:zoomIn -->`+` or `=`: Zoom in (Circuit view)
 - <!-- shortcut:zoomOut -->`-`: Zoom out (Circuit view)
 - <!-- shortcut:fit -->`F`: Fit the whole circuit to the view (the key in the F position on any keyboard layout) (Circuit view)
-- <!-- shortcut:toggleSwitch -->`Space`: Toggle the switch (A switch has focus; simulation running; not while the probe tool is on (then Space probes the switch))
+- <!-- shortcut:toggleSwitch -->`Space`: Toggle a switch or motion sensor, or hold a push button (That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while the probe tool is on (then Space probes the part))
 
 Without dragging: the arrow buttons beside zoom and fit move the view left, right, up and down. When something is selected the arrow keys move it, so press `Esc` first to pan with the keys.
 

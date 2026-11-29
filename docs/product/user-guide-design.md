@@ -45,8 +45,9 @@ Notation: file paths are under `app/src/ui/`. `Mod` = Ctrl or Cmd. "Part focused
 | + or = | Circuit view | Zoom in | Canvas.tsx:988 | NO TEST found |
 | - | Circuit view | Zoom out | Canvas.tsx:989 | NO TEST found |
 | F | Circuit view (matches `e.code === 'KeyF'`, any modifier) | Fit the circuit to the view | Canvas.tsx:990 | NO TEST found |
-| Space | A focused toggle switch, running | Toggle the switch | Canvas.tsx:953-962 | e2e/three-controls.spec.ts:97 is the 3D twin; Circuit view NO TEST found |
-| Space (hold) | A focused push button, running | Press while held, release on key up | Canvas.tsx:963-969, 1038-1049 | 3D twin: three-controls.spec.ts:165; Circuit view NO TEST found |
+| Space | A focused toggle switch or motion sensor, not read-only, probe tool off (running or stopped) | Toggle it; the new state is announced | Canvas.tsx operateControl | e2e/a11y-g3-keys-names.spec.ts |
+| Space (hold) | A focused push button, running | Press while held, release on key up or when focus leaves | Canvas.tsx operateControl, onKeyUp | 3D twin: three-controls.spec.ts:165 |
+| Enter | A part focused, no modifier; not placing, wiring from the keyboard, selecting several items or probing | Toggle switch / motion sensor (not read-only): toggle and announce. Push button, running: hold until key up. Any other part, a stopped push button, or a switch or sensor in a read-only project: select it and announce that its settings are in Properties | Canvas.tsx onPartEnter | e2e/a11y-g3-targets-enter.spec.ts |
 | Space (hold) + drag | Elsewhere in the circuit view | Pan with the pointer | Canvas.tsx:969, 489 | NO TEST found |
 | Tab / Shift+Tab | Circuit view | Browser focus order between parts; focus selects the part (not a key handler) | Canvas.tsx (focus handling) | e2e/keyboard.spec.ts:44-48 |
 
@@ -68,7 +69,7 @@ Notation: file paths are under `app/src/ui/`. `Mod` = Ctrl or Cmd. "Part focused
 | Shift+Arrows | 3D view focused | Move the view that way, as in the 2D views; not mirrored in RTL | ThreeView.tsx:436-443 | e2e/a11y-viewpan.spec.ts, e2e/s9-semantics.spec.ts:227-229 |
 | + or = / - | 3D view focused | Zoom in / out | ThreeView.tsx:428-430 | e2e/three-layers.spec.ts:144 (+); - NO TEST found |
 | Home | 3D view focused | Reset camera | ThreeView.tsx:431 | e2e/s9-semantics.spec.ts:230 |
-| Space or Enter | 3D view or its hidden control, selected switch/button, running | Toggle a switch; hold a push button | ThreeView.tsx:405-413, 454-463 | e2e/three-controls.spec.ts:97,165 |
+| Space or Enter | 3D view or its button, selected switch/button, running | Toggle a switch (announced); hold a push button until every key and pointer holding it lets go (blur or pointer cancel releases) | ThreeView.tsx | e2e/three-controls.spec.ts:97,165; e2e/a11y-g3-keys-names.spec.ts |
 | Esc | Layers panel open | Close it, focus back to its button | ThreeView.tsx:623-629 | NO TEST found |
 
 ### 1.5 Menus, tabs, fields, dialogs

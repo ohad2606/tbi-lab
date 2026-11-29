@@ -100,6 +100,7 @@ import { RGB_LOOKS, ledLook } from '../views/ledLooks.js';
 import { resolveWireColors } from '../views/wireColors.js';
 import { pressControl, toggleControl } from './controls.js';
 import { hitRadii, type HitBox } from './hitRadius.js';
+import { partSelectionState, toggledStateKey } from './partState.js';
 import type { GpioLevel } from '../runtime/view.js';
 import { warningsFor } from '../sim/ratings.js';
 import {
@@ -1331,6 +1332,16 @@ export function Canvas({
       setKb({ mode: 'idle' });
   }, [simActive, probeMode, doc, selection]);
 
+  /** WCAG 4.1.3: a change of the focused part's name is not reliably read, so it is said once. */
+  const sayToggled = (id: string) => {
+    const next = store.state.doc;
+    const before = toggledStateKey(doc, id);
+    const state = next && toggledStateKey(next, id);
+    // A refused edit changes nothing: nothing to say.
+    if (state && state !== before)
+      kbAnnounce(t('canvas.partToggled', { id: isolateLtr(id), state: t(state) }));
+  };
+
   /** Space or Enter on a focused switch toggles it; on a push button, holds it while running. */
   const operateControl = (
     e: KeyboardEvent,
@@ -1338,7 +1349,7 @@ export function Canvas({
   ): boolean => {
     if (CATALOG[sw.type].toggleParam) {
       if (readOnly) return false;
-      if (!e.repeat) toggleControl(store, doc, sw.id);
+      if (!e.repeat && toggleControl(store, doc, sw.id)) sayToggled(sw.id);
       return true;
     }
     // Momentary: held exactly while the key is down; auto-repeat changes nothing.
@@ -1479,6 +1490,14 @@ export function Canvas({
 
   // ---------------------------------------------------------------------------------------------
   // Rendering
+
+  const selectionProps = (id: string) => {
+    const exposed = partSelectionState(selection, id, several);
+    return {
+      current: exposed.current,
+      selectionState: exposed.nameKey ? t(exposed.nameKey) : '',
+    };
+  };
 
   // Wire routing integrity: the drag preview is bounded (movePreview: the moved parts' automatic
   // wires by the short shapes only) and recomputed only when the snapped offset changes; the drop
@@ -1782,15 +1801,7 @@ export function Canvas({
               doc={view}
               component={c}
               selected={selected.components.has(c.id)}
-              severalState={
-                several
-                  ? t(
-                      selected.components.has(c.id)
-                        ? 'multi.part.selected'
-                        : 'multi.part.notSelected',
-                    )
-                  : ''
-              }
+              {...selectionProps(c.id)}
               label={t('canvas.componentLabel', {
                 ref: c.id,
                 type: catalogText(state.locale, CATALOG[c.type].nameKey),
@@ -2251,7 +2262,8 @@ function ComponentView({
   doc,
   component: c,
   selected,
-  severalState,
+  current,
+  selectionState,
   label,
   onFocus,
   result,
@@ -2263,8 +2275,10 @@ function ComponentView({
   doc: ProjectDocument;
   component: ComponentInstance;
   selected: boolean;
-  /** Several-selection is on: "selected" / "not selected", part of the name. Else empty. */
-  severalState: string;
+  /** The only selected item: `aria-current`. */
+  current: boolean;
+  /** "selected" / "not selected" as part of the name (partState.ts), else empty. */
+  selectionState: string;
   label: string;
   onFocus(el: SVGGElement): void;
   /** Solved values while a simulation runs; runtime state, never part of the document. */
@@ -2319,7 +2333,8 @@ function ComponentView({
       data-overstressed={overstressed ? 'true' : undefined}
       tabindex={0}
       role="button"
-      aria-label={[label, values, switchState, screen, severalState].filter(Boolean).join(', ')}
+      aria-current={current ? 'true' : undefined}
+      aria-label={[label, values, switchState, screen, selectionState].filter(Boolean).join(', ')}
       data-closed={c.type === 'component.toggle_switch' ? String(symbolState.closed) : undefined}
       data-pressed={c.type === 'component.push_button' ? String(symbolState.pressed) : undefined}
       data-energized={c.type === 'component.relay' ? String(!!symbolState.energized) : undefined}

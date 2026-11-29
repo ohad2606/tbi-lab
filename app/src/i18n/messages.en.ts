@@ -113,6 +113,7 @@ export const en = {
   'canvas.hint.running':
     'Simulation running: select a part to see its values. Stop to change the circuit.',
   'canvas.componentLabel': '{ref}, {type}',
+  'canvas.partToggled': '{id}: {state}.',
   'canvas.junctionLabel': 'Junction {id}',
   'canvas.partSelected': '{id} selected. Its settings are in the Properties panel.',
 
@@ -712,6 +713,8 @@ export const en = {
   'switch.state.open': 'open',
   'switch.state.pressed': 'pressed',
   'switch.state.released': 'released',
+  'switch.state.motion': 'motion detected',
+  'switch.state.noMotion': 'no motion',
   'switch.button.hint':
     'During Run, hold the button on the canvas, or hold Space or Enter while it has focus. Its pressed state is never saved.',
   'switch.toggle.hint':
@@ -2575,6 +2578,10 @@ export const en = {
   'shortcut.help.when': 'Not while typing in a field or the code editor',
   'shortcut.cancelPlace.action': 'Cancel placing a part',
   'shortcut.cancelPlace.when': 'While a part from the palette is armed',
+  'shortcut.partEnter.action':
+    'Act on the focused part: a toggle switch or motion sensor changes state; a push button, while running, is held until the key is released; any other part, a stopped push button, or a switch or sensor in a read-only project is selected, and its settings are in the Properties panel',
+  'shortcut.partEnter.when':
+    'A part has focus; no Shift, Ctrl/Cmd or Alt; not while placing a part, wiring from the keyboard, selecting several items (then Enter adds or removes the part) or probing (then Enter probes)',
   'shortcut.pinMode.action': 'Start wiring from the focused part: choose one of its pins',
   'shortcut.pinMode.when':
     'A part has focus; not while running; not while the probe tool is on (then W only reaches pins to probe)',
@@ -2609,9 +2616,9 @@ export const en = {
   'shortcut.fit.action':
     'Fit the whole circuit to the view (the key in the F position on any keyboard layout)',
   'shortcut.fit.when': 'Circuit view',
-  'shortcut.toggleSwitch.action': 'Toggle the switch',
+  'shortcut.toggleSwitch.action': 'Toggle a switch or motion sensor, or hold a push button',
   'shortcut.toggleSwitch.when':
-    'A switch has focus; simulation running; not while the probe tool is on (then Space probes the switch)',
+    'That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while the probe tool is on (then Space probes the part)',
   'shortcut.pinNext.action': 'Next pin of the part',
   'shortcut.pinNext.when': 'Pin mode',
   'shortcut.pinPrev.action': 'Previous pin of the part',

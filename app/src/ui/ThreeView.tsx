@@ -17,6 +17,9 @@ import { sceneObstacles, type SceneDescription } from '../views/scene3d/scene.js
 import { deriveCheckedScene } from '../views/scene3d/checked.js';
 import { actuators, pick } from '../views/scene3d/pick.js';
 import { controlKind, controlState, pressControl, toggleControl } from './controls.js';
+import { createHolds } from './holds.js';
+import { toggledStateKey } from './partState.js';
+import { useAnnounce } from './useAnnounce.js';
 import type { Obstacle } from '../views/scene3d/route3d.js';
 import type { Viewer, ViewerStats } from '../views/scene3d/renderer.js';
 import { liveLevels } from './liveLevels.js';
@@ -224,12 +227,16 @@ export function ThreeView() {
   // camera controls (no orbit from an actuator), and is captured so its release always arrives.
   // `el` captured the pointer: the view, or the view's visible button.
   const held = useRef<{ id: string; pointer: number; el: Element } | null>(null);
-  const keyHeld = useRef<string | null>(null);
+  // The pointer, Space and Enter can hold the same button: released when all have let go.
+  const holds = useMemo(() => createHolds((id, on) => pressControl(store, id, on)), [store]);
+  // Where a key hold started, so that it ends if that element leaves.
+  const keyEl = useRef<Element | null>(null);
+  const [toggleSaid, announceToggle] = useAnnounce();
   const releaseHeld = () => {
     const h = held.current;
     if (!h) return;
     held.current = null;
-    pressControl(store, h.id, false);
+    holds.release('pointer');
     try {
       h.el.releasePointerCapture(h.pointer);
     } catch {
@@ -238,8 +245,25 @@ export function ThreeView() {
   };
   const releasePointer = (e: PointerEvent) =>
     held.current?.pointer === e.pointerId && releaseHeld();
+  const releaseKey = (key: string) => holds.release(`key:${key}`);
+  const releaseKeys = () => {
+    releaseKey(' ');
+    releaseKey('Enter');
+    keyEl.current = null;
+  };
+  const holdWithKey = (id: string, e: KeyboardEvent) => {
+    keyEl.current = e.currentTarget as Element;
+    holds.hold(`key:${e.key}`, id);
+  };
+  /** A cancelled pointer ends every hold: nothing stays pressed. */
+  const cancelPointer = (e: PointerEvent) => {
+    if (held.current?.pointer !== e.pointerId) return;
+    releaseHeld();
+    releaseKeys();
+  };
   /** Holds a momentary control while this pointer is down, capturing it on `el`. */
   const holdWithPointer = (id: string, e: PointerEvent) => {
+    if (held.current) return;
     const el = e.currentTarget as Element;
     try {
       el.setPointerCapture(e.pointerId);
@@ -247,11 +271,7 @@ export function ThreeView() {
       /* not capturable (synthetic event) */
     }
     held.current = { id, pointer: e.pointerId, el };
-    pressControl(store, id, true);
-  };
-  const releaseKey = () => {
-    if (keyHeld.current) pressControl(store, keyHeld.current, false);
-    keyHeld.current = null;
+    holds.hold('pointer', id);
   };
   const onPointerDownCapture = (e: PointerEvent) => {
     if (e.button !== 0 || !e.isPrimary || !running || !doc) return;
@@ -277,7 +297,8 @@ export function ThreeView() {
       }
       held.current = null;
     }
-    keyHeld.current = null;
+    holds.clear();
+    keyEl.current = null;
     if (host.current) host.current.style.cursor = '';
   }, [running]);
   const hasActuators = useMemo(() => (scene ? actuators(scene).length > 0 : false), [scene]);
@@ -336,6 +357,7 @@ export function ThreeView() {
   // The visible button can leave while held (another selection): nothing stays pressed.
   useLayoutEffect(() => {
     if (held.current && held.current.el !== host.current) releaseHeld();
+    if (keyEl.current && keyEl.current !== host.current) releaseKeys();
   }, [control?.id, status]);
   if (!doc) return null;
   const controlLabel =
@@ -425,12 +447,14 @@ export function ThreeView() {
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerMove={onPointerMove}
-        onPointerCancel={releasePointer}
+        onPointerCancel={cancelPointer}
         onLostPointerCapture={releasePointer}
-        onKeyUp={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && keyHeld.current) releaseKey();
+        onKeyUp={(e) => releaseKey(e.key)}
+        onBlur={() => {
+          releaseKeys();
+          // Not the visible button's hold: its own press moves focus there from here.
+          if (held.current?.el === host.current) releaseHeld();
         }}
-        onBlur={releaseKey}
         role="group"
         aria-label={t('view3d.aria', { name: doc.name })}
         aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown + - Home"
@@ -442,10 +466,14 @@ export function ThreeView() {
           if ((e.key === ' ' || e.key === 'Enter') && control) {
             e.preventDefault();
             if (e.repeat || !running || !doc) return;
-            if (control.kind === 'toggle') toggleControl(store, doc, control.id);
-            else if (!keyHeld.current) {
-              keyHeld.current = control.id;
-              pressControl(store, control.id, true);
+            if (control.kind === 'momentary') holdWithKey(control.id, e);
+            // Focus is on the view, not on a switch: the new state is said.
+            else if (toggleControl(store, doc, control.id)) {
+              const state = toggledStateKey(store.state.doc!, control.id);
+              if (state)
+                announceToggle(
+                  t('canvas.partToggled', { id: isolateLtr(control.id), state: t(state) }),
+                );
             }
             return;
           }
@@ -477,6 +505,9 @@ export function ThreeView() {
           run();
         }}
       />
+      <div class="visually-hidden" role="status" data-testid="view3d-said" dir={locale.dir}>
+        {toggleSaid}
+      </div>
       {control && status === 'ready' && (
         <button
           type="button"
@@ -495,13 +526,10 @@ export function ThreeView() {
           onKeyDown={(e) => {
             if (control.kind !== 'momentary' || (e.key !== ' ' && e.key !== 'Enter')) return;
             e.preventDefault();
-            if (e.repeat || !running || keyHeld.current) return;
-            keyHeld.current = control.id;
-            pressControl(store, control.id, true);
+            if (e.repeat || !running) return;
+            holdWithKey(control.id, e);
           }}
-          onKeyUp={(e) => {
-            if (e.key === ' ' || e.key === 'Enter') releaseKey();
-          }}
+          onKeyUp={(e) => releaseKey(e.key)}
           // The same press-and-hold with a mouse (or pen): released wherever the pointer goes up.
           onPointerDown={(e) => {
             if (control.kind !== 'momentary' || !running || held.current) return;
@@ -509,10 +537,10 @@ export function ThreeView() {
             holdWithPointer(control.id, e);
           }}
           onPointerUp={releasePointer}
-          onPointerCancel={releasePointer}
+          onPointerCancel={cancelPointer}
           onLostPointerCapture={releasePointer}
           onBlur={() => {
-            releaseKey();
+            releaseKeys();
             releaseHeld();
           }}
         >
