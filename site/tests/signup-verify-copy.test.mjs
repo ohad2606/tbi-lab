@@ -315,9 +315,10 @@ describe('asking for a new link: the limits are said where the person asks', () 
     const v = content[l].signupVerify;
     for (const text of [v.resendNote, v.resultSentP]) {
       expect(text.toLowerCase()).toContain(exact[l].toLowerCase());
-      expect(text).toContain('support@tbi-tech.net');
       expect(text).not.toMatch(noPromise[l]);
     }
+    for (const text of [v.resendHelp, v.resultSentP])
+      expect(text).toContain('support@tbi-tech.net');
   });
 
   it.each(['he', 'en'])(
@@ -345,6 +346,11 @@ describe('asking for a new link: the limits are said where the person asks', () 
     expect(form).toMatch(/<p class="hint-text" id="vf-resend-note">/);
     expect(form.indexOf('id="vf-resend-note"')).toBeLessThan(form.indexOf('id="vf-resend-button"'));
     expect(form).toMatch(/id="vf-resend-button"[^>]*aria-describedby="vf-resend-note"/);
-    expect(form).toContain('href="mailto:support@tbi-tech.net"');
+    // The support sentence stays readable on the page but outside the button's description.
+    const note = form.match(/<p class="hint-text" id="vf-resend-note">[\s\S]*?<\/p>/)[0];
+    expect(note).not.toContain('mailto:');
+    expect(form.match(/<p class="hint-text" id="vf-resend-help">[\s\S]*?<\/p>/)[0]).toContain(
+      'href="mailto:support@tbi-tech.net"',
+    );
   });
 });

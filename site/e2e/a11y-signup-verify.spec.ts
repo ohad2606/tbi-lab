@@ -213,8 +213,8 @@ for (const { lang, dir } of [
         expect(await axe(page)).toEqual([]);
         await email.fill('dana@example.com');
         await expect(email).not.toHaveAttribute('aria-invalid', 'true');
-        await page.keyboard.press('Tab'); // the support address in the note
-        await expect(page.locator('#vf-resend-note a')).toBeFocused();
+        await page.keyboard.press('Tab'); // the support address under the note
+        await expect(page.locator('#vf-resend-help a')).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(page.locator('#vf-resend-button')).toBeFocused();
         // The limits are the button's description, so they are read before the person asks.
