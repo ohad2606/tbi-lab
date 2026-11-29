@@ -360,8 +360,14 @@ export function ThreeView() {
     if (held.current && held.current.el !== host.current) releaseHeld();
     if (keyEl.current && keyEl.current !== host.current) releaseKeys();
   }, [control?.id, status]);
-  // An earlier "closed" / "open" must not stay readable after the selection or the run changes.
+  // An earlier "closed" / "open" must not stay readable after the selection or the run changes,
   useEffect(() => clearToggleSaid(), [selectedId, running]);
+  // nor once the state it names is no longer the part's (undo, redo, the Properties panel).
+  const selectedState = doc && selectedId ? toggledStateKey(doc, selectedId) : null;
+  const saidState = useRef(selectedState);
+  useLayoutEffect(() => {
+    if (saidState.current !== selectedState) clearToggleSaid();
+  }, [selectedState]);
   if (!doc) return null;
   const controlLabel =
     control &&
@@ -474,10 +480,12 @@ export function ThreeView() {
             else if (toggleControl(store, doc, control.id)) {
               const state = toggledStateKey(store.state.doc!, control.id);
               // A refused edit (read-only project) changes nothing: nothing to say.
-              if (state && state !== toggledStateKey(doc, control.id))
+              if (state && state !== toggledStateKey(doc, control.id)) {
+                saidState.current = state;
                 announceToggle(
                   t('canvas.partToggled', { id: isolateLtr(control.id), state: t(state) }),
                 );
+              }
             }
             return;
           }

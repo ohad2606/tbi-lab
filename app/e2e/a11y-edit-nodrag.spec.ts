@@ -284,7 +284,7 @@ for (const lang of ['en', 'he'] as const) {
       await activate(page, mode, page.getByTestId('inspector-delete'));
       await waitForStoredProject(page, (d) => d.layout.junctions.length === 0, 'J1 removed');
       await expect(list).toHaveCount(0);
-      await expect(page.getByTestId('inspector-status')).toContainText(TEXT[lang].junctionRemoved);
+      await expect(page.getByTestId('connection-status')).toContainText(TEXT[lang].junctionRemoved);
       await expect(page.locator('#inspector-heading')).toBeFocused();
       await undo(page, mode);
       const restored = await waitForStoredProject(
@@ -425,13 +425,17 @@ for (const lang of ['en', 'he'] as const) {
 
     // Deleting a part with the Properties button: announced, focus on the heading.
     await page.getByTestId('inspector-delete').click();
-    await expect(status).toContainText(lang === 'en' ? /R1.? removed/ : /R1.? הוסר/);
+    await expect(page.getByTestId('connection-status')).toContainText(
+      lang === 'en' ? /R1.? removed/ : /R1.? הוסר/,
+    );
     await expect(heading).toBeFocused();
     await page.keyboard.press('Control+z');
 
     await page.locator('.wires-list-item').first().click();
     await page.getByTestId('inspector-delete').click();
-    await expect(status).toContainText(lang === 'en' ? /Wire 1 removed/ : /חוט 1 הוסר/);
+    await expect(page.getByTestId('connection-status')).toContainText(
+      lang === 'en' ? /^Removed wire: / : /^החוט הוסר: /,
+    );
     await expect(heading).toBeFocused();
 
     // Delete key on a junction in the drawing.

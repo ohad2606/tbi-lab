@@ -45,7 +45,7 @@ Notation: file paths are under `app/src/ui/`. `Mod` = Ctrl or Cmd. "Part focused
 | + or = | Circuit view | Zoom in | Canvas.tsx:988 | NO TEST found |
 | - | Circuit view | Zoom out | Canvas.tsx:989 | NO TEST found |
 | F | Circuit view (matches `e.code === 'KeyF'`, any modifier) | Fit the circuit to the view | Canvas.tsx:990 | NO TEST found |
-| Space | A focused toggle switch or motion sensor, not read-only, probe tool off (running or stopped) | Toggle it; the new state is announced | Canvas.tsx operateControl | e2e/a11y-g3-keys-names.spec.ts |
+| Space | A focused toggle switch or motion sensor, not read-only, probe tool off, not wiring from the keyboard (running or stopped) | Toggle it; the new state is announced | Canvas.tsx operateControl | e2e/a11y-g3-keys-names.spec.ts |
 | Space (hold) | A focused push button, running | Press while held, release on key up or when focus leaves | Canvas.tsx operateControl, onKeyUp | 3D twin: three-controls.spec.ts:165 |
 | Enter | A part focused, no modifier; not placing, wiring from the keyboard, selecting several items or probing | Toggle switch / motion sensor (not read-only): toggle and announce. Push button, running: hold until key up. Any other part, a stopped push button, or a switch or sensor in a read-only project: select it and announce that its settings are in Properties | Canvas.tsx onPartEnter | e2e/a11y-g3-targets-enter.spec.ts |
 | Space (hold) + drag | Elsewhere in the circuit view | Pan with the pointer | Canvas.tsx:969, 489 | NO TEST found |

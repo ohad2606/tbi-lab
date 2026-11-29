@@ -830,7 +830,6 @@ export const en = {
   'inspector.shortcuts':
     'Keyboard, while the circuit view has focus: arrows move, R rotates, Delete removes, Esc cancels. Without dragging: select a part, or a junction in the Junctions list, and use the Move buttons. To select several, turn on “Select several items”: then Enter on a focused part, or a button in the Wires or Junctions list, adds it to the selection or takes it out. The Move buttons move the selected parts and junctions together.',
   'inspector.partRemoved': '{id} removed',
-  'inspector.wireRemoved': 'Wire {n} removed',
   'inspector.selectionRemoved': '{count} selected items removed',
 
   'error.parse.empty': 'Enter a value.',
@@ -2472,6 +2471,14 @@ export const en = {
   'kbwire.wireCleared': 'Wire selection cleared',
   'kbwire.noWires': 'There are no wires.',
   'kbwire.endJunction': 'junction {id}',
+  // BETA-G3: the connection announcer's summary (a single wire is named by the kbwire keys).
+  'connchange.partAdded': '{id} added',
+  'connchange.partsRemoved': 'Parts removed: {n}',
+  'connchange.partsAdded': 'Parts added: {n}',
+  'connchange.removed': 'Connections removed: {n}',
+  'connchange.added': 'Connections added: {n}',
+  'connchange.changed': 'Connections changed: {n}',
+  'connchange.rearranged': 'Connections changed',
   // Slice 5: T-connection targets in the candidate cycle (and in "Connected ... to ...").
   'kbwire.target.junction': 'existing junction {id}',
   'kbwire.target.wire': 'a point on wire W{n} ({from} to {to})',
@@ -2618,7 +2625,7 @@ export const en = {
   'shortcut.fit.when': 'Circuit view',
   'shortcut.toggleSwitch.action': 'Toggle a switch or motion sensor, or hold a push button',
   'shortcut.toggleSwitch.when':
-    'That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while the probe tool is on (then Space probes the part)',
+    'That part has focus; toggling needs a project that is not read-only, holding needs a running simulation; not while wiring from the keyboard, or while the probe tool is on (then Space probes the part)',
   'shortcut.pinNext.action': 'Next pin of the part',
   'shortcut.pinNext.when': 'Pin mode',
   'shortcut.pinPrev.action': 'Previous pin of the part',
@@ -2655,7 +2662,8 @@ export const en = {
   'shortcut.reset3d.action': 'Reset the camera',
   'shortcut.reset3d.when': '3D view has focus',
   'shortcut.toggle3d.action': 'Toggle a selected switch, or hold a push button',
-  'shortcut.toggle3d.when': '3D view; a switch or button is selected; simulation running',
+  'shortcut.toggle3d.when':
+    '3D view; a switch or button is selected; simulation running; toggling needs a project that is not read-only',
   'shortcut.layersClose.action': 'Close the layers panel; focus returns to its button',
   'shortcut.layersClose.when': 'Layers panel open',
   'shortcut.tabsMove.action': 'Previous or next view tab (follows the reading direction)',
