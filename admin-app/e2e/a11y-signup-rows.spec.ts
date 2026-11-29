@@ -67,7 +67,7 @@ const T = {
       failed: '4 requests waiting for you. 1 request is waiting for automatic approval',
       onlyAuto: 'No requests need your action. 1 request is waiting for automatic approval',
       withQueued:
-        'No requests need your action. Scheduled emails: 1. 2 requests are waiting for automatic approval',
+        'No requests need your action. Emails waiting to be sent: 1. 2 requests are waiting for automatic approval',
       oneEach: '1 request waiting for you. 1 request is waiting for automatic approval',
     },
     capStatus: 'Account added. The email is waiting because of the email limit',
@@ -84,7 +84,8 @@ const T = {
       loaded: '3 בקשות ממתינות לך. 2 בקשות ממתינות לאישור אוטומטי',
       failed: '4 בקשות ממתינות לך. בקשה אחת ממתינה לאישור אוטומטי',
       onlyAuto: 'אין בקשות שדורשות פעולה ממך. בקשה אחת ממתינה לאישור אוטומטי',
-      withQueued: 'אין בקשות שדורשות פעולה ממך. מיילים מתוזמנים: 1. 2 בקשות ממתינות לאישור אוטומטי',
+      withQueued:
+        'אין בקשות שדורשות פעולה ממך. מיילים שממתינים לשליחה: 1. 2 בקשות ממתינות לאישור אוטומטי',
       oneEach: 'בקשה אחת ממתינה לך. בקשה אחת ממתינה לאישור אוטומטי',
     },
     capStatus: 'החשבון נוסף. המייל ממתין בגלל מגבלת המיילים',

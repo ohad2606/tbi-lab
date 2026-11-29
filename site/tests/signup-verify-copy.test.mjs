@@ -11,6 +11,12 @@ import { join, relative } from 'node:path';
 import { buildSite } from '../build.mjs';
 import { content } from '../content.mjs';
 import { VERIFY_TOKEN_TTL_MS } from '../../runtime/admin/signup/verify.ts';
+import {
+  VERIFY_ADDRESS_GAP_MS,
+  VERIFY_ADDRESS_WINDOW_MS,
+  VERIFY_PER_ADDRESS,
+  VERIFY_PER_RECORD,
+} from '../../runtime/admin/signup/verifyState.ts';
 
 const walk = (d) =>
   readdirSync(d)
@@ -280,5 +286,39 @@ describe('signupVerify copy: scope', () => {
         const ids = content[l].pages[page].sections.map((s) => s.id);
         for (const id of Object.keys(patch)) expect(ids, `${l}/${page}`).toContain(id);
       }
+  });
+});
+
+describe('asking for a new link: the limits are said where the person asks', () => {
+  const exact = {
+    en: 'we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up).',
+    he: 'אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת).',
+  };
+  it('the numbers in the words are the server limits', () => {
+    expect([
+      VERIFY_ADDRESS_GAP_MS / 60_000,
+      VERIFY_PER_ADDRESS,
+      VERIFY_ADDRESS_WINDOW_MS / 86_400_000,
+      VERIFY_PER_RECORD,
+    ]).toEqual([10, 3, 7, 5]);
+  });
+  const noPromise = { en: /we will send/i, he: /נשלח אליה/ };
+
+  it.each(['he', 'en'])('%s: the form note and the answer state them and promise no mail', (l) => {
+    const v = content[l].signupVerify;
+    for (const text of [v.resendNote, v.resultSentP]) {
+      expect(text.toLowerCase()).toContain(exact[l].toLowerCase());
+      expect(text).toContain('support@tbi-tech.net');
+      expect(text).not.toMatch(noPromise[l]);
+    }
+  });
+
+  it.each(['he', 'en'])('%s: the note is inside the resend form and describes its button', (l) => {
+    const h = html(on, l, 'signup');
+    const form = h.match(/<form id="vf-resend"[\s\S]*?<\/form>/)[0];
+    expect(form).toMatch(/<p class="hint-text" id="vf-resend-note">/);
+    expect(form.indexOf('id="vf-resend-note"')).toBeLessThan(form.indexOf('id="vf-resend-button"'));
+    expect(form).toMatch(/id="vf-resend-button"[^>]*aria-describedby="vf-resend-note"/);
+    expect(form).toContain('href="mailto:support@tbi-tech.net"');
   });
 });

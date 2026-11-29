@@ -119,10 +119,11 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
   'console.nav.signups': 'בקשות הצטרפות',
   'console.signups.heading': 'בקשות הצטרפות פתוחות',
   'console.signups.intro':
-    'אנשים שביקשו להצטרף, ובקשות שאושרו ועדיין לא נשלח להן מייל. אישור מוסיף את החשבון ושולח את מייל הפתיחה.',
+    'אנשים שביקשו להצטרף, ובקשות שאושרו ועדיין לא נשלח להן מייל. באישור ננסה להוסיף את החשבון ואז לשלוח את מייל הפתיחה, מיד או בהמשך.',
   'console.signups.count.one': 'בקשה אחת ממתינה לך',
   'console.signups.count.other': '{count} בקשות ממתינות לך',
-  'console.signups.count.queuedOnly': 'אין בקשות שדורשות פעולה ממך. מיילים מתוזמנים: {count}',
+  'console.signups.count.queuedOnly':
+    'אין בקשות שדורשות פעולה ממך. מיילים שממתינים לשליחה: {count}',
   'console.signups.count.held': 'מיילים מוחזקים: {count}',
   'console.signups.count.noAction': 'אין בקשות שדורשות פעולה ממך',
   'console.signups.count.auto.one': 'בקשה אחת ממתינה לאישור אוטומטי',
@@ -193,11 +194,11 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
   'console.signups.unconfirmed.counted': 'מופיעות תחת „כתובת המייל טרם אומתה”: {count}',
   'console.signups.confirmApprove.title': 'לאשר את הבקשה של {name}?',
   'console.signups.confirmApprove.unconfirmed':
-    'כתובת המייל טרם אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
+    'כתובת המייל טרם אומתה. באישור הבקשה ננסה בכל זאת להוסיף את החשבון, ואם יתווסף ננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.changed':
-    'הכתובת השתנתה, והכתובת הנוכחית לא אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
+    'הכתובת השתנתה, והכתובת הנוכחית לא אומתה. באישור הבקשה ננסה בכל זאת להוסיף את החשבון, ואם יתווסף ננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.unknown':
-    'לא הצלחנו לבדוק אם כתובת המייל אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
+    'לא הצלחנו לבדוק אם כתובת המייל אומתה. באישור הבקשה ננסה בכל זאת להוסיף את החשבון, ואם יתווסף ננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.ok': 'לאשר בכל זאת',
   'console.signups.safeguards.heading': 'אימות כתובות מייל ומגבלות דיוור',
   'console.signups.safeguards.verifyToday': 'מיילי אימות היום: {count} מתוך {limit}',
@@ -208,7 +209,7 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
     'מושהה: מתג העצירה עוצר את מיילי האימות ואת האישור האוטומטי.',
   'console.signups.safeguards.paused.no': 'לא מושהה.',
   'console.signups.safeguards.paused.unknown': 'מצב ההשהיה לא ידוע.',
-  'console.signups.sendAfter': 'המועד המוקדם ביותר לשליחת המייל: {time}',
+  'console.signups.sendAfter': 'המייל לא יישלח לפני: {time}. ייתכן שיישלח מאוחר יותר.',
   'console.signups.status.working': 'מבצע…',
   'console.signups.approve': 'אישור',
   'console.signups.reject': 'דחייה',
@@ -296,7 +297,7 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
   'console.signups.all.status.pending': 'ממתינה להחלטה',
   'console.signups.all.status.approved': 'אושרה, טרם הושלמה',
   'console.signups.all.status.rejected': 'נדחתה',
-  'console.signups.all.status.email_queued': 'המייל מתוזמן',
+  'console.signups.all.status.email_queued': 'המייל ממתין לשליחה',
   'console.signups.all.status.email_held': 'המייל מוחזק',
   'console.signups.all.status.email_sent': 'המייל נשלח',
   'console.signups.all.status.email_failed': 'שליחת המייל נכשלה',

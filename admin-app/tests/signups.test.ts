@@ -179,10 +179,10 @@ describe('sign-up requests view logic', () => {
     expect(signupCountView([])).toEqual({ key: 'console.signups.count.other', count: 0 });
     const m = (c: string) => LOCALES.find((l) => l.code === c)!.messages as Record<string, string>;
     expect(m('en')['console.signups.count.queuedOnly']).toBe(
-      'No requests need your action. Scheduled emails: {count}',
+      'No requests need your action. Emails waiting to be sent: {count}',
     );
     expect(m('he')['console.signups.count.queuedOnly']).toBe(
-      'אין בקשות שדורשות פעולה ממך. מיילים מתוזמנים: {count}',
+      'אין בקשות שדורשות פעולה ממך. מיילים שממתינים לשליחה: {count}',
     );
   });
   const autoRow = (id: string, state = 'confirmed_queued', extra: object = {}): SignupRecord => ({

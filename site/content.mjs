@@ -242,9 +242,11 @@ const en = {
     resendH: 'Ask for a new link',
     resendButton: 'Send me a new link',
     resendSending: 'Sending your request for a new link…',
-    resultSentH: 'Check your email',
+    resultSentH: 'We received your request',
+    resendNote:
+      'Asking does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). Questions? Write to us at support@tbi-tech.net.',
     resultSentP:
-      'If a sign-up for this address is waiting for confirmation, we will send a new link to it. On busy days it may take longer.',
+      'This does not mean an email will be sent: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later. On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
     resultFailH: 'We could not send your request',
     resendUnavailable:
       'We cannot send a new link right now. Your request was not sent. Please try again in a little while.',
@@ -728,9 +730,11 @@ const he = {
     resendH: 'בקשת קישור חדש',
     resendButton: 'שלחו לי קישור חדש',
     resendSending: 'שולחים את הבקשה לקישור חדש…',
-    resultSentH: 'בדקו את תיבת המייל',
+    resultSentH: 'קיבלנו את הבקשה',
+    resendNote:
+      'לא כל בקשה מביאה לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
     resultSentP:
-      'אם יש הרשמה לכתובת הזו שמחכה לאישור, נשלח אליה קישור חדש. בימים עמוסים זה עלול לקחת יותר זמן.',
+      'זה לא אומר שיישלח מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך. בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
     resultFailH: 'לא הצלחנו לשלוח את הבקשה',
     resendUnavailable: 'אי אפשר לשלוח קישור חדש כרגע. הבקשה לא נשלחה. נסו שוב בעוד זמן קצר.',
     resendInvalid: 'הבקשה לקישור חדש לא התקבלה. בדקו את כתובת המייל ובקשו שוב.',
