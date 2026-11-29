@@ -69,7 +69,7 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.press('Shift+Tab');
     await expect(status).toHaveText(t.candidate);
     await page.keyboard.press('Enter');
-    await expect(status).toHaveText(t.done);
+    await expect(page.getByTestId('connection-status')).toHaveText(t.done);
 
     const doc = await waitForStoredProject(
       page,
@@ -196,7 +196,9 @@ async function twoWires(page: Page, lang: 'en' | 'he') {
     for (let i = 0; i < moves; i++) await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
-    await expect(status).toHaveText(TEXT[lang].done);
+    await expect(page.getByTestId('connection-status')).toHaveText(TEXT[lang].done);
+    // The wire is stored before the next one starts.
+    await waitForStoredProject(page, (d) => d.layout.wires.length === moves + 1, 'wire made');
     await page.keyboard.press('Escape');
     await expect(psu).toBeFocused();
   }
@@ -240,7 +242,7 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.press(']');
     await expect(status).toHaveText(t.sel(1));
     await page.keyboard.press('Delete');
-    await expect(status).toHaveText(t.removed);
+    await expect(page.getByTestId('connection-status')).toHaveText(t.removed);
     await waitForStoredProject(page, (d) => d.layout.wires.length === 1, 'one wire left');
     await page.keyboard.press('Control+z');
     await waitForStoredProject(page, (d) => d.layout.wires.length === 2, 'wire restored');

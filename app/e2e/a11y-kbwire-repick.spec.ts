@@ -9,7 +9,7 @@ import { createProject, waitForStoredProject } from './helpers.js';
 const TEXT = {
   en: {
     ends: /^Wire 1: .*PSU1.* to .+\. Choose the end to move/,
-    end2: /^End .?2.?: .+\. .?Enter.? chooses it\.$/,
+    end2: /^End .?2.?: .+\. .?Enter.? chooses it\.\s*$/,
     start: /^Moving end .?2.?, now at .+\. .?Tab.? chooses the new target/,
     candidate: /\d+ of \d+/,
     done: /^Wire 1 reconnected: .*PSU1.* to /,
@@ -18,7 +18,7 @@ const TEXT = {
   },
   he: {
     ends: /^חוט 1: .*PSU1.* אל .+\. בחרו את הקצה להזזה/,
-    end2: /^קצה .?2.?: .+\. .?Enter.? בוחר בו\.$/,
+    end2: /^קצה .?2.?: .+\. .?Enter.? בוחר בו\.\s*$/,
     start: /^מזיזים את קצה .?2.?, כעת ב-.+\. .?Tab.? בוחר יעד חדש/,
     candidate: /\d+ מתוך \d+/,
     done: /^חוט 1 חובר מחדש: .*PSU1.* אל /,
@@ -36,7 +36,7 @@ async function oneWire(page: Page, lang: 'en' | 'he') {
   await page.keyboard.press('w');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  await expect(status).toHaveText(/./);
+  await expect(page.getByTestId('connection-status')).toHaveText(/./);
   await page.keyboard.press('Escape');
   await expect(psu).toBeFocused();
   const doc = await waitForStoredProject(page, (d) => d.layout.wires.length === 1, 'one wire');
@@ -68,7 +68,7 @@ for (const lang of ['en', 'he'] as const) {
     await expect(page.locator('[data-kb-candidate="true"]')).toHaveCount(1);
     await expect(page.locator('.kb-ring')).toHaveCount(2); // moving end + candidate: visible
     await page.keyboard.press('Enter');
-    await expect(status).toHaveText(t.done);
+    await expect(page.getByTestId('connection-status')).toHaveText(t.done);
     expect(await inCanvas(page)).toBe(true);
 
     const moved = await waitForStoredProject(
