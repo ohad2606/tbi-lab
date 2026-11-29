@@ -42,6 +42,8 @@ export const g2IdleOnTime = (msFromAnswer: number, roundTripMs: number): boolean
   msFromAnswer + roundTripMs >= G2_IDLE_MS - G2_IDLE_TOLERANCE_MS &&
   msFromAnswer <= G2_IDLE_MS + G2_IDLE_TOLERANCE_MS;
 export const G2_QUEUED = 10;
+/** the host's session lease (leaseMs in runtime/host/config.ts; not overridden by the deployment) */
+export const G2_LEASE_MS = 30_000;
 /** Index of the extra Free identity the pause drill uses: neither live nor queued. */
 export const G2_PAUSE_PROBE = G2_FREE_LIVE + G2_QUEUED;
 export const g2FreeUsers = (run: string): string[] =>
@@ -134,7 +136,8 @@ export const G2_METRICS = [
   'unconfirmedCreates', 'unresolvedBuilds', 'deleteFailures', 'maxUnitCurrentRatio',
   'maxSampleGapMs', 'lockUnknown', 'idleStreamEnded', 'heldStreamOpenMs', 'heldStreamOk',
   'queueFullPaidNeeded', 'queueFullPaidGiven', 'queueFullPaidAccepted', 'queueFullPaidStatus',
-  'idleRunRoundTripMs', 'abandonRoundTripMs', 'leaseReadFailures',
+  'idleRunRoundTripMs', 'abandonRoundTripMs', 'leaseReadFailures', 'leaseMaxUnreadMs',
+  'leaseExpiredEnds', 'sessionsVanished', 'endDeleteFailures',
 ] as const; // prettier-ignore
 export const G2_FLAGS = ['dec32'] as const;
 export const G2_FAILURES = [
@@ -155,6 +158,10 @@ export const G2_FAILURES = [
   'sample_gap',
   'round_trip_too_long',
   'cleanup_threw',
+  'lease_unproven',
+  'lease_expired_end',
+  'session_vanished',
+  'end_delete_failed',
 ] as const;
 export type G2Failure = (typeof G2_FAILURES)[number];
 /** the failure codes that say clean-up (or its G7 counts) failed */
@@ -234,6 +241,8 @@ const G2_PASS_NEEDS: [G2Metric, (v: number, m: NonNullable<G2Progress['metrics']
   ['journalBad', none],
   ['journalUnparsable', none],
   ['secretLeaks', none],
+  // single failed reads are harmless; a gap of a whole lease means a session may have lapsed unseen
+  ['leaseMaxUnreadMs', (v) => v < G2_LEASE_MS],
 ];
 
 /** PASSED needs these first; each group has its own error text. Without a check: presence only. */

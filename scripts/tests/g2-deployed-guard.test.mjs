@@ -124,6 +124,7 @@ const passedRun = {
   journalBad: 0,
   journalUnparsable: 0,
   secretLeaks: 0,
+  leaseMaxUnreadMs: 10_000,
 };
 
 describe('g2-deployed drill helpers', () => {
@@ -623,5 +624,48 @@ describe('install.sh staging has no default runtime', () => {
     const refusal = text.indexOf('if [[ -z "$RUNTIME" && "$uninstall" != "--uninstall" ]]; then');
     expect(refusal).toBeGreaterThan(0);
     expect(refusal).toBeLessThan(text.indexOf('sudo '));
+  });
+});
+
+describe('hidden session losses block PASSED', () => {
+  const p = (o) => ({
+    instance: 'tbi-s8',
+    phase: 'verdict',
+    seconds: 1,
+    admitted: [],
+    builds: [],
+    promotedPositions: [],
+    samples: [],
+    metrics: {
+      ...passedRun,
+      buildsSucceeded: 2,
+      buildsRefused: 0,
+      idleStreamEnded: 1,
+      heldStreamOpenMs: 400_000,
+      heldStreamOk: 1,
+      ...o,
+    },
+  });
+  it('failed lease reads are reported; PASSED while the lease stayed proven', () => {
+    const report = g2Report(p({ leaseReadFailures: 3 }), 'PASSED');
+    expect(report.metrics).toMatchObject({ leaseReadFailures: 3, leaseMaxUnreadMs: 10_000 });
+  });
+  it('an unread gap of the whole lease refuses PASSED', () => {
+    expect(() => g2Report(p({ leaseMaxUnreadMs: 30_000 }), 'PASSED')).toThrow(
+      'needs leaseMaxUnreadMs',
+    );
+  });
+  it.each(['lease_unproven', 'lease_expired_end', 'session_vanished', 'end_delete_failed'])(
+    '%s is a listed failure that refuses PASSED',
+    (code) => {
+      const run = p();
+      g2Fail(run, code);
+      expect(() => g2Report(run, 'PASSED')).toThrow('recorded failure');
+      expect(g2FailedReport(run).failures).toEqual([code]);
+    },
+  );
+  it('their counts are reportable metrics', () => {
+    const o = { leaseExpiredEnds: 1, sessionsVanished: 1, endDeleteFailures: 1 };
+    expect(g2FailedReport(p(o)).metrics).toMatchObject(o);
   });
 });

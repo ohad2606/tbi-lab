@@ -46,6 +46,9 @@
  * Reports (numbers and fixed codes only): $TBI_RUNTIME_HOME/results/g2-deployed-<run>[-FAILED].json.
  * A run that reached its end without passing says why in `passRefusal` (codes and metric names), with
  * `failedPhase` = the first failure's phase, else `clean-up` (it failed) or `verdict`.
+ * Session losses fail the run: `lease_expired_end`, `session_vanished` (404, end never seen, no own
+ * DELETE), `end_delete_failed` (cooldown/A1 DELETE) and `lease_unproven` (a session without a good
+ * read for a whole lease; single failed reads are only counted, `leaseReadFailures`).
  * Capacity A1 (only with TBI_G2_A1=1, g2-metrics.ts): 1 Hz unprivileged cgroup reads for the whole
  * run and, after step 9, labelled rounds (delay solo, busy loop solo, 3 + 3 together; 120 s each,
  * up to about 35 min more). They add the report field `a1`; an unfinished round is `a1.status:
@@ -89,6 +92,7 @@ import {
   pollUntil,
   G2_ENV,
   G2_FREE_LIVE,
+  G2_LEASE_MS,
   G2_PAUSE_PROBE,
   G2_PAUSE_REMOVAL_MS,
   G2_PREVIEW,
@@ -279,6 +283,18 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
       let pauseCreated = false;
       let stopped = false;
       const auth = (m: Mine) => as(m.user, { authorization: `Bearer ${m.token}` });
+      const ends = L.g2SessionEnds<Mine>();
+      /** the one status read of an own session: records how it ended */
+      const readSession = async (m: Mine) => {
+        const r = await json(await call(`${HOST}/sessions/${m.id}`, { headers: auth(m) }));
+        const seen = ends.observe(m, r.status, r.body, ending.has(m.id));
+        if (seen.code) {
+          const count = seen.code === 'session_vanished' ? 'sessionsVanished' : 'leaseExpiredEnds';
+          metrics[count] = (metrics[count] ?? 0) + 1;
+          fail(seen.code);
+        }
+        return { status: r.status, body: seen.body };
+      };
       const health = async () =>
         (await json(await call(`${HEALTH}/health`))).body.capacity as L.G2Capacity;
 
@@ -359,14 +375,8 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           Promise.allSettled([...inflight]),
           new Promise((r) => setTimeout(r, 60_000).unref()),
         ]);
-        const drop = async (url: string, headers: Record<string, string>) => {
-          try {
-            const r = await call(url, { method: 'DELETE', headers });
-            return r.ok || r.status === 404;
-          } catch {
-            return false;
-          }
-        };
+        const drop = (url: string, headers: Record<string, string>) =>
+          L.g2DeleteOk(() => call(url, { method: 'DELETE', headers }));
         // tickets first, so a freed seat is not taken by one of our own waiters
         const cancelled = await Promise.all(
           tickets.map((t) =>
@@ -375,7 +385,11 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         );
         // until here the sessions stayed leased, so none lapses while we wait above
         await lease?.stop();
-        if (lease) metrics.leaseReadFailures = lease.failures();
+        if (lease) {
+          metrics.leaseReadFailures = lease.failures();
+          metrics.leaseMaxUnreadMs = Math.round(lease.maxUnreadMs());
+          if (metrics.leaseMaxUnreadMs >= G2_LEASE_MS) fail('lease_unproven');
+        }
         const deleted = await Promise.all(
           mine.map((m) => (ending.add(m.id), drop(`${HOST}/sessions/${m.id}`, auth(m)))),
         );
@@ -675,8 +689,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
               headers: as(user, { 'tbi-queue-ticket': ticket }),
             })
           ).status;
-        const statusOf = async (m: Mine) =>
-          (await json(await call(`${HOST}/sessions/${m.id}`, { headers: auth(m) }))).body;
+        const statusOf = async (m: Mine) => (await readSession(m)).body;
         const stateOf = async (m: Mine) => (await statusOf(m)).state as string;
         const isEnded = (s: string) => s === 'ended' || s === 'failed';
         /** One pass: own live Free count and host live; throws on a breach (explicit failure). */
@@ -699,9 +712,16 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
           );
         };
 
-        const endSession = (m: Mine) => {
+        // a DELETE that fails lets the session lapse, which later looks like an emptied seat
+        const endSession = async (m: Mine) => {
           ending.add(m.id);
-          return call(`${HOST}/sessions/${m.id}`, { method: 'DELETE', headers: auth(m) });
+          const ok = await L.g2DeleteOk(() =>
+            call(`${HOST}/sessions/${m.id}`, { method: 'DELETE', headers: auth(m) }),
+          );
+          // after an abort the clean-up is deleting (and counting) these itself
+          if (ok || abort.signal.aborted) return;
+          metrics.endDeleteFailures = (metrics.endDeleteFailures ?? 0) + 1;
+          fail('end_delete_failed');
         };
         // from the first session to clean-up: creates can outlast the lease of earlier sessions
         const over = new Set<Mine>();
@@ -709,11 +729,12 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
         lease = L.g2LeaseKeeper(
           () => mine.filter((m) => !over.has(m) && !ending.has(m.id)),
           async (m) => {
-            const r = await json(await call(`${HOST}/sessions/${m.id}`, { headers: auth(m) }));
-            // ended or already dropped by the host: nothing left to renew; the drills judge it
-            if (r.status === 404 || isEnded(r.body.state)) over.add(m);
+            const r = await readSession(m);
+            // ended or already dropped by the host: nothing left to renew
+            if (isEnded(r.body.state)) over.add(m);
             else if (r.status !== 200) throw new Error(`lease read answered ${r.status}`);
           },
+          { since: (m) => m.createdMs },
         );
 
         // ---- 2. admission
