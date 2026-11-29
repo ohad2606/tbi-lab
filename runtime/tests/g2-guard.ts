@@ -29,6 +29,18 @@ export const G2_PREVIEW = 2;
 /** DEC-31: the idle limit the instance must report, and the allowed error of its end */
 export const G2_IDLE_MS = 300_000;
 export const G2_IDLE_TOLERANCE_MS = 2000;
+/** the longest request round trip a timing verdict may be widened by; above it the verdict fails */
+export const G2_MAX_ROUND_TRIP_MS = 10_000;
+export const g2RoundTripOk = (ms: number): boolean => ms >= 0 && ms <= G2_MAX_ROUND_TRIP_MS;
+/**
+ * Idle end of the silent session. The host started its clock between sending `run` and its answer:
+ * `msFromAnswer` (from the after-stamp) judges the upper bound, and adding the round trip (from the
+ * before-stamp) the lower one.
+ */
+export const g2IdleOnTime = (msFromAnswer: number, roundTripMs: number): boolean =>
+  g2RoundTripOk(roundTripMs) &&
+  msFromAnswer + roundTripMs >= G2_IDLE_MS - G2_IDLE_TOLERANCE_MS &&
+  msFromAnswer <= G2_IDLE_MS + G2_IDLE_TOLERANCE_MS;
 export const G2_QUEUED = 10;
 /** Index of the extra Free identity the pause drill uses: neither live nor queued. */
 export const G2_PAUSE_PROBE = G2_FREE_LIVE + G2_QUEUED;
@@ -122,6 +134,7 @@ export const G2_METRICS = [
   'unconfirmedCreates', 'unresolvedBuilds', 'deleteFailures', 'maxUnitCurrentRatio',
   'maxSampleGapMs', 'lockUnknown', 'idleStreamEnded', 'heldStreamOpenMs', 'heldStreamOk',
   'queueFullPaidNeeded', 'queueFullPaidGiven', 'queueFullPaidAccepted', 'queueFullPaidStatus',
+  'idleRunRoundTripMs', 'abandonRoundTripMs',
 ] as const; // prettier-ignore
 export const G2_FLAGS = ['dec32'] as const;
 export const G2_FAILURES = [
@@ -140,6 +153,8 @@ export const G2_FAILURES = [
   'load_above_2x_cpus',
   'sampler_blind',
   'sample_gap',
+  'round_trip_too_long',
+  'cleanup_threw',
 ] as const;
 export type G2Failure = (typeof G2_FAILURES)[number];
 /** the failure codes that say clean-up (or its G7 counts) failed */
@@ -151,6 +166,7 @@ const G2_CLEANUP_FAILURES: readonly string[] = [
   'journal_counts',
   'journal_unreadable',
   'secret_in_journal',
+  'cleanup_threw',
 ] satisfies G2Failure[];
 
 /** Record a failure code, and where the first one outside clean-up happened. */
@@ -190,11 +206,13 @@ const measured = () => true;
  * (finite) and holding the value of a passed run. The harness asserts or records these itself; a
  * step that was skipped or lost its failure code must not pass silently.
  */
-const G2_PASS_NEEDS: [G2Metric, (v: number) => boolean][] = [
+const G2_PASS_NEEDS: [G2Metric, (v: number, m: NonNullable<G2Progress['metrics']>) => boolean][] = [
   ['buildsFailed', none],
   ['buildsLost', none],
   ['minLiveDuringBuilds', (v) => v >= G2_FREE_LIVE + G2_PREVIEW],
-  ['idleEndMs', (v) => Math.abs(v - G2_IDLE_MS) <= G2_IDLE_TOLERANCE_MS],
+  // an absent or refused round trip widens nothing, and is refused by its own line
+  ['idleEndMs', (v, { idleRunRoundTripMs: rt = 0 }) => g2IdleOnTime(v, g2RoundTripOk(rt) ? rt : 0)],
+  ['idleRunRoundTripMs', g2RoundTripOk],
   ['idlePromotionMs', measured],
   ['queueFullAccepted', measured],
   ['queueFullStatus', (v) => v === 429],
@@ -234,10 +252,10 @@ const G2_PASS_FIRST: [string, [G2Metric, ((v: number) => boolean)?][]][] = [
 function g2PassProblem(p: G2Progress): { error: string; refusal: G2PassRefusal } | undefined {
   const refusal: G2PassRefusal = { codes: [], missing: [], refused: [] };
   const errors: string[] = [];
-  const need = (name: G2Metric, holds: (v: number) => boolean, error: string) => {
+  const need = (name: G2Metric, holds: (typeof G2_PASS_NEEDS)[number][1], error: string) => {
     const v = p.metrics?.[name];
     const missing = v === undefined || !Number.isFinite(v);
-    if (!missing && holds(v)) return;
+    if (!missing && holds(v, p.metrics!)) return;
     (missing ? refusal.missing : refusal.refused).push(name);
     errors.push(error);
   };
@@ -397,11 +415,18 @@ export function g2Decision(
 
 /**
  * Runs `step`, then `always`, also when `step` rejects (the rejection is passed on): a clean-up
- * that throws must not leave the run without its FAILED report.
+ * that throws must not leave the run without its FAILED report, which then says `cleanup_threw`.
  */
-export async function g2ThenAlways(step: () => Promise<void>, always: () => void): Promise<void> {
+export async function g2ThenAlways(
+  p: G2Progress,
+  step: () => Promise<void>,
+  always: () => void,
+): Promise<void> {
   try {
     await step();
+  } catch (e) {
+    g2Fail(p, 'cleanup_threw');
+    throw e;
   } finally {
     always();
   }

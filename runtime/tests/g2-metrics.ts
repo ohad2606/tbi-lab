@@ -574,11 +574,8 @@ export async function g2A1Measure<S extends { id: string }>(
     await h.sleep(h.cooldownMs + 5000);
     h.setPhase(phase);
     const open = new Set<S>();
-    for (const [i, type] of runs)
-      open.add(await h.create(i, shas.get(`${i} ${type}`)!, [type, round]));
     // status reads renew the lease; each session ends at its own lifetime
-    const until = h.now() + h.waitMs;
-    while (open.size && h.now() < until) {
+    const readOpen = async () => {
       for (const session of open) {
         const s = await h.status(session);
         rec.pace(session.id, {
@@ -588,6 +585,15 @@ export async function g2A1Measure<S extends { id: string }>(
         });
         if (s.ended) open.delete(session);
       }
+    };
+    for (const [i, type] of runs) {
+      // the earlier sessions must not lose their lease while the later ones are created
+      await readOpen();
+      open.add(await h.create(i, shas.get(`${i} ${type}`)!, [type, round]));
+    }
+    const until = h.now() + h.waitMs;
+    while (open.size && h.now() < until) {
+      await readOpen();
       await h.sleep(5000);
     }
     if (open.size) throw new Error('A1 sessions still live after their lifetime');

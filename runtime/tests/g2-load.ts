@@ -9,6 +9,8 @@ import {
   G2_FREE_LIVE,
   G2_IDLE_MS,
   G2_IDLE_TOLERANCE_MS,
+  g2IdleOnTime,
+  g2RoundTripOk,
   G2_PAUSE_PROBE,
   G2_PREVIEW,
   G2_STAGING,
@@ -474,8 +476,17 @@ export async function g2FillQueue(
 export const g2MayStart = (history: number[], nowMs: number): boolean =>
   history.filter((t) => nowMs - t < G2_START_RATE.windowMs).length < G2_START_RATE.count;
 
-export const g2IdleOnTime = (ms: number): boolean =>
-  Math.abs(ms - G2_IDLE_MS) <= G2_IDLE_TOLERANCE_MS;
+export { g2IdleOnTime, g2RoundTripOk };
+
+/**
+ * An abandoned waiter may not leave before vanishMs (2 s tolerance), counted from before its join
+ * request was sent: `msFromAnswer` plus that round trip. A refused round trip fails.
+ */
+export const g2AbandonNotEarly = (
+  msFromAnswer: number,
+  roundTripMs: number,
+  vanishMs: number,
+): boolean => g2RoundTripOk(roundTripMs) && msFromAnswer + roundTripMs >= vanishMs - 2000;
 
 /**
  * Follows a session's event stream the way a left-open tab holds it: consumes it, and records the
