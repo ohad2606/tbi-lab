@@ -231,7 +231,7 @@ export function ThreeView() {
   const holds = useMemo(() => createHolds((id, on) => pressControl(store, id, on)), [store]);
   // Where a key hold started, so that it ends if that element leaves.
   const keyEl = useRef<Element | null>(null);
-  const [toggleSaid, announceToggle] = useAnnounce();
+  const [toggleSaid, announceToggle, clearToggleSaid] = useAnnounce();
   const releaseHeld = () => {
     const h = held.current;
     if (!h) return;
@@ -281,6 +281,7 @@ export function ThreeView() {
     e.preventDefault();
     down.current = null;
     if (hit.control === 'toggle') {
+      clearToggleSaid();
       toggleControl(store, doc, hit.id);
       return;
     }
@@ -359,6 +360,8 @@ export function ThreeView() {
     if (held.current && held.current.el !== host.current) releaseHeld();
     if (keyEl.current && keyEl.current !== host.current) releaseKeys();
   }, [control?.id, status]);
+  // An earlier "closed" / "open" must not stay readable after the selection or the run changes.
+  useEffect(() => clearToggleSaid(), [selectedId, running]);
   if (!doc) return null;
   const controlLabel =
     control &&
@@ -470,7 +473,8 @@ export function ThreeView() {
             // Focus is on the view, not on a switch: the new state is said.
             else if (toggleControl(store, doc, control.id)) {
               const state = toggledStateKey(store.state.doc!, control.id);
-              if (state)
+              // A refused edit (read-only project) changes nothing: nothing to say.
+              if (state && state !== toggledStateKey(doc, control.id))
                 announceToggle(
                   t('canvas.partToggled', { id: isolateLtr(control.id), state: t(state) }),
                 );
@@ -520,7 +524,10 @@ export function ThreeView() {
           aria-disabled={!running}
           aria-label={running ? controlLabel! : `${controlLabel} ${t('view3d.control.stopped')}`}
           onClick={(e) => {
-            if (control.kind === 'toggle' && running) toggleControl(store, doc, control.id);
+            if (control.kind === 'toggle' && running) {
+              clearToggleSaid();
+              toggleControl(store, doc, control.id);
+            }
             e.preventDefault();
           }}
           onKeyDown={(e) => {

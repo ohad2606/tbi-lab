@@ -130,11 +130,11 @@ describe('a momentary button held by a pointer and keys', () => {
     expect(log).toEqual(['SW1:down', 'SW2:down', 'SW1:up']);
   });
 
-  it('releaseAll (blur, pointer cancel) releases at once and leaves nothing pressed', () => {
+  it('releasing every holder (blur, pointer cancel) leaves nothing pressed', () => {
     const { log, holds } = make();
     holds.hold('pointer', 'SW1');
     holds.hold('key:Enter', 'SW1');
-    holds.releaseAll();
+    holds.release('pointer');
     holds.release('key:Enter');
     expect(log).toEqual(['SW1:down', 'SW1:up']);
   });

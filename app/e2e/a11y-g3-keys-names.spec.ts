@@ -4,6 +4,8 @@
  * pointer holding it lets go.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { en } from '../src/i18n/messages.en.js';
+import { he } from '../src/i18n/messages.he.js';
 import { component, goToProjects } from './helpers.js';
 
 test.beforeEach(async ({ page }) => {
@@ -142,3 +144,20 @@ test('3D: a held button is released only when every holder lets go; blur release
   await released();
   await page.keyboard.up('Space');
 });
+
+for (const lang of ['en', 'he'] as const) {
+  test(`${lang}: the motion sensor's name carries its state and follows a toggle`, async ({
+    page,
+  }) => {
+    await open(page, 'esp32-motion-relay', lang);
+    const pir = component(page, 'U2');
+    const m = lang === 'en' ? en : he;
+    const before = (await pir.getAttribute('data-motion')) === 'true';
+    const word = (on: boolean) => m[on ? 'switch.state.motion' : 'switch.state.noMotion'];
+    await expect(pir).toHaveAttribute('aria-label', new RegExp(`, ${word(before)}(,|$)`));
+    await pir.focus();
+    await page.keyboard.press('Enter');
+    await expect(pir).toHaveAttribute('data-motion', String(!before));
+    await expect(pir).toHaveAttribute('aria-label', new RegExp(`, ${word(!before)}(,|$)`));
+  });
+}

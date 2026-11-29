@@ -2300,6 +2300,11 @@ function ComponentView({
       : c.type === 'component.push_button'
         ? t(symbolState.pressed ? 'switch.state.pressed' : 'switch.state.released')
         : '';
+  // The motion sensor's state is part of its name only (nothing extra is drawn).
+  const motionState =
+    c.type === 'sensor.pir_hc_sr501'
+      ? t(symbolState.motion ? 'switch.state.motion' : 'switch.state.noMotion')
+      : '';
   const p = doc.layout.components[c.id]!;
   const box = componentBox(doc, c);
   const cx = (box.minX + box.maxX) / 2;
@@ -2334,7 +2339,9 @@ function ComponentView({
       tabindex={0}
       role="button"
       aria-current={current ? 'true' : undefined}
-      aria-label={[label, values, switchState, screen, selectionState].filter(Boolean).join(', ')}
+      aria-label={[label, values, switchState, motionState, screen, selectionState]
+        .filter(Boolean)
+        .join(', ')}
       data-closed={c.type === 'component.toggle_switch' ? String(symbolState.closed) : undefined}
       data-pressed={c.type === 'component.push_button' ? String(symbolState.pressed) : undefined}
       data-energized={c.type === 'component.relay' ? String(!!symbolState.energized) : undefined}
