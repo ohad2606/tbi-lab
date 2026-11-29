@@ -114,6 +114,7 @@ export const he: Record<MessageKey, string> = {
   'canvas.hint.running':
     'הסימולציה פועלת: בחרו [[component]] כדי לראות את ערכיו. עצרו כדי לשנות את המעגל.',
   'canvas.componentLabel': '{ref}, {type}',
+  'canvas.partToggled': '{id}, המצב: {state}.',
   'canvas.junctionLabel': '[[junction]] {id}',
   'canvas.partSelected': 'הרכיב {id} נבחר. ההגדרות שלו נמצאות בחלונית המאפיינים.',
 
@@ -703,6 +704,8 @@ export const he: Record<MessageKey, string> = {
   'switch.state.open': 'פתוח',
   'switch.state.pressed': 'לחוץ',
   'switch.state.released': 'משוחרר',
+  'switch.state.motion': 'יש תנועה',
+  'switch.state.noMotion': 'אין תנועה',
   'switch.button.hint':
     'בזמן ריצה, החזיקו את ה[[pushButton]] במשטח השרטוט, או החזיקו רווח או Enter כשהוא בפוקוס. מצב הלחיצה לעולם אינו נשמר.',
   'switch.toggle.hint':
@@ -2445,6 +2448,10 @@ export const he: Record<MessageKey, string> = {
   'shortcut.help.when': 'לא בזמן הקלדה בשדה או בעורך הקוד',
   'shortcut.cancelPlace.action': 'ביטול הנחת רכיב',
   'shortcut.cancelPlace.when': 'כשרכיב מהפלטה מוכן להנחה',
+  'shortcut.partEnter.action':
+    'פעולה על הרכיב שבמיקוד: [[toggleSwitch]] או חיישן תנועה משנים מצב; [[pushButton]] בזמן ריצה מוחזק עד לשחרור המקש; כל רכיב אחר, [[pushButton]] כשהסימולציה עצורה, או מתג או חיישן בפרויקט לקריאה בלבד, נבחרים, וההגדרות שלהם בחלונית המאפיינים',
+  'shortcut.partEnter.when':
+    'רכיב במיקוד; בלי Shift, ‏Ctrl/Cmd או Alt; לא בזמן הנחת רכיב, חיווט במקלדת, בחירה של כמה פריטים (אז Enter מוסיף או מסיר את הרכיב) או כשכלי נקודת המדידה פעיל (אז Enter מודד)',
   'shortcut.pinMode.action': 'התחלת חיווט מהרכיב הממוקד: בחירת אחד הפינים שלו',
   'shortcut.pinMode.when':
     'רכיב ממוקד; לא בזמן הרצה; לא כשכלי נקודת המדידה פעיל (אז W רק מגיע לפינים למדידה)',
@@ -2477,9 +2484,9 @@ export const he: Record<MessageKey, string> = {
   'shortcut.zoomOut.when': 'תצוגת המעגל',
   'shortcut.fit.action': 'התאמת כל המעגל לתצוגה (המקש במקום של F בכל פריסת מקלדת)',
   'shortcut.fit.when': 'תצוגת המעגל',
-  'shortcut.toggleSwitch.action': 'הפעלה או כיבוי של המתג',
+  'shortcut.toggleSwitch.action': 'הפעלה או כיבוי של מתג או חיישן תנועה, או החזקת [[pushButton]]',
   'shortcut.toggleSwitch.when':
-    'מתג ממוקד; הסימולציה רצה; לא כשכלי נקודת המדידה פעיל (אז Space מודד את המתג)',
+    'הרכיב במיקוד; שינוי מצב דורש פרויקט שאינו לקריאה בלבד, החזקה דורשת סימולציה רצה; לא כשכלי נקודת המדידה פעיל (אז Space מודד את הרכיב)',
   'shortcut.pinNext.action': 'הפין הבא ברכיב',
   'shortcut.pinNext.when': 'מצב פינים',
   'shortcut.pinPrev.action': 'הפין הקודם ברכיב',
