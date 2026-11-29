@@ -212,7 +212,7 @@ export const consoleEn = {
     'Paused: the kill switch stops confirmation emails and automatic approval.',
   'console.signups.safeguards.paused.no': 'Not paused.',
   'console.signups.safeguards.paused.unknown': 'Pause state is unknown.',
-  'console.signups.sendAfter': 'Email scheduled for {time}',
+  'console.signups.sendAfter': 'Earliest email send time: {time}',
   'console.signups.status.working': 'Working on it…',
   'console.signups.approve': 'Approve',
   'console.signups.reject': 'Reject',
@@ -229,9 +229,9 @@ export const consoleEn = {
   'console.signups.done.approve.email_not_resent':
     'The account of {name} exists. The email was not sent again.',
   'console.signups.done.approve.email_queued':
-    'Approved {name}: the account was added. The email is scheduled and will be sent when quiet hours end.',
+    'Approved {name}: the account was added. The email has not been sent yet. It is due after quiet hours; if it cannot be sent then, the request stays in the list.',
   'console.signups.done.resend.email_queued':
-    'The email to {name} is scheduled and will be sent when quiet hours end.',
+    'The email to {name} has not been sent yet. It is due after quiet hours; if it cannot be sent then, the request stays in the list.',
   'console.signups.done.approve.email_queued_cap':
     'Approved {name}: the account was added. The email waits because of the email limit and is normally sent automatically later.',
   'console.signups.done.approve.email_queued_wait':

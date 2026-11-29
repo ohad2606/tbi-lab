@@ -208,7 +208,7 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
     'מושהה: מתג העצירה עוצר את מיילי האימות ואת האישור האוטומטי.',
   'console.signups.safeguards.paused.no': 'לא מושהה.',
   'console.signups.safeguards.paused.unknown': 'מצב ההשהיה לא ידוע.',
-  'console.signups.sendAfter': 'המייל מתוזמן ל-{time}',
+  'console.signups.sendAfter': 'המועד המוקדם ביותר לשליחת המייל: {time}',
   'console.signups.status.working': 'מבצע…',
   'console.signups.approve': 'אישור',
   'console.signups.reject': 'דחייה',
@@ -223,8 +223,9 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
   'console.signups.done.approve.already_done': 'הבקשה של {name} כבר אושרה קודם.',
   'console.signups.done.approve.email_not_resent': 'החשבון של {name} קיים. המייל לא נשלח שוב.',
   'console.signups.done.approve.email_queued':
-    'הבקשה של {name} אושרה: החשבון נוסף. המייל מתוזמן ויישלח בתום שעות השקט.',
-  'console.signups.done.resend.email_queued': 'המייל אל {name} מתוזמן ויישלח בתום שעות השקט.',
+    'הבקשה של {name} אושרה: החשבון נוסף. המייל עדיין לא נשלח. מועד השליחה הוא אחרי שעות השקט; אם לא יהיה אפשר לשלוח אותו אז, הבקשה תישאר ברשימה.',
+  'console.signups.done.resend.email_queued':
+    'המייל אל {name} עדיין לא נשלח. מועד השליחה הוא אחרי שעות השקט; אם לא יהיה אפשר לשלוח אותו אז, הבקשה תישאר ברשימה.',
   'console.signups.done.approve.email_queued_cap':
     'הבקשה של {name} אושרה: החשבון נוסף. המייל ממתין בגלל מגבלת המיילים, ובדרך כלל הוא נשלח אוטומטית בהמשך.',
   'console.signups.done.approve.email_queued_wait':
