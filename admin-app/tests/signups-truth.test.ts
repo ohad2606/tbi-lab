@@ -148,6 +148,32 @@ describe('quiet hours only when the record proves it', () => {
       for (const t of text(key))
         expect(t).not.toMatch(/will be sent|quiet hours|יישלח|שעות השקט|MISSING/);
   });
+  it('the quiet-hours texts say not sent yet and promise no send (limit or failure at drain)', () => {
+    for (const action of ['approve', 'resend']) {
+      const [en, he] = text(`console.signups.done.${action}.email_queued`);
+      expect(en).toContain('has not been sent yet');
+      expect(en).toContain('quiet hours');
+      expect(en).toContain('if it cannot be sent then, the request stays in the list');
+      expect(he).toContain('עדיין לא נשלח');
+      expect(he).toContain('שעות השקט');
+      expect(he).toContain('אם לא יהיה אפשר לשלוח אותו אז, הבקשה תישאר ברשימה');
+      for (const t of [en, he]) expect(t).not.toMatch(/will be sent|ויישלח|MISSING/);
+    }
+  });
+  it('the row send time is the earliest one, not a promised one', () => {
+    // runtime service.ts drainEmails: never before emailSendAfter; later is possible.
+    expect(text('console.signups.sendAfter')).toEqual([
+      'Earliest email send time: {time}',
+      'המועד המוקדם ביותר לשליחת המייל: {time}',
+    ]);
+  });
+  it('the unconfirmed-address warning promises no immediate send', () => {
+    for (const state of ['unconfirmed', 'changed', 'unknown']) {
+      const [en, he] = text(`console.signups.confirmApprove.${state}`);
+      expect(en).toContain('tries to email this address, now or later');
+      expect(he).toContain('מיד או בהמשך');
+    }
+  });
   it('delete failures name the refresh button verbatim', () => {
     for (const key of [
       'console.signups.delete.failed.server',
