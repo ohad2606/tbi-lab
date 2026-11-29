@@ -8,7 +8,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { lstat, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, type Stats } from 'node:fs';
 import { join } from 'node:path';
 import { newRequestId, REQUEST_ID_RE } from '../common.js';
 import { errorClass } from './errors.js';
@@ -167,6 +167,14 @@ export const STORE_FILE_MAX_BYTES = 256 * 1024;
  */
 export const AUDIT_SCAN_MAX_BYTES = 16 * 1024 * 1024;
 const AUDIT_SCAN_CHUNK = 64 * 1024;
+/**
+ * Longest audit line the reader considers, in bytes without the newline (the writer's lines are
+ * about 100). A longer one is skipped and never held whole.
+ */
+export const AUDIT_LINE_MAX = 512;
+/** The writer's `time` word (`Date.toISOString`) and its only fifth word. */
+const AUDIT_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const AUDIT_ACTOR_TAGS: readonly string[] = ['actor=auto'];
 
 /** Thrown for a store file that is a link, special file, foreign-owned or oversize (class code). */
 export class StoreFileRefused extends Error {
@@ -175,12 +183,13 @@ export class StoreFileRefused extends Error {
   }
 }
 
-async function checkOpened(fh: FileHandle, maxBytes: number): Promise<void> {
+async function checkOpened(fh: FileHandle, maxBytes: number): Promise<Stats> {
   const st = await fh.stat();
   if (!st.isFile()) throw new StoreFileRefused('not_regular');
   const uid = process.getuid?.();
   if (uid !== undefined && st.uid !== uid) throw new StoreFileRefused('foreign_owner');
   if (st.size > maxBytes) throw new StoreFileRefused('too_large');
+  return st;
 }
 
 /** Reads a store file: see STORE_FILE_MAX_BYTES. A symlink fails with ELOOP, a FIFO is refused. */
@@ -230,26 +239,21 @@ const MARK_RE = /^[0-9a-f]{64}\.mark$/;
 const MARK_READ = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 const AUDIT_APPEND =
-  constants.O_WRONLY |
+  constants.O_RDWR |
   constants.O_APPEND |
   constants.O_CREAT |
   constants.O_NOFOLLOW |
   constants.O_NONBLOCK;
 
 /**
- * Whether the last byte of a non-empty file is a newline. False when it cannot be read (the
+ * Whether the last byte of a non-empty open file is a newline. False when it cannot be read (the
  * writer then adds one: a blank line is skipped by the reader, a glued line is lost).
  */
-async function endsWithNewline(path: string, size: number): Promise<boolean> {
+async function endsWithNewline(fh: FileHandle, size: number): Promise<boolean> {
   try {
-    const fh = await open(path, MARK_READ);
-    try {
-      const last = Buffer.alloc(1);
-      const { bytesRead } = await fh.read(last, 0, 1, size - 1);
-      return bytesRead === 1 && last[0] === 0x0a;
-    } finally {
-      await fh.close();
-    }
+    const last = Buffer.alloc(1);
+    const { bytesRead } = await fh.read(last, 0, 1, size - 1);
+    return bytesRead === 1 && last[0] === 0x0a;
   } catch {
     return false;
   }
@@ -550,7 +554,9 @@ export class PendingStore {
    * Append-only audit line: time, id, action, outcome class, and (BETA-G1, only when given) a
    * fixed actor tag such as `actor=auto`. No personal data. After a torn tail (an earlier full
    * disk or crash) the line starts on a new one. It counts only once fsynced: a throw means "not
-   * appended" for the caller. A symlink or other non-regular file is refused.
+   * appended" for the caller. One descriptor (no-follow, non-blocking, read + append) serves the
+   * check, the tail read and the write; a symlink, a non-regular file, a foreign owner or a log
+   * that cannot be opened for reading is refused before anything is written.
    */
   async audit(id: string, action: string, outcome: string, actor?: 'auto'): Promise<void> {
     const tag = actor ? ` actor=${actor}` : '';
@@ -559,10 +565,8 @@ export class PendingStore {
     const fh = await open(path, AUDIT_APPEND, 0o600);
     let size: number;
     try {
-      const s = await fh.stat();
-      if (!s.isFile()) throw new Error('audit_not_file');
-      size = s.size;
-      const torn = size > 0 && !(await endsWithNewline(path, size));
+      size = (await checkOpened(fh, Number.POSITIVE_INFINITY)).size;
+      const torn = size > 0 && !(await endsWithNewline(fh, size));
       await fh.writeFile(torn ? `\n${line}` : line, 'utf8');
       await fh.sync();
     } finally {
@@ -680,7 +684,8 @@ export class PendingStore {
    *                    (and `incomplete` if it still takes lines), so a retry re-runs the removal
    *                    and answers `deleted`. With the record GONE and an audit log that exists
    *                    but cannot be read, nothing is removed or audited (the history is unseen).
-   *                    With the record PRESENT the history is not read: it is removed as usual.
+   *                    With the record PRESENT the history is not scanned: it is removed as usual,
+   *                    if the log takes the `started` line (see `audit`).
    *
    * An account already added for the request is NOT touched (accounts.ts: disable).
    */
@@ -703,7 +708,8 @@ export class PendingStore {
         // A record present is known even if the history below cannot be read.
         known = existed;
         // BETA-G1: a present record is deleted whatever the history says, so its history is not
-        // read (an unreadable log never keeps a record); `deleted` still needs `delete ok` below.
+        // scanned; it still needs `delete started` (a log `audit` refuses keeps it) and `deleted`
+        // needs `delete ok` below.
         // A gone record answers only from a readable history (an unreadable one throws).
         stage = 'history';
         const last = existed ? undefined : await this.lastDeleteOutcome(id);
@@ -877,14 +883,14 @@ export class PendingStore {
 
   /**
    * The outcome (`ok`, or `incomplete` for `incomplete` and `started`; any other word is
-   * ignored) of the last audit line
-   * `<time> <id> delete <outcome>[ actor=...]`, if any. Only a missing log (ENOENT) is an empty
+   * ignored) of the last audit line of exactly the shape
+   * `<time> <id> delete <outcome>[ actor=auto]` and at most `AUDIT_LINE_MAX` bytes, if any. Only a missing log (ENOENT) is an empty
    * history; any other error throws, so a delete never answers from a history it cannot see:
    * a symlink (ELOOP), FIFO or other non-regular file, a foreign owner, EACCES, EIO.
    *
    * BETA-G1 precondition 5: one descriptor (no-follow, non-blocking, fstat regular + own uid),
-   * read backwards in 64 KiB chunks from the fstat size, partial lines carried over; the first
-   * matching line from the end decides. A last line without its newline (torn write, never
+   * read backwards in 64 KiB chunks from the fstat size, partial lines carried over up to the line
+   * cap (memory: one chunk plus the cap); the first matching line from the end decides. A last line without its newline (torn write, never
    * fsynced) is ignored. At most `AUDIT_SCAN_MAX_BYTES` are read: reaching that cap without a
    * match throws (fail closed: the caller answers `incomplete`), never "no history".
    */
@@ -899,13 +905,14 @@ export class PendingStore {
     try {
       // A directory: let the kernel name it (a read gives EISDIR, logged as that class).
       if ((await fh.stat()).isDirectory()) await fh.read(Buffer.alloc(1), 0, 1, 0);
-      await checkOpened(fh, Number.POSITIVE_INFINITY);
-      const size = (await fh.stat()).size;
+      const { size } = await checkOpened(fh, Number.POSITIVE_INFINITY);
       const cap = this.opts.auditScanMaxBytes ?? AUDIT_SCAN_MAX_BYTES;
       const floor = Math.max(0, size - cap);
       const decide = (l: string): 'ok' | 'incomplete' | undefined => {
         const w = l.split(' ');
-        if (w[1] !== id || w[2] !== 'delete') return undefined;
+        if (w.length !== 4 && !(w.length === 5 && AUDIT_ACTOR_TAGS.includes(w[4]!)))
+          return undefined;
+        if (!AUDIT_TIME_RE.test(w[0]!) || w[1] !== id || w[2] !== 'delete') return undefined;
         // `started` without a later `ok` is an open delete, the same as `incomplete`.
         if (w[3] === 'ok') return 'ok';
         if (w[3] === 'incomplete' || w[3] === 'started') return 'incomplete';
@@ -913,6 +920,8 @@ export class PendingStore {
       };
       // Bytes after the last newline seen so far (the start of a line that continues later).
       let carry = Buffer.alloc(0);
+      // That line is already longer than the cap: its bytes are dropped up to its start.
+      let overlong = false;
       // The bytes after the file's last newline are a torn line: dropped once it is found.
       let tornDropped = false;
       let pos = size;
@@ -926,22 +935,26 @@ export class PendingStore {
           got += bytesRead;
         }
         pos = start;
-        const data = Buffer.concat([buf, carry]);
+        const data = carry.length > 0 ? Buffer.concat([buf, carry]) : buf;
         let end = data.length;
         while (end > 0) {
           const nl = data.lastIndexOf(0x0a, end - 1);
           if (nl < 0) break;
           if (!tornDropped) tornDropped = true;
-          else {
+          else if (!overlong && end - nl - 1 <= AUDIT_LINE_MAX) {
             const r = decide(data.subarray(nl + 1, end).toString('utf8'));
             if (r) return r;
           }
+          overlong = false;
           end = nl;
         }
-        carry = data.subarray(0, end);
+        overlong ||= end > AUDIT_LINE_MAX;
+        // A copy, so the chunk itself is not retained.
+        carry = Buffer.from(data.subarray(0, overlong ? 0 : end));
       }
       // The first line of the file (complete only if the scan reached the start).
       if (floor > 0) throw new Error('audit_scan_cap');
+      // (Empty when it was over-long.)
       if (tornDropped && carry.length > 0) return decide(carry.toString('utf8'));
       return undefined;
     } finally {

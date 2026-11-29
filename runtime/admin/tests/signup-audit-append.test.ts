@@ -104,14 +104,16 @@ describe('audit append after a torn tail', () => {
     expect(await s.store.deleteNow(s.id)).toBe('already_deleted');
   });
 
-  it('a log that cannot be read (write only) still takes the line, on a line of its own', async () => {
+  // root opens a file whatever its mode.
+  it.skipIf(process.getuid?.() === 0)('a write-only log is refused: nothing appended', async () => {
     const s = await setup();
     writeFileSync(s.log, TORN, { mode: 0o600 });
     chmodSync(s.log, 0o200);
-    await s.store.audit(s.id, 'delete', 'started');
+    await expect(s.store.audit(s.id, 'delete', 'started')).rejects.toMatchObject({
+      code: 'EACCES',
+    });
     chmodSync(s.log, 0o600);
-    expect(s.text()).toContain(`${TORN}\n`);
-    expect(s.text()).toMatch(/ delete started\n$/);
+    expect(s.text()).toBe(TORN);
   });
 });
 
