@@ -14,6 +14,7 @@ import {
   g2FreeUsers,
   g2Report,
   g2ReportWriter,
+  g2ThenAlways,
   pollUntil,
   G2_FREE_LIVE,
   G2_PAID_DRILL,
@@ -482,5 +483,28 @@ describe('g2-deployed drill helpers', () => {
     });
     expect(Object.keys(report.metrics)).toEqual(['minMemAvailableMiB']);
     expect(JSON.stringify(report)).not.toContain('secret');
+  });
+});
+
+describe('the bail path writes its report whatever clean-up does', () => {
+  it('writes after a clean-up that succeeds, in that order', async () => {
+    const log = [];
+    await g2ThenAlways(
+      async () => void log.push('clean-up'),
+      () => log.push('report'),
+    );
+    expect(log).toEqual(['clean-up', 'report']);
+  });
+  it('still writes when clean-up rejects, and passes the rejection on', async () => {
+    const log = [];
+    await expect(
+      g2ThenAlways(
+        async () => {
+          throw new Error('clean-up broke');
+        },
+        () => log.push('report'),
+      ),
+    ).rejects.toThrow('clean-up broke');
+    expect(log).toEqual(['report']);
   });
 });

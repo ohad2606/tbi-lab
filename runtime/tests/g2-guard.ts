@@ -368,3 +368,15 @@ export function g2Decision(
     };
   return { kind: 'run', instance, previewUsers, payingUsers };
 }
+
+/**
+ * Runs `step`, then `always`, also when `step` rejects (the rejection is passed on): a clean-up
+ * that throws must not leave the run without its FAILED report.
+ */
+export async function g2ThenAlways(step: () => Promise<void>, always: () => void): Promise<void> {
+  try {
+    await step();
+  } finally {
+    always();
+  }
+}
