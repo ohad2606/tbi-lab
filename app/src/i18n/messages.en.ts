@@ -2478,6 +2478,7 @@ export const en = {
   'connchange.removed': 'Connections removed: {n}',
   'connchange.added': 'Connections added: {n}',
   'connchange.changed': 'Connections changed: {n}',
+  'connchange.rearranged': 'Connections changed',
   // Slice 5: T-connection targets in the candidate cycle (and in "Connected ... to ...").
   'kbwire.target.junction': 'existing junction {id}',
   'kbwire.target.wire': 'a point on wire W{n} ({from} to {to})',

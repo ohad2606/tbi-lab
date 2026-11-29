@@ -2353,6 +2353,7 @@ export const he: Record<MessageKey, string> = {
   'connchange.removed': 'חיבורים שהוסרו: {n}',
   'connchange.added': 'חיבורים שנוספו: {n}',
   'connchange.changed': 'חיבורים ששונו: {n}',
+  'connchange.rearranged': 'החיבורים השתנו',
   'kbwire.target.junction': 'צומת קיים {id}',
   'kbwire.target.wire': 'נקודה על חוט {n} ({from} אל {to})',
   'kbwire.list.title': 'חוטים',
