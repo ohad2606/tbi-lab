@@ -3739,6 +3739,20 @@ select {
   max-inline-size: calc(100% - 15rem);
 }
 
+/* Stopped: the control does nothing, and looks it (dashed, muted, no hand cursor). */
+.view3d-control[aria-disabled='true']:focus {
+  border-style: dashed;
+  color: var(--muted);
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .view3d-control[aria-disabled='true']:focus {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
 @media (max-width: 30rem) {
   .view3d-control:focus {
     max-inline-size: 8.5rem;

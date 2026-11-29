@@ -566,6 +566,7 @@ test('A15: new Sprint 4 surfaces are fully translated in Hebrew (technical token
     /^(RGB|NPN|LDR|PIR|NC|NO|COM|RC|GL5528|N3904|HC|SR501|F)$/, // Sprint 10: part numbers and standard acronyms (technical tokens)
     /^Esc$/,
     /^Delete$/,
+    /^Enter$/, // BETA-G3: the switch and button hints name the key
     /^R$/,
     /^a$/,
     /^b$/,

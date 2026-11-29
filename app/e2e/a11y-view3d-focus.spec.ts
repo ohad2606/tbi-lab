@@ -42,6 +42,34 @@ const actuatorAt = (page: Page, id: string) =>
     return host.tbiViewer.screenOf([(b.x0! + b.x1!) / 2, b.top!, (b.z0! + b.z1!) / 2]);
   }, id);
 
+/**
+ * The canvas box and the actuator's screen position once the 3D view has finished reacting to a
+ * resize: the CSS box changes before the camera does, so read until two frames-apart reads agree.
+ */
+async function settled(page: Page, part: string) {
+  const read = async () => [
+    await page.locator('.view3d-canvas').boundingBox(),
+    await actuatorAt(page, part),
+  ];
+  let last = await read();
+  await expect
+    .poll(async () => {
+      await page.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            let frames = 10;
+            const tick = () => (--frames ? requestAnimationFrame(tick) : done());
+            requestAnimationFrame(tick);
+          }),
+      );
+      const previous = JSON.stringify(last);
+      last = await read();
+      return JSON.stringify(last) === previous;
+    })
+    .toBe(true);
+  return last;
+}
+
 /** What the focused control looks like, and what it overlaps. */
 const measure = (page: Page) =>
   page.getByTestId('view3d-control').evaluate((el) => {
@@ -98,8 +126,7 @@ for (const lang of ['en', 'he'] as const) {
     ]) {
       await page.setViewportSize(size);
       await page.getByTestId('view3d-host').focus();
-      const canvas = page.locator('.view3d-canvas');
-      const before = [await canvas.boundingBox(), await actuatorAt(page, 'SW3')];
+      const before = await settled(page, 'SW3');
       await page.keyboard.press('Tab');
       await expect(control).toBeFocused();
       const label = `${size.width}x${size.height}`;
@@ -116,7 +143,7 @@ for (const lang of ['en', 'he'] as const) {
       const m = await measure(page);
       expect(m.width, label).toBeGreaterThan(60);
       expect(m.height, label).toBeGreaterThanOrEqual(24);
-      expect([await canvas.boundingBox(), await actuatorAt(page, 'SW3')]).toEqual(before);
+      expect(await settled(page, 'SW3'), label).toEqual(before);
       await expect(control).toHaveRole('switch');
       await expect(control).toHaveAttribute('aria-label', name!);
       await page.screenshot({ path: test.info().outputPath(`${label}.png`) });
