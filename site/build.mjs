@@ -168,6 +168,7 @@ ${texts}
 <input type="text" id="vf-website" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" data-lpignore="true" data-1p-ignore="true">
 </div>
 <p class="hint-text" id="vf-resend-note">${rich2(v.resendNote, lang)}</p>
+<p class="hint-text" id="vf-resend-help">${rich2(v.resendHelp, lang)}</p>
 <p><button type="submit" class="btn btn-primary" id="vf-resend-button" aria-disabled="false" aria-describedby="vf-resend-note">${esc(v.resendButton)}</button></p>
 <p id="vf-resend-sending" class="hint-text" aria-hidden="true" hidden></p>
 </form>
