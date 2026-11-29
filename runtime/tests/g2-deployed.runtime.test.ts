@@ -85,6 +85,7 @@ import {
   g2Fail,
   g2FreeUsers,
   g2Judge,
+  g2ThenAlways,
   pollUntil,
   G2_ENV,
   G2_FREE_LIVE,
@@ -445,8 +446,7 @@ describe('G2 deployed: queue, idle and builds under load on staging', () => {
       };
       const bail = async (why: string) => {
         abort.abort(new Error(why));
-        await cleanup();
-        writeReport('FAILED');
+        await g2ThenAlways(cleanup, () => writeReport('FAILED'));
       };
       const onSignal = (signal: NodeJS.Signals) => {
         progress.autostop ??= 'signal';
