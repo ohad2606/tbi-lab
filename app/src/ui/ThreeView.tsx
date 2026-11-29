@@ -222,7 +222,8 @@ export function ThreeView() {
   // Operating a physical control during a simulation (owner-approved): the lever toggles on
   // press; the button is held exactly while the pointer is down. The press never reaches the
   // camera controls (no orbit from an actuator), and is captured so its release always arrives.
-  const held = useRef<{ id: string; pointer: number } | null>(null);
+  // `el` captured the pointer: the view, or the view's visible button.
+  const held = useRef<{ id: string; pointer: number; el: Element } | null>(null);
   const keyHeld = useRef<string | null>(null);
   const releaseHeld = () => {
     const h = held.current;
@@ -230,10 +231,23 @@ export function ThreeView() {
     held.current = null;
     pressControl(store, h.id, false);
     try {
-      host.current?.releasePointerCapture(h.pointer);
+      h.el.releasePointerCapture(h.pointer);
     } catch {
       /* already released */
     }
+  };
+  const releasePointer = (e: PointerEvent) =>
+    held.current?.pointer === e.pointerId && releaseHeld();
+  /** Holds a momentary control while this pointer is down, capturing it on `el`. */
+  const holdWithPointer = (id: string, e: PointerEvent) => {
+    const el = e.currentTarget as Element;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* not capturable (synthetic event) */
+    }
+    held.current = { id, pointer: e.pointerId, el };
+    pressControl(store, id, true);
   };
   const releaseKey = () => {
     if (keyHeld.current) pressControl(store, keyHeld.current, false);
@@ -250,20 +264,14 @@ export function ThreeView() {
       toggleControl(store, doc, hit.id);
       return;
     }
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {
-      /* not capturable (synthetic event) */
-    }
-    held.current = { id: hit.id, pointer: e.pointerId };
-    pressControl(store, hit.id, true);
+    holdWithPointer(hit.id, e);
   };
   // Stopping (or the session ending) while held: nothing stays pressed.
   useEffect(() => {
     if (running) return;
     if (held.current) {
       try {
-        host.current?.releasePointerCapture(held.current.pointer);
+        held.current.el.releasePointerCapture(held.current.pointer);
       } catch {
         /* gone */
       }
@@ -326,6 +334,10 @@ export function ThreeView() {
     selectedPart && controlKind(selectedPart.type, true)
       ? { id: selectedPart.id, ...controlState(doc, pressedNow, selectedPart.id)! }
       : null;
+  // The visible button can leave while held (another selection): nothing stays pressed.
+  useLayoutEffect(() => {
+    if (held.current && held.current.el !== host.current) releaseHeld();
+  }, [control?.id, status]);
   const controlLabel =
     control &&
     t(`view3d.control.${control.kind}`, {
@@ -413,8 +425,8 @@ export function ThreeView() {
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerMove={onPointerMove}
-        onPointerCancel={(e) => held.current?.pointer === e.pointerId && releaseHeld()}
-        onLostPointerCapture={(e) => held.current?.pointer === e.pointerId && releaseHeld()}
+        onPointerCancel={releasePointer}
+        onLostPointerCapture={releasePointer}
         onKeyUp={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && keyHeld.current) releaseKey();
         }}
@@ -490,7 +502,19 @@ export function ThreeView() {
           onKeyUp={(e) => {
             if (e.key === ' ' || e.key === 'Enter') releaseKey();
           }}
-          onBlur={releaseKey}
+          // The same press-and-hold with a mouse (or pen): released wherever the pointer goes up.
+          onPointerDown={(e) => {
+            if (control.kind !== 'momentary' || !running || held.current) return;
+            if (e.button !== 0 || !e.isPrimary) return;
+            holdWithPointer(control.id, e);
+          }}
+          onPointerUp={releasePointer}
+          onPointerCancel={releasePointer}
+          onLostPointerCapture={releasePointer}
+          onBlur={() => {
+            releaseKey();
+            releaseHeld();
+          }}
         >
           {controlLabel}
         </button>
