@@ -111,6 +111,8 @@ a deleted state directory is not detected (limits: docs/alpha/SIGNUP-AUTO-APPROV
   old host + new unit, or the reverse, refuses or fails every session start), `daemon-reload`, restart the build
   service and the Session Host. Never alter backups. A left-over `runtime-env` directory is inert for the old
   release and may be removed afterwards. Rollback brings the previous unit layout back.
+  Before starting an older release, remove any `.leftover-*` directories (see above, after their units are
+  inactive): an older boot sweep does not handle a directory it cannot remove and may restart in a loop.
 - **Alpha.** Only in the owner-approved release window, with no live sessions
   (`systemctl list-units 'tbi-qemu@*'` empty), units and bundles in one step.
 
