@@ -12,6 +12,7 @@
  * Shared by the Build Service (builder/) and the Session Host (harness/launcher.ts); both are
  * esbuild bundles, so this module ships wherever its importers do.
  */
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   closeSync,
@@ -218,21 +219,50 @@ export function discardDir(path: string): boolean {
   }
 }
 
-/** Asynchronous discardDir (same behaviour). */
-export async function discardDirAsync(path: string): Promise<boolean> {
-  try {
-    await rm(path, { recursive: true, force: true });
-    return true;
-  } catch {
-    const to = leftoverName(path);
-    if (to)
-      try {
-        await rename(path, to);
-      } catch {
-        // left in place: the next sweep tries again
-      }
-    return false;
-  }
+/** How long one directory removal may take before it counts as failed. */
+export const DISCARD_TIMEOUT_MS = 60_000;
+
+export interface DiscardOptions {
+  /** The `rm` program (default /usr/bin/rm; tests). */
+  rm?: string;
+  timeoutMs?: number;
+}
+
+/** True when `rm` removed the tree (or nothing was there); false on any failure or timeout. */
+function removeTree(path: string, opts: DiscardOptions): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      // An argument array, no shell; its output (paths, errno text) is never read.
+      const child = spawn(opts.rm ?? '/usr/bin/rm', ['-rf', '--one-file-system', '--', path], {
+        stdio: 'ignore',
+        timeout: opts.timeoutMs ?? DISCARD_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      });
+      child.on('error', () => resolve(false));
+      // Settles only once the process has ended: nothing is still removing after this.
+      child.on('close', (code) => resolve(code === 0));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * discardDir for a long-running service, in bounded memory: `fs.promises.rm` holds memory in
+ * proportion to the number of entries, which the sandbox chooses. coreutils `rm` walks by
+ * directory descriptor, follows no link, reads large directories in batches and stays on one
+ * file system. The caller must have confirmed that nothing of the sandbox still runs there.
+ */
+export async function discardDirAsync(path: string, opts: DiscardOptions = {}): Promise<boolean> {
+  if (await removeTree(path, opts)) return true;
+  const to = leftoverName(path);
+  if (to)
+    try {
+      await rename(path, to);
+    } catch {
+      // left in place: the next sweep tries again
+    }
+  return false;
 }
 
 /** The one operator line for directories that could not be removed (count only). */

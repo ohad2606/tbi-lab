@@ -146,7 +146,7 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
       kill(signal: NodeJS.Signals) {
         spawn(systemctl, ['kill', '--kill-whom=all', `--signal=${signal}`, unit], {
           stdio: 'ignore',
-        });
+        }).on('error', () => logStopFailed('host.signal'));
       },
     }) as unknown as RuntimeProcess;
     waiter.on('error', (e) => {
