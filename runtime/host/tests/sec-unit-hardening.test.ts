@@ -315,7 +315,7 @@ describe.skipIf(isRoot)('Session Host: removal failures never stop the host', ()
   });
 
   it('session end and failure survive an entry they cannot remove', async () => {
-    const { host, art } = fakeHost('crash');
+    const { host, art } = fakeHost('crash', { sessionRoot: temp('sessions-') });
     hosts.push(host);
     const lines = captureStdout();
     const make = () => {

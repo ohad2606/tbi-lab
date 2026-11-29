@@ -19,7 +19,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { liveRuntimeDirs, systemdLauncher } from '../../harness/launcher.js';
 
 const dirs: string[] = [];
@@ -55,6 +55,7 @@ esac
 
 /** The host-only environment directory every launcher in this file uses. */
 const ENV_DIR = mkdtempSync(join(tmpdir(), 'launcher-env-'));
+afterAll(() => rmSync(ENV_DIR, { recursive: true, force: true }));
 afterEach(() => {
   for (const f of readdirSync(ENV_DIR)) rmSync(join(ENV_DIR, f), { force: true });
   liveRuntimeDirs.clear();
