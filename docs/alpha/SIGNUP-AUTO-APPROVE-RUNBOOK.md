@@ -207,6 +207,11 @@ intake stopped): move it to a dated name in a root-only archive directory outsid
 it is the deletion record), and start the services again (a new empty log is created on the next line). After
 archival, an old id's deletion is answered from the archive by hand (`grep -F ' <id> delete ' <archive>`, prints
 one id's lines only), never by a retry that assumes `not_found`. Do not truncate or edit the live log in place.
+Never create the new log as root: the service takes lines only into a log it owns (otherwise deletes fail and
+other actions run without an audit line, reported only in the server log). After the restart and the first
+action, check that `stat -c %U /var/lib/tbi-signup/audit.log` shows the service user.
+Rolling back to an older release: it may not accept a newer notifier state file and then sends no summary or
+alert for the rest of that day; back the state file up before an upgrade and never delete it.
 
 ## Enable
 
