@@ -17,7 +17,6 @@ import { NoticeBar } from './NoticeBar.js';
 import { IdleHost } from './IdleDialog.js';
 import { TopBar } from './TopBar.js';
 import { SignInBanner } from './SignInBanner.js';
-import { UpdateBanner } from './UpdateBanner.js';
 import { VersionStatus } from './VersionStatus.js';
 
 /** Move focus to the main landmark (a bare #fragment would only scroll in some browsers). */
@@ -110,7 +109,6 @@ export function App() {
       <EnvironmentNotes />
       <TopBar />
       <SignInBanner />
-      <UpdateBanner />
       <NoticeBar />
       <IdleHost />
       {state.screen === 'editor' && state.doc ? <Editor /> : <Home />}

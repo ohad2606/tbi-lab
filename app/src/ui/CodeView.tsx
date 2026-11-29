@@ -202,6 +202,13 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
         ...f.unsupported,
       ]
     : [];
+  // Unavailable is aria-disabled, never `disabled`: a focused Build keeps focus (2.4.3).
+  const buildBlocked =
+    !store.builds?.available ||
+    !!readOnly ||
+    active ||
+    phase === 'building' ||
+    !!view?.olderBuildRunning;
   const size = utf8Length(text);
   const total = utf8Length(program.text) + files.reduce((n, f) => n + utf8Length(f.text), 0);
   useEffect(() => {
@@ -274,13 +281,7 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
           type="button"
           class="button build-button"
           data-testid="build-button"
-          disabled={
-            !store.builds?.available ||
-            !!readOnly ||
-            active ||
-            phase === 'building' ||
-            !!view?.olderBuildRunning
-          }
+          aria-disabled={buildBlocked ? 'true' : undefined}
           aria-describedby={
             !store.builds?.available
               ? 'build-unavailable-note'
@@ -290,7 +291,9 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
                   ? 'build-older-note'
                   : undefined
           }
-          onClick={() => void store.buildProgram(boardId)}
+          onClick={() => {
+            if (!buildBlocked) void store.buildProgram(boardId);
+          }}
         >
           {t('build.button')}
         </button>
@@ -312,11 +315,13 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
             {t('build.blockedRunning')}
           </p>
         )}
-        {view?.olderBuildRunning && (
-          <p class="small" id="build-older-note" role="status" data-testid="build-older-running">
-            {t('build.olderRunning')}
-          </p>
-        )}
+        <div class="live-wrap" role="status" data-testid="build-older-status">
+          {view?.olderBuildRunning && (
+            <p class="small" id="build-older-note" data-testid="build-older-running">
+              {t('build.olderRunning')}
+            </p>
+          )}
+        </div>
         {view?.phase === 'required' && view.previous && (
           <p class="small muted" data-testid="build-stale">
             {t('build.stale')}
@@ -334,18 +339,20 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
               {t(`build.failure.${view.result.failure}` as MessageKey)}
             </p>
           )}
-        {unsupported.length > 0 && (
-          <div class="build-features" role="status" data-testid="build-features">
-            <p class="small">{t('build.features.note')}</p>
-            <ul class="small">
-              {unsupported.map((x) => (
-                <li key={x} data-feature={x}>
-                  {featureName(locale, x)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div class="live-wrap" role="status" data-testid="build-features-status">
+          {unsupported.length > 0 && (
+            <div class="build-features" data-testid="build-features">
+              <p class="small">{t('build.features.note')}</p>
+              <ul class="small">
+                {unsupported.map((x) => (
+                  <li key={x} data-feature={x}>
+                    {featureName(locale, x)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       </div>
       <ProgramFiles
         boardId={boardId}

@@ -98,8 +98,10 @@ export function AppMenu({ chooseImport }: { chooseImport: () => void }) {
     else if (e.key === 'End') move(list.length - 1);
   };
 
+  // The chosen item unmounts with the menu: focus returns to the menu button first (2.4.3), so an
+  // action that places focus itself (a dialog, New project, First run) still wins.
   const run = (action: () => void) => () => {
-    close(false);
+    close(true);
     action();
   };
   const doc = state.doc;

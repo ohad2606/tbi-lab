@@ -10,6 +10,8 @@ import { warningsFor } from '../sim/ratings.js';
 import { useAppState, useStore, useT } from './context.js';
 import { TOOLBAR_BUILD_ID, programBoardOf, requestCodeView } from './buildAction.js';
 import { TabOutdatedBanner } from './StorageNotices.js';
+import { UpdateBanner } from './UpdateBanner.js';
+import { focusMain } from './focusMain.js';
 
 const damage = (w: RatingWarning[]) => w.filter((x) => x.kind === 'absolute');
 const operating = (w: RatingWarning[]) => w.filter((x) => x.kind !== 'absolute');
@@ -27,12 +29,75 @@ export function NoticeBar() {
   const store = useStore();
   const t = useT();
   const running = sim.status === 'running' ? sim.outcome : null;
+  const politeNotice = !!notice && !notice.quiet && notice.tone === 'info';
+  const noticeBanner = notice && (
+    <div
+      // A new element when quietness changes, so an alert is always inserted with its role.
+      key={notice.quiet ? 'quiet' : 'live'}
+      class={`banner banner-${notice.tone ?? 'error'}`}
+      // An info notice is announced by the region around it (one announcer).
+      role={notice.quiet || politeNotice ? undefined : 'alert'}
+      data-testid="notice"
+      data-key={notice.key}
+      data-tone={notice.tone ?? 'error'}
+    >
+      <span>{t(notice.key, notice.params)}</span>
+      {notice.also?.map((k) => (
+        <span key={k} data-testid="notice-also" data-key={k}>
+          {' '}
+          {t(k)}
+        </span>
+      ))}
+      {/* Alpha UX-P1: Run without a current build offers the Build itself (never automatic). */}
+      {notice.key === 'run.blocked.buildRequired' && programBoardOf(doc) && (
+        <button
+          type="button"
+          class="button notice-build"
+          data-testid="notice-build"
+          onClick={() => {
+            const board = programBoardOf(doc)!;
+            store.dismissNotice();
+            // Focus follows to the toolbar Build: its live state reports progress and result.
+            document.getElementById(TOOLBAR_BUILD_ID)?.focus();
+            void store.buildProgram(board);
+          }}
+        >
+          {t('toolbar.build')}
+        </button>
+      )}
+      {notice.key === 'run.blocked.buildFailed' && programBoardOf(doc) && (
+        <button
+          type="button"
+          class="link-button"
+          data-testid="notice-build-problems"
+          onClick={() => {
+            store.dismissNotice();
+            requestCodeView();
+          }}
+        >
+          {t('toolbar.build.showProblems')}
+        </button>
+      )}
+      <button
+        type="button"
+        class="link-button"
+        onClick={() => {
+          store.dismissNotice();
+          focusMain();
+        }}
+      >
+        {t('notice.dismiss')}
+      </button>
+    </div>
+  );
   return (
     <div class="banners">
       {/* K11 live regions live INSIDE this one grid row: as separate children of .app (an explicit
           grid-template-rows) their empty wrappers would take grid cells and push the workspace
           out of the 1fr row. Empty, they have no height; they stay in the accessibility tree. */}
       <TabOutdatedBanner />
+      {/* Here (not a child of .app) so its always-mounted region takes no grid row. */}
+      <UpdateBanner />
       {/* A preview deployment says so on every screen (deployment.ts), never in the top bar's
           space, which the editor's controls need. */}
       {PREVIEW_NAME && (
@@ -63,17 +128,19 @@ export function NoticeBar() {
           )}
         </div>
       )}
-      {sim.status === 'running' && sim.runtime?.expiresSoon && (
-        // Alpha: about a minute before the host's maximum session lifetime. Informational; the
-        // session is never extended (the final `session_expired` message follows at the end).
-        <div class="banner banner-warning" role="status" data-testid="session-expiring">
-          {t('sim.runtime.expiring', {
-            minutes: isolateLtr(
-              String(Math.max(1, Math.ceil(sim.runtime.expiresSoon.lifetimeMs / 60_000))),
-            ),
-          })}
-        </div>
-      )}
+      <div role="status" data-testid="session-status">
+        {sim.status === 'running' && sim.runtime?.expiresSoon && (
+          // Alpha: about a minute before the host's maximum session lifetime. Informational; the
+          // session is never extended (the final `session_expired` message follows at the end).
+          <div class="banner banner-warning" data-testid="session-expiring">
+            {t('sim.runtime.expiring', {
+              minutes: isolateLtr(
+                String(Math.max(1, Math.ceil(sim.runtime.expiresSoon.lifetimeMs / 60_000))),
+              ),
+            })}
+          </div>
+        )}
+      </div>
       {running && !running.ok && (
         <div
           class="banner banner-error"
@@ -84,49 +151,56 @@ export function NoticeBar() {
           <EngineErrorText parts={engineErrorParts(locale, running.error, doc)} />
         </div>
       )}
-      {running?.ok && doc && damage(warningsFor(doc, running)).length > 0 && (
-        // A documented ABSOLUTE MAXIMUM is exceeded: a WARNING (amber), distinct from the red
-        // solver errors above. The solved values are unchanged.
-        <div class="banner banner-warning banner-rating" role="status" data-testid="rating-warning">
-          <strong class="rating-title">{t('rating.heading')}</strong>
-          {groupByComponent(damage(warningsFor(doc, running))).map(([id, rows]) => (
-            <RatingGroup key={id} component={id} rows={rows} />
-          ))}
-          <span class="rating-note small">{t('rating.note')}</span>
-        </div>
-      )}
-      {running?.ok && doc && operating(warningsFor(doc, running)).length > 0 && (
-        // Sprint 13 H2: outside the specified OPERATING range only, no absolute maximum published: the damage threshold is unknown (never presented as safe); the result
-        // may not match a real part.
-        <div
-          class="banner banner-warning banner-rating banner-operating"
-          role="status"
-          data-testid="operating-warning"
-        >
-          <strong class="rating-title">{t('rating.operating.heading')}</strong>
-          {byComponentAndKind(operating(warningsFor(doc, running))).map(([id, rows]) => (
-            <RatingGroup key={`${id}-${rows[0]!.kind}`} component={id} rows={rows} />
-          ))}
-          {operating(warningsFor(doc, running)).some((w) => w.kind === 'operating') && (
-            <span class="rating-note small">{t('rating.operating.note')}</span>
-          )}
-          {operating(warningsFor(doc, running)).some((w) => w.kind === 'unrated') && (
-            <span class="rating-note small" data-testid="unrated-note">
-              {t('rating.unrated.note')}
-            </span>
-          )}
-        </div>
-      )}
-      {running?.ok && running.notConnected.length > 0 && (
-        <div class="banner banner-info" role="status" data-testid="sim-not-connected">
-          {t('sim.notConnected', { components: isolateLtr(running.notConnected.join(', ')) })}
-        </div>
-      )}
-      {readOnly && (
-        <div class="banner banner-warning" role="status" data-testid="readonly-banner">
-          {t('readonly.newer', { version: isolateLtr(String(readOnly.schemaVersion)) })}
-        </div>
-      )}
+      <div role="status" data-testid="rating-status">
+        {running?.ok && doc && damage(warningsFor(doc, running)).length > 0 && (
+          // A documented ABSOLUTE MAXIMUM is exceeded: a WARNING (amber), distinct from the red
+          // solver errors above. The solved values are unchanged.
+          <div class="banner banner-warning banner-rating" data-testid="rating-warning">
+            <strong class="rating-title">{t('rating.heading')}</strong>
+            {groupByComponent(damage(warningsFor(doc, running))).map(([id, rows]) => (
+              <RatingGroup key={id} component={id} rows={rows} />
+            ))}
+            <span class="rating-note small">{t('rating.note')}</span>
+          </div>
+        )}
+      </div>
+      <div role="status" data-testid="operating-status">
+        {running?.ok && doc && operating(warningsFor(doc, running)).length > 0 && (
+          // Sprint 13 H2: outside the specified OPERATING range only, no absolute maximum published: the damage threshold is unknown (never presented as safe); the result
+          // may not match a real part.
+          <div
+            class="banner banner-warning banner-rating banner-operating"
+            data-testid="operating-warning"
+          >
+            <strong class="rating-title">{t('rating.operating.heading')}</strong>
+            {byComponentAndKind(operating(warningsFor(doc, running))).map(([id, rows]) => (
+              <RatingGroup key={`${id}-${rows[0]!.kind}`} component={id} rows={rows} />
+            ))}
+            {operating(warningsFor(doc, running)).some((w) => w.kind === 'operating') && (
+              <span class="rating-note small">{t('rating.operating.note')}</span>
+            )}
+            {operating(warningsFor(doc, running)).some((w) => w.kind === 'unrated') && (
+              <span class="rating-note small" data-testid="unrated-note">
+                {t('rating.unrated.note')}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div role="status" data-testid="not-connected-status">
+        {running?.ok && running.notConnected.length > 0 && (
+          <div class="banner banner-info" data-testid="sim-not-connected">
+            {t('sim.notConnected', { components: isolateLtr(running.notConnected.join(', ')) })}
+          </div>
+        )}
+      </div>
+      <div role="status" data-testid="readonly-status">
+        {readOnly && (
+          <div class="banner banner-warning" data-testid="readonly-banner">
+            {t('readonly.newer', { version: isolateLtr(String(readOnly.schemaVersion)) })}
+          </div>
+        )}
+      </div>
       {unreadable && (
         <div class="banner banner-warning" role="alert">
           <bdi dir="auto">{unreadable.name}</bdi>
@@ -152,58 +226,10 @@ export function NoticeBar() {
           </button>
         </div>
       )}
-      {notice && (
-        <div
-          // A new element when quietness changes, so an alert is always inserted with its role.
-          key={notice.quiet ? 'quiet' : 'live'}
-          class={`banner banner-${notice.tone ?? 'error'}`}
-          role={notice.quiet ? undefined : notice.tone === 'info' ? 'status' : 'alert'}
-          data-testid="notice"
-          data-key={notice.key}
-          data-tone={notice.tone ?? 'error'}
-        >
-          <span>{t(notice.key, notice.params)}</span>
-          {notice.also?.map((k) => (
-            <span key={k} data-testid="notice-also" data-key={k}>
-              {' '}
-              {t(k)}
-            </span>
-          ))}
-          {/* Alpha UX-P1: Run without a current build offers the Build itself (never automatic). */}
-          {notice.key === 'run.blocked.buildRequired' && programBoardOf(doc) && (
-            <button
-              type="button"
-              class="button notice-build"
-              data-testid="notice-build"
-              onClick={() => {
-                const board = programBoardOf(doc)!;
-                store.dismissNotice();
-                // Focus follows to the toolbar Build: its live state reports progress and result.
-                document.getElementById(TOOLBAR_BUILD_ID)?.focus();
-                void store.buildProgram(board);
-              }}
-            >
-              {t('toolbar.build')}
-            </button>
-          )}
-          {notice.key === 'run.blocked.buildFailed' && programBoardOf(doc) && (
-            <button
-              type="button"
-              class="link-button"
-              data-testid="notice-build-problems"
-              onClick={() => {
-                store.dismissNotice();
-                requestCodeView();
-              }}
-            >
-              {t('toolbar.build.showProblems')}
-            </button>
-          )}
-          <button type="button" class="link-button" onClick={() => store.dismissNotice()}>
-            {t('notice.dismiss')}
-          </button>
-        </div>
-      )}
+      <div role="status" data-testid="notice-status">
+        {politeNotice && noticeBanner}
+      </div>
+      {!politeNotice && noticeBanner}
     </div>
   );
 }

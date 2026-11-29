@@ -1086,7 +1086,8 @@ select {
   background: #8c1d17;
 }
 
-.button:disabled {
+.button:disabled,
+.build-button[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -2838,8 +2839,14 @@ select {
   padding: 0.35rem 0.75rem;
 }
 
-.code-notes:empty {
-  display: none;
+/* An always-mounted status region takes no room; its message has the note spacing. */
+.code-notes > .live-wrap {
+  padding: 0;
+}
+
+.live-wrap > * {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
 }
 
 .build-features {

@@ -48,7 +48,7 @@ export function Home() {
   );
 
   return (
-    <main class="home">
+    <main class="home" id="main" tabIndex={-1}>
       <header class="brand-hero">
         <img
           class="brand-hero-logo"

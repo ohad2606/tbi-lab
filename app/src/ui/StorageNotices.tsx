@@ -10,6 +10,7 @@ import { onPersistStatus, persistStatus, type PersistResult } from '../persisten
 import { SUPPORT_EMAIL } from '../product.js';
 import { useAppState, useStore, useT } from './context.js';
 import { downloadProject } from './download.js';
+import { focusMain } from './focusMain.js';
 import {
   isVersionChanged,
   markReminderSeen,
@@ -94,7 +95,7 @@ export function ExportReminder() {
   // Dismissing removes the focused button: move focus to the main landmark (tabIndex -1).
   const dismiss = () => {
     setVisible(false);
-    document.getElementById('main')?.focus();
+    focusMain();
   };
   return (
     <div

@@ -108,37 +108,40 @@ export function McuTerminal() {
           </span>
         )}
       </header>
-      {end && (
-        <div
-          class={`mcu-program-end end-${end.kind}`}
-          role="status"
-          aria-live="polite"
-          data-testid="mcu-program-end"
-          data-kind={end.kind}
-          data-line={end.kind === 'error' && end.line !== undefined ? String(end.line) : undefined}
-        >
-          <p class="small">
-            <strong>
-              {end.kind === 'finished'
-                ? t('mcu.programEnd.finished')
-                : end.line !== undefined
-                  ? t('mcu.programEnd.errorLine', { line: isolateLtr(String(end.line)) })
-                  : t('mcu.programEnd.error')}
-            </strong>{' '}
-            {t('mcu.programEnd.repl')}
-          </p>
-          {end.kind === 'error' && (
-            <pre
-              class="mcu-program-end-trace technical"
-              dir="ltr"
-              data-testid="mcu-program-end-trace"
-            >
-              {end.traceback.join('\n')}
-            </pre>
-          )}
-          <p class="muted small">{t('mcu.programEnd.derived')}</p>
-        </div>
-      )}
+      {/* Always mounted, so the notice inserted into it is announced (4.1.3). */}
+      <div role="status" aria-live="polite" data-testid="mcu-program-end-status">
+        {end && (
+          <div
+            class={`mcu-program-end end-${end.kind}`}
+            data-testid="mcu-program-end"
+            data-kind={end.kind}
+            data-line={
+              end.kind === 'error' && end.line !== undefined ? String(end.line) : undefined
+            }
+          >
+            <p class="small">
+              <strong>
+                {end.kind === 'finished'
+                  ? t('mcu.programEnd.finished')
+                  : end.line !== undefined
+                    ? t('mcu.programEnd.errorLine', { line: isolateLtr(String(end.line)) })
+                    : t('mcu.programEnd.error')}
+              </strong>{' '}
+              {t('mcu.programEnd.repl')}
+            </p>
+            {end.kind === 'error' && (
+              <pre
+                class="mcu-program-end-trace technical"
+                dir="ltr"
+                data-testid="mcu-program-end-trace"
+              >
+                {end.traceback.join('\n')}
+              </pre>
+            )}
+            <p class="muted small">{t('mcu.programEnd.derived')}</p>
+          </div>
+        )}
+      </div>
       {open && (
         <pre
           ref={out}
