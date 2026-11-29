@@ -211,7 +211,7 @@ const en = {
     successP: [
       'We received your details. We will send a confirmation email to the address you entered. Open the link in it and press the confirm button.',
       'After you confirm, we set up your access and email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
-      'No email? Check your spam folder, or reload this page and send the form again. Questions? Write to us at support@tbi-tech.net.',
+      'No email? Check your spam folder. You can also reload this page and send the form again. This does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later. On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
     ],
     confirmTitle: 'Confirm your email — TBI Lab',
     confirmH: 'Confirm your email address',
@@ -296,7 +296,9 @@ const en = {
               id: 'q-no-email',
               h: 'I didn’t get the confirmation email. What can I do?',
               p: [
-                'Check your spam folder. Then reload the sign-up page and send the form again with the same address. A confirmation link works for 24 hours.',
+                'Check your spam folder. A confirmation link works for 24 hours.',
+                'You can also reload the sign-up page and send the form again with the same address. This does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later. On busy days an email may be late or not be sent.',
+                'Still no email? Write to us at support@tbi-tech.net.',
               ],
             },
           ],
@@ -701,7 +703,7 @@ const he = {
     successP: [
       'קיבלנו את הפרטים. נשלח מייל אישור לכתובת שהזנתם. פתחו את הקישור שבו ולחצו על כפתור האישור.',
       'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
-      'המייל לא הגיע? בדקו בתיקיית הספאם, או טענו את הדף מחדש ושלחו שוב את הטופס. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
+      'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס. זה לא תמיד מביא לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך. בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
     ],
     confirmTitle: 'אישור כתובת המייל — TBI Lab',
     confirmH: 'אישור כתובת המייל',
@@ -777,7 +779,9 @@ const he = {
               id: 'q-no-email',
               h: 'לא קיבלתי את מייל האישור. מה עושים?',
               p: [
-                'בדקו בתיקיית הספאם. אם לא נמצא, טענו מחדש את דף ההרשמה ושלחו שוב את הטופס עם אותה כתובת. קישור אישור תקף ל-24 שעות.',
+                'בדקו בתיקיית הספאם. קישור אישור תקף ל-24 שעות.',
+                'אפשר גם לטעון מחדש את דף ההרשמה ולשלוח שוב את הטופס עם אותה כתובת. זה לא תמיד מביא לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך. בימים עמוסים מייל עלול להתעכב או לא להישלח.',
+                'המייל עדיין לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
               ],
             },
           ],

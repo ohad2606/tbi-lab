@@ -75,8 +75,11 @@ const COPY = {
     access:
       'Fill in the sign-up form with the email address of your Google account, open the link we email you and press the confirm button. Then we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
     noMailH: 'I didn’t get the confirmation email. What can I do?',
-    noMail:
-      'Check your spam folder. Then reload the sign-up page and send the form again with the same address. A confirmation link works for 24 hours.',
+    noMail: [
+      'Check your spam folder. A confirmation link works for 24 hours.',
+      'You can also reload the sign-up page and send the form again with the same address. This does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later. On busy days an email may be late or not be sent.',
+      'Still no email? Write to us at support@tbi-tech.net.',
+    ],
     a11y: [
       'We develop TBI Lab according to the WCAG 2.2 guidelines at level AA. The full check is not yet complete.',
       'Known limitations right now:',
@@ -115,8 +118,11 @@ const COPY = {
     access:
       'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון Google שלכם, פותחים את הקישור שנשלח למייל ולוחצים על כפתור האישור. אחר כך נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
     noMailH: 'לא קיבלתי את מייל האישור. מה עושים?',
-    noMail:
-      'בדקו בתיקיית הספאם. אם לא נמצא, טענו מחדש את דף ההרשמה ושלחו שוב את הטופס עם אותה כתובת. קישור אישור תקף ל-24 שעות.',
+    noMail: [
+      'בדקו בתיקיית הספאם. קישור אישור תקף ל-24 שעות.',
+      'אפשר גם לטעון מחדש את דף ההרשמה ולשלוח שוב את הטופס עם אותה כתובת. זה לא תמיד מביא לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך. בימים עמוסים מייל עלול להתעכב או לא להישלח.',
+      'המייל עדיין לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
+    ],
     // Owner directive 2026-11-27 07:40, item 2: verbatim.
     a11y: [
       'אנחנו מפתחים את TBI Lab לפי הנחיות WCAG 2.2 ברמה AA. הבדיקה המלאה עדיין לא הושלמה.',
@@ -165,12 +171,12 @@ describe.each(['he', 'en'])('signupVerify copy: %s', (l) => {
   it('faq: the access answer and the no-email item right after it', () => {
     const h = html(on, l, 'faq');
     for (const [id, head, text] of [
-      ['q-access', c.accessH, c.access],
+      ['q-access', c.accessH, [c.access]],
       ['q-no-email', c.noMailH, c.noMail],
     ]) {
       const s = section(h, id);
       expect(h2(s)).toBe(head);
-      expect(paragraphs(s)).toEqual([text]);
+      expect(paragraphs(s)).toEqual(text);
     }
     const ids = [...h.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toEqual([
@@ -303,6 +309,7 @@ describe('asking for a new link: the limits are said where the person asks', () 
     ]).toEqual([10, 3, 7, 5]);
   });
   const noPromise = { en: /we will send/i, he: /נשלח אליה/ };
+  const notAlways = { en: 'does not always send an email', he: 'לא תמיד מביא לשליחת מייל' };
 
   it.each(['he', 'en'])('%s: the form note and the answer state them and promise no mail', (l) => {
     const v = content[l].signupVerify;
@@ -312,6 +319,25 @@ describe('asking for a new link: the limits are said where the person asks', () 
       expect(text).not.toMatch(noPromise[l]);
     }
   });
+
+  it.each(['he', 'en'])(
+    '%s: "send the form again" states the same limits and the support address',
+    (l) => {
+      const success = content[l].signupVerify.successP[2];
+      const faqPage = content[l].signupVerify.pages.faq;
+      const faq = faqPage['q-access'].next.find((s) => s.id === 'q-no-email').p;
+      for (const text of [success, faq.join(' ')]) {
+        expect(text.toLowerCase()).toContain(exact[l].toLowerCase());
+        expect(text).toContain(notAlways[l]);
+        expect(text).toContain('support@tbi-tech.net');
+        expect(text).not.toMatch(noPromise[l]);
+      }
+      expect(html(on, l, 'signup')).toContain(exact[l].slice(-30));
+      expect(section(html(on, l, 'faq'), 'q-no-email')).toContain(
+        'href="mailto:support@tbi-tech.net"',
+      );
+    },
+  );
 
   it.each(['he', 'en'])('%s: the note is inside the resend form and describes its button', (l) => {
     const h = html(on, l, 'signup');
