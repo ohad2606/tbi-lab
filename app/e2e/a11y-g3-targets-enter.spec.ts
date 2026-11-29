@@ -75,7 +75,38 @@ const measure = (page: Page) =>
         }
       }
     }
+    // Own wires: a grown circle takes at most a third of the end segment it sits on, and most
+    // of that segment still answers to something other than that pin.
+    const swallowed: string[] = [];
+    const matrix = svg.getScreenCTM()!;
+    for (const line of svg.querySelectorAll<SVGPolylineElement>('.wire-hit')) {
+      const p = [...line.points].filter(
+        (q, k, all) => !k || Math.hypot(q.x - all[k - 1]!.x, q.y - all[k - 1]!.y) > 0.01,
+      );
+      for (const [end, next] of [
+        [p[0]!, p[1]],
+        [p[p.length - 1]!, p[p.length - 2]],
+      ]) {
+        if (!next) continue;
+        const length = Math.hypot(next.x - end!.x, next.y - end!.y);
+        for (const t of targets) {
+          if (t.r <= t.base || Math.hypot(end!.x - t.x, end!.y - t.y) >= 0.5) continue;
+          let taken = 0;
+          for (let n = 1; n <= 19; n++) {
+            const u = n / 20;
+            const at = new DOMPoint(
+              end!.x + (next.x - end!.x) * u,
+              end!.y + (next.y - end!.y) * u,
+            ).matrixTransform(matrix);
+            if (document.elementFromPoint(at.x, at.y) === t.c) taken++;
+          }
+          if (t.r > length / 3 + 0.01 || taken > 9)
+            swallowed.push(`${line.parentElement!.dataset.id} r=${t.r} seg=${length} ${taken}/19`);
+        }
+      }
+    }
     return {
+      swallowed,
       scale: Number(scale.toFixed(3)),
       count: targets.length,
       minPx: Number(Math.min(...px).toFixed(1)),
@@ -105,12 +136,13 @@ for (const size of [
       await page.waitForTimeout(1200);
       const m = await measure(page);
       console.log(`${size.width}x${size.height} ${id} ${JSON.stringify(m)}`);
-      expect(m, id).toMatchObject({ smaller: 0, grownOverlaps: 0, covered: 0 });
+      expect(m, id).toMatchObject({ smaller: 0, grownOverlaps: 0, covered: 0, swallowed: [] });
       if (SPARSE.includes(id)) expect(m.spacingFail, id).toBe(0);
       // Residual (reported, not claimed): short wires and small parts hold some targets under
       // 24 px even here, covered by the spacing exception on the sparse examples only.
+      // Both end W3 in a 20-unit segment, which keeps that one pin under 24 px.
       if (size.width === 1280 && (id === 'led-current' || id === 'voltage-divider'))
-        expect(m.under24, id).toBe(0);
+        expect(m.under24, id).toBeLessThanOrEqual(1);
     }
   });
 }

@@ -2,7 +2,8 @@
  * WCAG 2.5.8: the radius (world units) of the invisible circle that takes pointer input for each
  * pin and junction. It grows towards 24 CSS px as the view zooms out, but only into free space:
  * never over a neighbouring target's circle, another wire's clickable stroke, a part's body or
- * switch lever, the middle of its own part, or more than a quarter of its own wire per end. It is
+ * switch lever, the middle of its own part, more than a quarter of its own wire per end, or more
+ * than a third of that wire's end segment (most of the segment stays clickable). It is
  * never smaller than the base radius, so dense pins at a small zoom stay under 24 px.
  */
 import type { Point } from '@tbi-lab/domain';
@@ -60,9 +61,16 @@ export function hitRadii(input: HitInput, scale: number): number[] {
       if (j !== i) keep(distance(at, other.at) / 2);
     });
     for (const { points } of input.wires) {
-      const own = [points[0], points[points.length - 1]].some(
-        (end) => end && distance(at, end) < TOUCH,
-      );
+      let own = false;
+      for (const fromEnd of [false, true]) {
+        const path = fromEnd ? [...points].reverse() : points;
+        const end = path[0];
+        if (!end || distance(at, end) >= TOUCH) continue;
+        own = true;
+        // The end segment runs to the first point that differs (a repeated point has no length).
+        const next = path.find((p) => distance(end, p) >= TOUCH);
+        if (next) keep(distance(end, next) / 3);
+      }
       let length = 0;
       for (let k = 1; k < points.length; k++) {
         const a = points[k - 1]!;

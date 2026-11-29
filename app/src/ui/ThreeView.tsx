@@ -324,20 +324,20 @@ export function ThreeView() {
     if (status === 'ready') viewer.current?.setLive(levels);
   }, [levelKey, status, scene]);
 
-  if (!doc) return null;
   // The selected part, when it is a physical control: operable from the keyboard, and named for
   // assistive technology by a synchronized control (the WebGL meshes are not focusable).
   const selectedId =
     selection.components.length === 1 && !selection.wires.length ? selection.components[0]! : null;
-  const selectedPart = selectedId ? doc.components.find((c) => c.id === selectedId) : undefined;
+  const selectedPart = selectedId ? doc?.components.find((c) => c.id === selectedId) : undefined;
   const control =
-    selectedPart && controlKind(selectedPart.type, true)
+    doc && selectedPart && controlKind(selectedPart.type, true)
       ? { id: selectedPart.id, ...controlState(doc, pressedNow, selectedPart.id)! }
       : null;
   // The visible button can leave while held (another selection): nothing stays pressed.
   useLayoutEffect(() => {
     if (held.current && held.current.el !== host.current) releaseHeld();
   }, [control?.id, status]);
+  if (!doc) return null;
   const controlLabel =
     control &&
     t(`view3d.control.${control.kind}`, {

@@ -44,14 +44,41 @@ describe('hitRadii', () => {
       {
         points: [
           { x: 0, y: 0 },
-          { x: 20, y: 0 },
-          { x: 20, y: 28 },
+          { x: 48, y: 0 },
         ],
       },
     ];
     expect(run(0.5, { targets: [pin(0, 0)], wires })).toEqual([12]);
     // The same wire seen from its other end.
-    expect(run(0.5, { targets: [pin(20, 28)], wires })).toEqual([12]);
+    expect(run(0.5, { targets: [pin(48, 0)], wires })).toEqual([12]);
+  });
+
+  test("most of an own wire's end segment stays clickable", () => {
+    // Long as a whole, short at both ends: a quarter of the total would swallow either end.
+    const wires = [
+      {
+        points: [
+          { x: 0, y: 0 },
+          { x: 36, y: 0 },
+          { x: 36, y: 200 },
+          { x: 69, y: 200 },
+        ],
+      },
+    ];
+    expect(run(0.5, { targets: [pin(0, 0)], wires })).toEqual([12]);
+    expect(run(0.5, { targets: [pin(69, 200)], wires })).toEqual([11]);
+    // A repeated point is not the end segment; a very short one never goes below the base.
+    const stub = [
+      {
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 0 },
+          { x: 12, y: 0 },
+          { x: 12, y: 200 },
+        ],
+      },
+    ];
+    expect(run(0.5, { targets: [pin(0, 0)], wires: stub })).toEqual([9]);
   });
 
   test('other bodies and the middle of the own part stay clickable', () => {
