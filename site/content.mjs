@@ -224,7 +224,7 @@ const en = {
     confirmSending: 'Sending your confirmation…',
     resultReceivedH: 'We received your request to confirm',
     resultReceivedP:
-      'This does not yet mean that your address is confirmed. If the link is valid, a sign-up is waiting for it and we set up your access, we email you when you can sign in. This can take a while, and an email may be late or not be sent. No email? Write to us at support@tbi-tech.net.',
+      'This does not yet mean that your address is confirmed. We email you when you can sign in only if the link is valid, a sign-up is waiting for it and we set up your access. This can take a while, and an email may be late or not be sent. No email? Write to us at support@tbi-tech.net.',
     resultExpiredH: 'This link has expired',
     resultExpiredP: 'A confirmation link works for 24 hours. You can ask for a new one below.',
     resultInvalidH: 'This link did not work',
@@ -275,7 +275,7 @@ const en = {
           h: 'How you get access',
           ul: [
             'Sending the form is not enough: you also need to confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
-            'After you confirm, we set up your access and email you when you can sign in.',
+            'If your confirmation reaches us and we set up your access, we email you when you can sign in.',
             'Places are limited. On busy days it may take longer.',
             'Only accounts that we have activated can sign in to the Lab.',
           ],
@@ -292,7 +292,7 @@ const en = {
         'q-access': {
           h: 'How do I get access?',
           p: [
-            'Fill in the sign-up form with the email address of your Google account. You also need to confirm your email address: if a confirmation email from us arrives, open the link in it and press the confirm button. After you confirm, we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
+            'Fill in the sign-up form with the email address of your Google account. You also need to confirm your email address: if a confirmation email from us arrives, open the link in it and press the confirm button. If your confirmation reaches us and we set up your access, we email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
           ],
           next: [
             {
@@ -717,9 +717,9 @@ const he = {
       'לחצו על הכפתור כדי לאשר שכתובת המייל הזו שלכם. אם טוענים את הדף מחדש או מחליפים שפה, פתחו שוב את הקישור שבמייל.',
     confirmButton: 'אישור כתובת המייל שלי',
     confirmSending: 'שולחים את האישור…',
-    resultReceivedH: 'קיבלנו את בקשת האישור',
+    resultReceivedH: 'קיבלנו את הבקשה לאשר את הכתובת',
     resultReceivedP:
-      'זה עדיין לא אומר שהכתובת אומתה. אם הקישור תקף, יש הרשמה שמחכה לו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. זה עלול לקחת זמן, ומייל עלול להתעכב או לא להישלח. המייל לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
+      'זה עדיין לא אומר שהכתובת אומתה. נשלח מייל כשאפשר להיכנס רק אם הקישור תקף, יש הרשמה שמחכה לו ונפעיל לכם את הגישה. זה עלול לקחת זמן, ומייל עלול להתעכב או לא להישלח. המייל לא הגיע? כתבו לנו ל-support@tbi-tech.net.',
     resultExpiredH: 'תוקף הקישור פג',
     resultExpiredP: 'קישור אישור תקף ל-24 שעות. אפשר לבקש כאן למטה קישור חדש.',
     resultInvalidH: 'הקישור לא עבד',
@@ -761,7 +761,7 @@ const he = {
           h: 'איך מקבלים גישה',
           ul: [
             'שליחת הטופס לבדה לא מספיקה: צריך גם לאשר את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
-            'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס.',
+            'אם האישור יגיע אלינו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס.',
             'מספר המקומות מוגבל. בימים עמוסים זה עלול לקחת יותר זמן.',
             'רק חשבונות שהפעלנו יכולים להיכנס למעבדה.',
           ],
@@ -778,7 +778,7 @@ const he = {
         'q-access': {
           h: 'איך מקבלים גישה?',
           p: [
-            'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון [[Google]] שלכם. צריך גם לאשר את כתובת המייל: אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור. אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
+            'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון [[Google]] שלכם. צריך גם לאשר את כתובת המייל: אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור. אם האישור יגיע אלינו ונפעיל לכם את הגישה, נשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
           ],
           next: [
             {
