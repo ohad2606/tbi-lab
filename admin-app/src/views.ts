@@ -495,6 +495,23 @@ export function autoApproveView(s: AutoApproveStatus): AutoApproveView {
   };
 }
 
+/**
+ * Rows with an unknown outcome that the next list no longer shows (`gone`: deleted here by the
+ * owner, so not one of them): the screen keeps those sentences in view. Names only.
+ */
+export function unknownNotesLeaving<K extends string>(
+  rows: readonly { id: string; name: string }[],
+  messages: Readonly<Record<string, { key: K } | undefined>>,
+  next: readonly { id: string }[],
+  gone: string | null,
+): { id: string; name: string; key: K }[] {
+  return rows.flatMap(({ id, name }) => {
+    const key = messages[id]?.key;
+    const leaves = id !== gone && !next.some((x) => x.id === id);
+    return leaves && key?.endsWith('.unknown') ? [{ id, name, key }] : [];
+  });
+}
+
 /** The text for one outcome: its key (in console.signups.*) and whether the row leaves the list. */
 export function signupOutcomeView(
   o: SignupOutcome,

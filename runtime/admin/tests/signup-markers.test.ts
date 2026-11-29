@@ -8,6 +8,7 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -184,4 +185,91 @@ describe('C: a directory under a .tmp name is not a record copy', () => {
     ).toBe(true);
     expect(readdirSync(s.dir)).toContain(`${r.id}.x.tmp`);
   });
+});
+
+describe('purge: orphan .notified / .notifyq markers', () => {
+  const HOUR = 3_600_000;
+  const KINDS = ['notified', 'notifyq'] as const;
+  const age = (p: string, ms = 2 * HOUR) => {
+    const t = (Date.now() - ms) / 1000;
+    lutimesSync(p, t, t);
+  };
+
+  it('removes an orphan older than 1 h; a fresh one stays; look-alike names are untouched', async () => {
+    const s = await rig();
+    const orphans = KINDS.map((k) => join(s.dir, `${UNKNOWN}.${k}`));
+    const fresh = KINDS.map((k) => join(s.dir, `${'6'.repeat(26)}.${k}`));
+    const others = [
+      'audit.log',
+      `${UNKNOWN}.notified.bak`,
+      `${UNKNOWN}.json.bak`,
+      `x${UNKNOWN}.notifyq`,
+      `${UNKNOWN.toLowerCase()}.notifyq`,
+      `${UNKNOWN}.notifyq-1`,
+    ].map((n) => join(s.dir, n));
+    for (const p of [...orphans, ...fresh, ...others]) writeFileSync(p, 'x');
+    for (const p of [...orphans, ...others]) age(p);
+    await s.store.purge();
+    for (const p of orphans) expect(existsSync(p)).toBe(false);
+    for (const p of [...fresh, ...others]) expect(existsSync(p)).toBe(true);
+    expect(s.logs).toEqual([]);
+  });
+
+  it('keeps the markers while the record exists, also corrupt or unreadable', async () => {
+    const s = await rig();
+    const { record: live } = await s.store.createIfNew(person(1));
+    const corrupt = '6'.repeat(26);
+    writeFileSync(join(s.dir, `${corrupt}.json`), '{');
+    const odd = '5'.repeat(26);
+    mkdirSync(join(s.dir, `${odd}.json`)); // unreadable as a record
+    const loop = '4'.repeat(26);
+    symlinkSync(`${loop}.json`, join(s.dir, `${loop}.json`)); // stat fails, not ENOENT
+    const paths = [live.id, corrupt, odd, loop].flatMap((id) =>
+      KINDS.map((k) => join(s.dir, `${id}.${k}`)),
+    );
+    for (const p of paths) {
+      writeFileSync(p, '');
+      age(p);
+    }
+    await s.store.purge();
+    for (const p of paths) expect(existsSync(p)).toBe(true);
+  });
+
+  for (const [kind, make] of odd) {
+    it(`${kind} under a marker name is neither followed, read nor removed`, async () => {
+      const s = await rig();
+      const paths = KINDS.map((k) => join(s.dir, `${UNKNOWN}.${k}`));
+      for (const p of paths) {
+        make(p, join(s.root), UNKNOWN);
+        age(p);
+        if (kind === 'symlink') {
+          age(join(s.root, 'outside'));
+          unlinkSync(p);
+          symlinkSync(join(s.root, 'outside'), p);
+          age(p);
+        }
+      }
+      await s.store.purge();
+      for (const p of paths) expect(lstatSync(p)).toBeDefined();
+      if (kind === 'symlink') expect(existsSync(join(s.root, 'outside'))).toBe(true);
+    }, 10_000);
+  }
+
+  it.skipIf(asRoot)(
+    'a failed removal keeps the file and logs the error code and id only',
+    async () => {
+      const s = await rig();
+      const p = join(s.dir, `${UNKNOWN}.notifyq`);
+      writeFileSync(p, '');
+      age(p);
+      chmodSync(s.dir, 0o500);
+      try {
+        await s.store.purge();
+      } finally {
+        chmodSync(s.dir, 0o700);
+      }
+      expect(existsSync(p)).toBe(true);
+      expect(s.logs).toContain(`signup: orphan marker kept id=${UNKNOWN} (EACCES)`);
+    },
+  );
 });
