@@ -193,11 +193,11 @@ export const consoleHe: Record<ConsoleMessageKey, string> = {
   'console.signups.unconfirmed.counted': 'מופיעות תחת „כתובת המייל טרם אומתה”: {count}',
   'console.signups.confirmApprove.title': 'לאשר את הבקשה של {name}?',
   'console.signups.confirmApprove.unconfirmed':
-    'כתובת המייל טרם אומתה. אישור הבקשה יוסיף את החשבון וישלח את המייל לכתובת הזו בכל זאת.',
+    'כתובת המייל טרם אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.changed':
-    'הכתובת השתנתה, והכתובת הנוכחית לא אומתה. אישור הבקשה יוסיף את החשבון וישלח את המייל לכתובת הזו בכל זאת.',
+    'הכתובת השתנתה, והכתובת הנוכחית לא אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.unknown':
-    'לא הצלחנו לבדוק אם כתובת המייל אומתה. אישור הבקשה יוסיף את החשבון וישלח את המייל לכתובת הזו בכל זאת.',
+    'לא הצלחנו לבדוק אם כתובת המייל אומתה. אישור הבקשה יוסיף את החשבון בכל זאת, וננסה לשלוח מייל לכתובת הזו, מיד או בהמשך.',
   'console.signups.confirmApprove.ok': 'לאשר בכל זאת',
   'console.signups.safeguards.heading': 'אימות כתובות מייל ומגבלות דיוור',
   'console.signups.safeguards.verifyToday': 'מיילי אימות היום: {count} מתוך {limit}',

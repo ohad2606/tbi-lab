@@ -167,6 +167,13 @@ describe('quiet hours only when the record proves it', () => {
       'המועד המוקדם ביותר לשליחת המייל: {time}',
     ]);
   });
+  it('the unconfirmed-address warning promises no immediate send', () => {
+    for (const state of ['unconfirmed', 'changed', 'unknown']) {
+      const [en, he] = text(`console.signups.confirmApprove.${state}`);
+      expect(en).toContain('tries to email this address, now or later');
+      expect(he).toContain('מיד או בהמשך');
+    }
+  });
   it('delete failures name the refresh button verbatim', () => {
     for (const key of [
       'console.signups.delete.failed.server',

@@ -197,11 +197,11 @@ export const consoleEn = {
   'console.signups.unconfirmed.counted': 'Listed under "Not confirmed yet": {count}',
   'console.signups.confirmApprove.title': 'Approve the request of {name}?',
   'console.signups.confirmApprove.unconfirmed':
-    'The email address has not been confirmed. Approving adds the account and sends the email to this address anyway.',
+    'The email address has not been confirmed. Approving adds the account anyway and tries to email this address, now or later.',
   'console.signups.confirmApprove.changed':
-    'The address changed, and the current address has not been confirmed. Approving adds the account and sends the email to this address anyway.',
+    'The address changed, and the current address has not been confirmed. Approving adds the account anyway and tries to email this address, now or later.',
   'console.signups.confirmApprove.unknown':
-    'We could not check whether the email address was confirmed. Approving adds the account and sends the email to this address anyway.',
+    'We could not check whether the email address was confirmed. Approving adds the account anyway and tries to email this address, now or later.',
   'console.signups.confirmApprove.ok': 'Approve anyway',
   'console.signups.safeguards.heading': 'Email confirmation and mail limits',
   'console.signups.safeguards.verifyToday': 'Confirmation emails today: {count} of {limit}',
