@@ -190,7 +190,6 @@ const SEL = {
 
 async function twoWires(page: Page, lang: 'en' | 'he') {
   const psu = await open(page, lang);
-  const status = page.getByTestId('kbwire-status');
   for (const moves of [0, 1]) {
     await page.keyboard.press('w');
     for (let i = 0; i < moves; i++) await page.keyboard.press('ArrowRight');
