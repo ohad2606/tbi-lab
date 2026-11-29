@@ -101,6 +101,8 @@ for (const lang of ['en', 'he'] as const) {
     // Delete key on a wire chosen from the keyboard, then undo and redo.
     await canvas.focus();
     await page.keyboard.press(']');
+    // Choosing a wire has its own announcement, set a frame later: let it arrive before recording.
+    await expect(page.getByTestId('kbwire-status')).toContainText('Delete');
     await once(key('Delete'), t.removed);
     await once(key('ControlOrMeta+z'), t.made);
     await once(() => page.getByTestId('redo').click(), t.removed);
@@ -108,6 +110,8 @@ for (const lang of ['en', 'he'] as const) {
 
     // Wires list, then the Properties button.
     await page.getByTestId('wires-list').getByRole('button').first().click();
+    await expect(page.getByTestId('wires-list-status')).not.toHaveText('');
+    await settle(page);
     await once(() => page.getByTestId('inspector-delete').click(), t.removed);
     await once(key('ControlOrMeta+z'), t.made);
 
