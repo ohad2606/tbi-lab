@@ -206,12 +206,14 @@ const en = {
     lead: 'TBI Lab is an electronics lab in your browser. You build a circuit, write Arduino code and run it on a simulated classic [[ESP32]]. The Alpha is free and places are limited. Sign up, confirm your email, and you are in. On busy days it may take longer. You need a computer with Chrome or Edge and a screen at least 1024 pixels wide. The lab is not designed for phones.',
     email: 'The email address of your Google account',
     emailHint:
-      'During the Alpha you sign in with a Google account, using exactly this address. We will send a confirmation link to it.',
-    successH: 'Check your email to confirm',
+      'During the Alpha you sign in with a Google account, using exactly this address. When we send a confirmation link, it goes to this address.',
+    successH: 'We received your details',
     successP: [
-      'We received your details. We will send a confirmation email to the address you entered. Open the link in it and press the confirm button.',
+      'Signing up is complete only after you confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
       'After you confirm, we set up your access and email you when you can sign in. We have limited capacity, so on busy days it may take longer.',
-      'No email? Check your spam folder. You can also reload this page and send the form again. This does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later. On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
+      'No email? Check your spam folder. You can also reload this page and send the form again.',
+      'This does not always send an email: we send a new link only while a sign-up for this address is still waiting for confirmation, at least ten minutes after the last confirmation email, and no more than three confirmation emails to an address in seven days (five in total for one sign-up). A request that comes too soon or over a limit is not necessarily kept for later.',
+      'On busy days an email may be late or not be sent. Questions? Write to us at support@tbi-tech.net.',
     ],
     confirmTitle: 'Confirm your email — TBI Lab',
     confirmH: 'Confirm your email address',
@@ -272,7 +274,7 @@ const en = {
         selection: {
           h: 'How you get access',
           ul: [
-            'Sending the form is not enough: you also confirm your email address with a link we send you.',
+            'Sending the form is not enough: you also need to confirm your email address. If a confirmation email from us arrives, open the link in it and press the confirm button.',
             'After you confirm, we set up your access and email you when you can sign in.',
             'Places are limited. On busy days it may take longer.',
             'Only accounts that we have activated can sign in to the Lab.',
@@ -290,7 +292,7 @@ const en = {
         'q-access': {
           h: 'How do I get access?',
           p: [
-            'Fill in the sign-up form with the email address of your Google account, open the link we email you and press the confirm button. Then we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
+            'Fill in the sign-up form with the email address of your Google account. You also need to confirm your email address: if a confirmation email from us arrives, open the link in it and press the confirm button. After you confirm, we set up your access and email you when you can sign in. Places are limited, and on busy days it may take longer. Only activated accounts can sign in.',
           ],
           next: [
             {
@@ -699,12 +701,14 @@ const he = {
     lead: '[[TBI Lab]] היא מעבדת אלקטרוניקה בדפדפן. בונים מעגל, כותבים קוד [[Arduino]] ומריצים אותו על [[ESP32]] קלאסי מדומה. ה-[[Alpha]] חינמי, ומספר המקומות מוגבל. נרשמים, מאשרים את המייל ונכנסים. בימים עמוסים זה עלול לקחת יותר זמן. דרוש מחשב עם דפדפן [[Chrome]] או [[Edge]], ומסך ברוחב 1024 פיקסלים לפחות. המעבדה לא מיועדת לטלפון.',
     email: 'כתובת המייל של חשבון [[Google]] שלכם',
     emailHint:
-      'ב-[[Alpha]] נכנסים עם חשבון [[Google]] בלבד, עם הכתובת הזו בדיוק. נשלח אליה קישור לאישור.',
-    successH: 'בדקו את המייל כדי לאשר',
+      'ב-[[Alpha]] נכנסים עם חשבון [[Google]] בלבד, עם הכתובת הזו בדיוק. כשאנחנו שולחים קישור לאישור, הוא נשלח לכתובת הזו.',
+    successH: 'קיבלנו את הפרטים',
     successP: [
-      'קיבלנו את הפרטים. נשלח מייל אישור לכתובת שהזנתם. פתחו את הקישור שבו ולחצו על כפתור האישור.',
+      'ההרשמה מושלמת רק אחרי שמאשרים את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
       'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. הקיבולת שלנו מוגבלת, ולכן בימים עמוסים זה עלול לקחת יותר זמן.',
-      'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס. זה לא תמיד מביא לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך. בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
+      'המייל לא הגיע? בדקו בתיקיית הספאם. אפשר גם לטעון את הדף מחדש ולשלוח שוב את הטופס.',
+      'זה לא תמיד מביא לשליחת מייל: אנחנו שולחים קישור חדש רק כל עוד יש לכתובת הזו הרשמה שמחכה לאישור, לפחות עשר דקות אחרי מייל האישור האחרון, ולא יותר משלושה מיילי אישור לכתובת בשבעה ימים (חמישה בסך הכול להרשמה אחת). בקשה שמגיעה מוקדם מדי או מעבר למגבלה לא בהכרח תישמר להמשך.',
+      'בימים עמוסים מייל עלול להתעכב או לא להישלח. יש שאלה? כתבו לנו ל-support@tbi-tech.net.',
     ],
     confirmTitle: 'אישור כתובת המייל — TBI Lab',
     confirmH: 'אישור כתובת המייל',
@@ -756,7 +760,7 @@ const he = {
         selection: {
           h: 'איך מקבלים גישה',
           ul: [
-            'שליחת הטופס לבדה לא מספיקה: צריך גם לאשר את כתובת המייל בקישור שנשלח אליכם.',
+            'שליחת הטופס לבדה לא מספיקה: צריך גם לאשר את כתובת המייל. אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור.',
             'אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס.',
             'מספר המקומות מוגבל. בימים עמוסים זה עלול לקחת יותר זמן.',
             'רק חשבונות שהפעלנו יכולים להיכנס למעבדה.',
@@ -774,7 +778,7 @@ const he = {
         'q-access': {
           h: 'איך מקבלים גישה?',
           p: [
-            'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון [[Google]] שלכם, פותחים את הקישור שנשלח למייל ולוחצים על כפתור האישור. אחר כך נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
+            'ממלאים את טופס ההרשמה עם כתובת המייל של חשבון [[Google]] שלכם. צריך גם לאשר את כתובת המייל: אם יגיע אליכם מאיתנו מייל אישור, פתחו את הקישור שבו ולחצו על כפתור האישור. אחרי האישור נפעיל לכם את הגישה ונשלח מייל כשאפשר להיכנס. מספר המקומות מוגבל, ובימים עמוסים זה עלול לקחת יותר זמן. רק חשבונות שהופעלו יכולים להיכנס.',
           ],
           next: [
             {

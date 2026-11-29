@@ -254,7 +254,8 @@ describe('approval email', () => {
     );
   });
   it('EN: translation, first name, sign-off, lab link', () => {
-    const en = approvalEmail('en', { name: 'Dana Levi', email: gm('dana') }, { labUrl: URL_ });
+    const to = { name: 'Dana Levi', email: 'dana@example.com' };
+    const en = approvalEmail('en', to, { labUrl: URL_ });
     expect(en.subject).toBe("You're approved for TBI Lab");
     expect(en.text.startsWith('Hi Dana,\n')).toBe(true);
     expect(en.text).toContain(URL_);
