@@ -14,10 +14,10 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { constants } from 'node:os';
-import { chmodSync, readFileSync } from 'node:fs';
+import { chmodSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { PassThrough, type Readable } from 'node:stream';
-import { readSandboxFileSync, writeSandboxFileSync } from './sandboxFile.js';
+import { createFileExclusiveSync, logStopFailed, readSandboxFileSync } from './sandboxFile.js';
 
 export interface LaunchSpec {
   qemu: string;
@@ -51,7 +51,14 @@ export const directLauncher: RuntimeLauncher = (spec) =>
 export interface SystemdLauncherOptions {
   /** Template unit prefix, e.g. `tbi-qemu` → `tbi-qemu@<session>.service`. */
   unit: string;
+  /**
+   * The host-only directory of the units' environment files (`<instance>.env`, the unit's
+   * EnvironmentFile=). Never inside a session directory: the unit's sandbox cannot see it.
+   */
+  envDir: string;
   systemctl?: string;
+  /** is-active rounds before a unit counts as not stopped (default STOP_ROUNDS; tests). */
+  stopRounds?: number;
   /** The unit's control-group directory, for the process id (cgroup v2). */
   cgroupDir?: (unit: string) => string;
 }
@@ -69,6 +76,18 @@ function signalName(n: number): NodeJS.Signals {
 export const RUNTIME_EXIT_MAX = 64;
 /** How much of the runtime's stderr the Session Host reads. */
 export const RUNTIME_STDERR_MAX = 64 * 1024;
+
+/**
+ * Session directories whose runtime unit could not be confirmed stopped. The sandbox may still
+ * run there, so nothing in them is read or removed by this process; the next host start stops
+ * the unit and sweeps them (runtime/host/runtimeBoot.ts).
+ */
+export const liveRuntimeDirs = new Set<string>();
+
+/** Unit states in which nothing of the unit runs any more. */
+const STOPPED_STATES = new Set(['inactive', 'failed']);
+/** is-active rounds (50 ms apart, plus the call itself) before the unit counts as not stopped. */
+const STOP_ROUNDS = 100;
 
 export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
   const systemctl = opts.systemctl ?? '/usr/bin/systemctl';
@@ -90,13 +109,27 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
       throw new Error('bad tick');
     // QEMU runs as the runtime unit's user, a member of the session group: it may connect.
     chmodSync(spec.bridgePath, 0o660);
-    // The only per-session parameter the unit reads (EnvironmentFile, one numeric value).
-    // SEC: the session directory is shared with the runtime unit: never write through a link.
-    writeSandboxFileSync(spec.dir, 'runtime.env', `TBI_TICK_US=${spec.tickUs}\n`, 0o640);
+    // The only per-session parameter the unit reads (EnvironmentFile, one numeric value), in the
+    // host-only directory: systemd reads it for ExecStart and again for ExecStopPost.
+    const envName = `${session}.env`;
+    createFileExclusiveSync(opts.envDir, envName, `TBI_TICK_US=${spec.tickUs}\n`, 0o600);
+    const dropEnv = () => {
+      try {
+        rmSync(join(opts.envDir, envName), { force: true });
+      } catch {
+        // the next host start empties the directory
+      }
+    };
     const unit = `${opts.unit}@${session}.service`;
     const stderr = new PassThrough();
     const ev = new EventEmitter();
-    const waiter = spawn(systemctl, ['start', '--wait', unit], { stdio: 'ignore' });
+    let waiter: ChildProcess;
+    try {
+      waiter = spawn(systemctl, ['start', '--wait', unit], { stdio: 'ignore' });
+    } catch (e) {
+      dropEnv();
+      throw e;
+    }
     let pidCache: number | undefined;
     const proc = Object.assign(ev, {
       get pid(): number | undefined {
@@ -116,7 +149,11 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
         });
       },
     }) as unknown as RuntimeProcess;
-    waiter.on('error', (e) => ev.emit('error', e));
+    waiter.on('error', (e) => {
+      // The waiter never ran (systemctl could not be started): the unit was not started by it.
+      dropEnv();
+      ev.emit('error', e);
+    });
     // Sprint 13 (overnight audit #2): asynchronous throughout - this runs on the Session Host's one
     // event loop, shared by every user's ticks, commands and event streams. The previous
     // synchronous wait (spawnSync is-active + sleep, up to 100 rounds) stalled all of them.
@@ -128,10 +165,19 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
       void (async () => {
         // The waiter can end before the unit (e.g. it was signalled): report the end only once the
         // unit is really inactive, so its exit record exists and its directory is no longer bound.
-        for (let i = 0; i < 100; i++) {
-          const state = (await run(['is-active', unit])).trim();
-          if (state !== 'active' && state !== 'activating' && state !== 'deactivating') break;
-          await new Promise((r) => setTimeout(r, 50));
+        let stopped = false;
+        for (let i = 0; i < (opts.stopRounds ?? STOP_ROUNDS) && !stopped; i++) {
+          stopped = STOPPED_STATES.has((await run(['is-active', unit])).trim());
+          if (!stopped) await new Promise((r) => setTimeout(r, 50));
+        }
+        if (!stopped) {
+          // SEC: the sandbox may still run in the directory: read nothing there, keep the
+          // environment file (ExecStopPost still loads it) and the directory for the next start.
+          liveRuntimeDirs.add(spec.dir);
+          logStopFailed('host.session');
+          stderr.end();
+          ev.emit('close', null, null);
+          return;
         }
         // How QEMU itself ended, as the unit's ExecStopPost recorded it: `exited <n>` or
         // `killed|dumped <SIGNAME>`. Missing: the unit never ran QEMU (a start failure).
@@ -163,6 +209,7 @@ export function systemdLauncher(opts: SystemdLauncherOptions): RuntimeLauncher {
           else if (how === 2 || how === 3) signal = signalName(status);
         }
         await run(['reset-failed', unit]);
+        dropEnv();
         try {
           // SEC: the first RUNTIME_STDERR_MAX bytes of a regular file; anything else is empty.
           stderr.end(

@@ -80,6 +80,40 @@ not prove that nothing was lost. Counters off: shutdown is unchanged. Auto-appro
 earlier run (memory, `auto-approve.marker` or a marked request) it logs `auto-approve state missing, cut-off = now`;
 a deleted state directory is not detected (limits: docs/alpha/SIGNUP-AUTO-APPROVE-RUNBOOK.md).
 
+### Runtime unit layout, stop and removal failures
+
+- **Layout.** The `tbi-qemu@` unit reads its one parameter from `<host state>/runtime-env/<id>.env`
+  (`EnvironmentFile=`, no `-`: a missing file refuses the start) and discards stdout and stderr in the
+  service manager; QEMU's stderr goes to `/session/runtime.stderr` through the unit's own shell redirect.
+  The environment directory is the Session Host's (0700) and is never bound into the unit's view.
+- **Host and unit ship together.** At boot the Session Host reads
+  `systemctl show -p EnvironmentFiles -p StandardError tbi-qemu@check.service` and refuses with exit 78
+  (no restart) when the installed unit does not use its environment directory with `StandardError=null`.
+  A runtime unit without `TBI_HOST_STATE`, or an environment directory that is a link, not a directory or
+  not owned by the host's user, is refused the same way. `switch-runtime.sh` changes only the runtime bind and
+  refuses (`layout change: use install.sh`) when the template's `EnvironmentFile=` differs from the installed unit.
+- **Start-up stop.** Both services stop their predecessor's sandbox units first, under one deadline (30 s)
+  for all of them. If the units cannot be listed, the service exits 1 and sweeps nothing; `Restart=on-failure`
+  retries every 2 s. A list that keeps failing leaves the service down (fail closed) until systemctl works
+  again; check `systemctl status` and the journal, fix systemctl/polkit, then `systemctl reset-failed` and
+  start the service. Note: with `RestartSec=2` the default start limit may never trip, so a persistent failure
+  shows as a restart loop, one refusal line per try.
+- **Units that did not stop.** Logged as `{"event":"sandbox_stop_failed","site":"host.boot"|"builder.start","count":N}`
+  (or `site:"host.session"` / `"builder.step"` for one unit at run time). Their session or job directory and
+  environment file are kept; the next start stops the unit again and then removes them. Stop it explicitly:
+  `sudo systemctl stop tbi-qemu@<id>` (never `pkill -f`), then restart the service in a quiet window.
+- **Directories that cannot be removed.** Logged as
+  `{"event":"sandbox_discard_failed","site":...,"count":N}` (count only). The rest is renamed to
+  `.leftover-<random>` in the same directory, so the session or job name is free; each start retries
+  leftovers. Leftovers use disk until removed: after the owning unit is inactive, an operator removes them as root
+  (on Alpha only with owner approval). There is no automatic privileged cleaner.
+- **Rollback.** Restore the previous release's units AND bundles together (never one without the other:
+  old host + new unit, or the reverse, refuses or fails every session start), `daemon-reload`, restart the build
+  service and the Session Host. Never alter backups. A left-over `runtime-env` directory is inert for the old
+  release and may be removed afterwards. Rollback brings the previous unit layout back.
+- **Alpha.** Only in the owner-approved release window, with no live sessions
+  (`systemctl list-units 'tbi-qemu@*'` empty), units and bundles in one step.
+
 ## 5. Smoke after any change
 
 The live acceptance script (Gate C), through a bounded relay to the gate:

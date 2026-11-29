@@ -14,11 +14,24 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST_SIM_REFUSED_EXIT } from '../../plans/hostflags.js';
 
-const systemd = vi.hoisted(() => ({ stops: [] as unknown[][], spawned: [] as string[] }));
+const systemd = vi.hoisted(() => ({
+  stops: [] as unknown[][],
+  checks: [] as unknown[][],
+  spawned: [] as string[],
+  result: { listed: true, failed: [] as string[] },
+}));
 
 vi.mock('../../builder/runner.js', async (original) => ({
   ...(await original<typeof import('../../builder/runner.js')>()),
-  stopTemplateInstances: (...args: unknown[]) => void systemd.stops.push(args),
+  stopTemplateInstances: (...args: unknown[]) => {
+    systemd.stops.push(args);
+    return systemd.result;
+  },
+}));
+// The installed-unit check reads `systemctl show`: recorded here, never run.
+vi.mock('../runtimeBoot.js', async (original) => ({
+  ...(await original<typeof import('../runtimeBoot.js')>()),
+  checkRuntimeUnitLayout: (...args: unknown[]) => void systemd.checks.push(args),
 }));
 // Second barrier: no systemctl child can be started from this test process by another path.
 vi.mock('node:child_process', async (original) => {
@@ -149,14 +162,17 @@ describe('Session Host main: the idle refusal precedes the unit stop (K3)', () =
     vi.unstubAllEnvs();
   });
 
+  const state = mkdtempSync(join(parent, 'state-'));
   /** Imports main.ts with a runtime unit set; the missing policy file stops it before any listen. */
-  const bootInProcess = async (idle: string) => {
+  const bootInProcess = async (idle: string, withState = true) => {
     systemd.stops.length = 0;
+    systemd.checks.length = 0;
     systemd.spawned.length = 0;
     vi.resetModules();
     vi.stubEnv('TBI_IDENTITY_KEY_FILE', key);
     vi.stubEnv('TBI_TICKET_KEY_FILE', key);
     vi.stubEnv('TBI_HOST_RUNTIME_UNIT', 'tbi-test-never-a-unit');
+    vi.stubEnv('TBI_HOST_STATE', withState ? state : '');
     vi.stubEnv('TBI_POLICY_FILE', join(parent, 'no-such-policy.json'));
     vi.stubEnv('TBI_HOST_IDLE_MS', idle);
     let stderr = '';
@@ -181,6 +197,7 @@ describe('Session Host main: the idle refusal precedes the unit stop (K3)', () =
       expect(r.exit).toHaveBeenCalledWith(HOST_SIM_REFUSED_EXIT);
       expect(r.stderr).toBe(`${LINE}\n`);
       expect(systemd.stops).toEqual([]);
+      expect(systemd.checks).toEqual([]);
       expect(systemd.spawned).toEqual([]);
     },
     60_000,
@@ -190,7 +207,35 @@ describe('Session Host main: the idle refusal precedes the unit stop (K3)', () =
     const r = await bootInProcess('300000');
     expect(r.error).toContain('no-such-policy');
     expect(r.exit).not.toHaveBeenCalled();
+    expect(systemd.checks).toEqual([
+      ['/usr/bin/systemctl', 'tbi-test-never-a-unit', join(state, 'runtime-env')],
+    ]);
     expect(systemd.stops).toEqual([['/usr/bin/systemctl', 'tbi-test-never-a-unit']]);
     expect(systemd.spawned).toEqual([]);
+  }, 60_000);
+
+  it('a runtime unit without TBI_HOST_STATE: exit 78, fixed line, no check, no unit stop', async () => {
+    const r = await bootInProcess('300000', false);
+    expect(r.exit).toHaveBeenCalledWith(HOST_SIM_REFUSED_EXIT);
+    expect(r.stderr).toBe(
+      'tbi-session-host: TBI_HOST_RUNTIME_UNIT needs TBI_HOST_STATE; refusing to start\n',
+    );
+    expect(systemd.checks).toEqual([]);
+    expect(systemd.stops).toEqual([]);
+  }, 60_000);
+
+  it('the runtime units cannot be listed: exit 1 (restart policy), fixed line, nothing swept', async () => {
+    systemd.result = { listed: false, failed: [] };
+    try {
+      const envDir = join(state, 'runtime-env');
+      mkdirSync(envDir, { recursive: true });
+      writeFileSync(join(envDir, `${'b'.repeat(32)}.env`), 'TBI_TICK_US=1000\n');
+      const r = await bootInProcess('300000');
+      expect(r.exit).toHaveBeenCalledWith(1);
+      expect(r.stderr).toBe('tbi-session-host: cannot list the runtime units; refusing to start\n');
+      expect(readdirSync(envDir)).toEqual([`${'b'.repeat(32)}.env`]);
+    } finally {
+      systemd.result = { listed: true, failed: [] };
+    }
   }, 60_000);
 });
