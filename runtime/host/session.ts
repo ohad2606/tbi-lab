@@ -17,7 +17,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmSync,
   lstatSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +45,8 @@ import {
   type PadFunction,
   type UnmodelledFacility,
 } from '../harness/protocol.js';
+import { liveRuntimeDirs } from '../harness/launcher.js';
+import { discardDir, logDiscardFailed } from '../harness/sandboxFile.js';
 import { runSession, type Outcome, type PwmEvent, type SessionResult } from '../harness/session.js';
 import type { Principal } from '../identity/principal.js';
 import type { PlanId } from '../plans/config.js';
@@ -442,9 +443,13 @@ export class HostSession {
     });
   }
 
-  /** Remove the private directory. Idempotent. Guest writes are discarded here. */
+  /**
+   * Remove the private directory. Idempotent. Guest writes are discarded here. Never throws; a
+   * directory whose runtime unit may still run is kept for the next host start.
+   */
   private discardFiles() {
-    rmSync(this.dir, { recursive: true, force: true });
+    if (liveRuntimeDirs.has(this.dir)) return;
+    if (!discardDir(this.dir)) logDiscardFailed('host.session', 1);
   }
 
   /** Bytes used by the session directory (flash copy and anything the runtime creates). */
@@ -720,6 +725,13 @@ export class HostSession {
     // the service log, never to the client (Sprint 13 security audit #6).
     if (r.error) console.error(`session ${this.id}: ${r.outcome}: ${r.error}`);
     const detail = { outcome: r.outcome, exitCode: r.exitCode, signal: r.signal };
+    // The runtime unit did not stop: how QEMU ended is unknown, so no exit-derived outcome (a
+    // guest reset, a start failure) is reported; the session fails as the host's own problem.
+    if (
+      liveRuntimeDirs.has(this.dir) &&
+      (r.outcome === 'guest_exit' || r.outcome === 'start_failed')
+    )
+      return this.fail('internal', { ...detail, note: 'runtime unit did not stop' });
     switch (r.outcome) {
       case 'completed':
         return this.end(this.endRequest ?? 'stopped');

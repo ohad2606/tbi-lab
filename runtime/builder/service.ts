@@ -9,7 +9,7 @@
  * are still stored once). A lease issues a run ticket for the Session Host.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtemp, opendir, readdir, rm, lstat } from 'node:fs/promises';
+import { mkdtemp, opendir, readdir, lstat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { logSandboxRejection, readSandboxFile, SandboxFileError } from '../harness/sandboxFile.js';
 import { checkRequestFiles, requestKey, requestLibraries } from './libraries.js';
@@ -22,6 +22,7 @@ import {
 } from './protocol.js';
 import { PREWARM_ATTEMPTS } from './prewarm.js';
 import { liveSandboxDirs } from './runner.js';
+import { discardDirAsync, LEFTOVER_PREFIX, logDiscardFailed } from '../harness/sandboxFile.js';
 import type { Principal } from '../identity/principal.js';
 import { isAuthorized, type AccessView, type EmailTag } from '../identity/access.js';
 import { signTicket, type TicketFeatures } from '../identity/ticket.js';
@@ -128,11 +129,27 @@ export class BuildService {
     for (const p of providers) this.providers.set(p.profile.id, p);
   }
 
-  /** Remove job directories left behind by a previous process (crash, kill). */
+  /**
+   * Remove job directories left behind by a previous process (crash, kill), and directories set
+   * aside earlier because they could not be removed. A directory whose job unit may still run
+   * (liveSandboxDirs) is kept. Never throws; one count-only line for what stays.
+   */
   async sweep(): Promise<void> {
-    for (const name of await readdir(this.workRoot))
-      if (name.startsWith('job-'))
-        await rm(join(this.workRoot, name), { recursive: true, force: true });
+    let names: string[];
+    try {
+      names = await readdir(this.workRoot);
+    } catch {
+      logDiscardFailed('builder.sweep', 1);
+      return;
+    }
+    let failed = 0;
+    for (const name of names) {
+      if (!name.startsWith('job-') && !name.startsWith(LEFTOVER_PREFIX)) continue;
+      const dir = join(this.workRoot, name);
+      if (liveSandboxDirs.has(dir)) continue;
+      if (!(await discardDirAsync(dir))) failed++;
+    }
+    logDiscardFailed('builder.sweep', failed);
   }
 
   profiles(): string[] {
@@ -794,7 +811,9 @@ export class BuildService {
       clearTimeout(timer);
       clearInterval(watchdog);
       // SEC: a directory whose sandbox may still run is left for the next start's sweep.
-      if (!liveSandboxDirs.has(dir)) await rm(dir, { recursive: true, force: true });
+      // Never throws: a failure here must not replace the build's result.
+      if (!liveSandboxDirs.has(dir) && !(await discardDirAsync(dir)))
+        logDiscardFailed('builder.job', 1);
     }
     const buildMs = Date.now() - started;
     if (reason === 'account_disabled') return this.cancelled(r, started);

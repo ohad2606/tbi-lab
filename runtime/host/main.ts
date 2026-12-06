@@ -44,6 +44,16 @@ import { systemdLauncher } from '../harness/launcher.js';
 import { Policy } from '../policy/policy.js';
 import { RateLimiter } from '../policy/rate.js';
 import { stopTemplateInstances } from '../builder/runner.js';
+import { logStopFailed } from '../harness/sandboxFile.js';
+import {
+  checkRuntimeUnitLayout,
+  clearRuntimeEnvDir,
+  prepareRuntimeEnvDir,
+  RUNTIME_UNITS_UNLISTED,
+  RuntimeBootRefusal,
+  runtimeBootRefusalLine,
+  unstoppedRuntimes,
+} from './runtimeBoot.js';
 import { defaultConfig, hostTunablesFromEnv } from './config.js';
 import { SessionHost, revokeOnReload } from './host.js';
 import { createHealthServer, createHttpServer } from './http.js';
@@ -89,20 +99,48 @@ const ticketFile = process.env.TBI_TICKET_KEY_FILE;
 if (!ticketFile) throw new Error('TBI_TICKET_KEY_FILE is required');
 // Sprint 8 containment: QEMU as a sandboxed per-session unit, sessions on disk.
 //   TBI_HOST_SESSION_ROOT   fixed session root (e.g. /var/lib/tbi-runtime/sessions)
-//   TBI_HOST_RUNTIME_UNIT   template unit prefix (e.g. tbi-qemu → tbi-qemu@<session>.service)
+//   TBI_HOST_RUNTIME_UNIT   template unit prefix (e.g. tbi-qemu → tbi-qemu@<session>.service);
+//                           needs TBI_HOST_STATE (the units' environment files: state/runtime-env)
+const SYSTEMCTL = '/usr/bin/systemctl';
 const sessionRoot = process.env.TBI_HOST_SESSION_ROOT;
 const runtimeUnit = process.env.TBI_HOST_RUNTIME_UNIT;
-// A previous host process's runtimes end with it (their sessions are gone).
-if (runtimeUnit) stopTemplateInstances('/usr/bin/systemctl', runtimeUnit);
 // Phase 4: plans, quotas and global limits; session-creation rates survive a restart.
 //   TBI_POLICY_FILE    policy (default: built-in)    TBI_HOST_STATE   directory for rates.db
-const policy = Policy.fromEnv();
 const stateDir = process.env.TBI_HOST_STATE;
+let runtimeEnvDir: string | undefined;
+let liveSessionDirs: string[] = [];
+if (runtimeUnit) {
+  // The configuration and the installed unit first (fixed text, nothing changed yet): exit 78,
+  // or 1 when the unit could not be read.
+  try {
+    runtimeEnvDir = prepareRuntimeEnvDir(stateDir);
+    checkRuntimeUnitLayout(SYSTEMCTL, runtimeUnit, runtimeEnvDir);
+  } catch (e) {
+    if (!(e instanceof RuntimeBootRefusal)) throw e;
+    process.stderr.write(`${runtimeBootRefusalLine(e)}\n`);
+    process.exit(e.exitCode);
+  }
+  // A previous host process's runtimes end with it (their sessions are gone). One deadline for
+  // all of them. Unlisted: nothing is known, nothing is swept; exit 1 (the restart policy retries).
+  const stopped = stopTemplateInstances(SYSTEMCTL, runtimeUnit);
+  if (!stopped.listed) {
+    process.stderr.write(`${RUNTIME_UNITS_UNLISTED}\n`);
+    process.exit(1);
+  }
+  // A unit that did not stop keeps its environment file and its session directory.
+  const unstopped = unstoppedRuntimes(runtimeUnit, stopped.failed, sessionRoot);
+  if (stopped.failed.length) logStopFailed('host.boot', stopped.failed.length);
+  clearRuntimeEnvDir(runtimeEnvDir, unstopped.instances);
+  liveSessionDirs = unstopped.sessionDirs;
+}
+const policy = Policy.fromEnv();
 const config = defaultConfig({
   policy,
   ...(stateDir ? { rates: new RateLimiter(join(stateDir, 'rates.db')) } : {}),
-  ...(sessionRoot ? { sessionRoot } : {}),
-  ...(runtimeUnit ? { launch: systemdLauncher({ unit: runtimeUnit }) } : {}),
+  ...(sessionRoot ? { sessionRoot, liveSessionDirs } : {}),
+  ...(runtimeUnit && runtimeEnvDir
+    ? { launch: systemdLauncher({ unit: runtimeUnit, envDir: runtimeEnvDir }) }
+    : {}),
   ticketKey: loadTicketKey(ticketFile),
   qemu: process.env.TBI_QEMU ?? QEMU,
   artifactsDir: process.env.TBI_ARTIFACTS ?? join(RUNTIME_HOME, 'artifacts'),
