@@ -18,7 +18,7 @@ export function ConnectForm() {
   const t = useT();
   const [a, setA] = useState<Partial<PointChoice>>(NONE);
   const [b, setB] = useState<Partial<PointChoice>>(NONE);
-  const [missing, say] = useAnnounce();
+  const [missing, say, clearMissing] = useAnnounce();
   if (!doc) return null;
   const parts = connectOptions(doc);
   // A part deleted since it was chosen is no longer a choice.
@@ -32,8 +32,13 @@ export function ConnectForm() {
   const end = (
     which: 'a' | 'b',
     value: Partial<PointChoice>,
-    set: (p: Partial<PointChoice>) => void,
+    setRaw: (p: Partial<PointChoice>) => void,
   ) => {
+    // Any change of choice makes the earlier "choose ..." text stale.
+    const set = (p: Partial<PointChoice>) => {
+      clearMissing();
+      setRaw(p);
+    };
     const part = parts.find((x) => x.id === value.component);
     const label = t(which === 'a' ? 'connections.connect.first' : 'connections.connect.second');
     return (
@@ -92,6 +97,7 @@ export function ConnectForm() {
     }
     // Success: the connection announcer speaks. Refusal: the store's notice. Focus stays here.
     const r = connectPoints(doc, va as PointChoice, vb as PointChoice);
+    clearMissing();
     if (r) store.apply(r);
   };
   return (
@@ -116,9 +122,10 @@ export function ConnectForm() {
       >
         {t('connections.connect.button')}
       </button>
-      <div class="visually-hidden" role="status" data-testid="connect-status" dir={locale.dir}>
+      {/* Visible (3.3.1) and the one live region (4.1.3), so it is spoken once. */}
+      <p class="connect-missing" role="status" data-testid="connect-status" dir={locale.dir}>
         {missing}
-      </div>
+      </p>
     </form>
   );
 }

@@ -5720,6 +5720,14 @@ select {
 .connect-hint {
   margin: 0;
 }
+.connect-missing {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+.connect-missing:empty {
+  display: none;
+}
 .connect-end {
   display: flex;
   flex-wrap: wrap;
