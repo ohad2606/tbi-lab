@@ -62,7 +62,6 @@ export const en = {
   'connections.net': 'Net {n}',
   'connections.netSupply': 'Net {n}, supply rail (+)',
   'connections.partsCaption': 'Parts and their values, {n} in total',
-  'connections.netsLabel': 'Nets and the pins on each, {n} in total',
   'connections.region': 'Connections text list',
   'connections.select': 'Select {ref} on the canvas',
   'canvas.label': 'Schematic canvas',
@@ -2147,7 +2146,8 @@ export const en = {
   'report.category.legend': 'Area',
   'report.blocking': 'This stops me from continuing',
   'report.disclosure.heading': 'What is sent',
-  'report.disclosure.always': 'Every report includes the following, where relevant:',
+  'report.disclosure.always':
+    'Every report includes the following. An item that does not apply is left out:',
   'report.disclosure.item.text':
     'The type of report and your text. For a problem: the area and whether it blocks you. For a [[component]] request: the [[component]] name, if you give one.',
   'report.disclosure.item.app':
@@ -2158,9 +2158,9 @@ export const en = {
     'Your browser name, its major version and your operating system.',
   'report.disclosure.server': 'Our server adds:',
   'report.disclosure.item.account':
-    'A code that identifies the account you signed in with (not your email address), a report ID, the time it was received and the server version.',
+    'A code that identifies the account you signed in with (not your email address), a report ID, the time it was received, the server version and the server build identifier.',
   'report.disclosure.item.run':
-    'If the run is yours: its state, why it ended, its outcome, how long ago it was created, how long ago it ended and its simulated time.',
+    'If the report is about one of your ESP32 runs: its state, why it ended, its outcome, how long ago it was created, how long ago it ended and its simulated time.',
   'report.disclosure.notSent':
     'Your project, circuit, code and screenshots are not sent. Please do not include personal information.',
   'report.disclosure.retention': 'Reports are deleted after at most 90 days.',

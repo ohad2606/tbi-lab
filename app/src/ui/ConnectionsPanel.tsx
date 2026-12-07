@@ -107,10 +107,7 @@ function ConnectionsBody() {
       {text.nets.length === 0 ? (
         <p>{t('connections.noNets')}</p>
       ) : (
-        <ul
-          aria-label={t('connections.netsLabel', { n: text.nets.length })}
-          data-testid="connections-nets"
-        >
+        <ul aria-labelledby="connections-nets" data-testid="connections-nets">
           {text.nets.map((n) => (
             <li key={n.id} data-testid={`connections-net-${n.ground ? 'gnd' : n.index}`}>
               <strong>

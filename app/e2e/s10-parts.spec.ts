@@ -246,7 +246,7 @@ test('ESP32 projects: parts the runtime cannot simulate are disabled in the pale
   await expect(page.getByTestId('palette-component.led')).toBeEnabled();
   await page.getByTestId('language-select').selectOption('he');
   await expect(page.getByTestId('palette-note-text-part_needs_runtime')).toHaveText(
-    'דורש תמיכת Runtime שעדיין אינה זמינה ל־ESP32.',
+    'דורש תמיכה של סביבת הריצה שעדיין אינה זמינה ל־ESP32.',
   );
   await expect(page.getByTestId('palette-note-text-part_time_dependent')).toHaveText(
     'רכיבים תלויי־זמן מדומים רק במעגלים ללא ESP32.',
