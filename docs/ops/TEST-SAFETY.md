@@ -99,6 +99,11 @@ lost pipeline lock (or 3 lock checks in a row without an answer) or the manual s
 than 10 % failed samples or more than 30 s between good samples fail the run without stopping it.
 A `PASSED` report is also refused (a `FAILED` one is written) after an auto-stop, or when a drill,
 sampler or clean-up measurement it relies on is missing or does not show a passed run.
+Session losses also fail it: `lease_expired_end` (a session ended by its lease), `session_vanished`
+(status 404 for a session whose end was never read and that the harness sent no DELETE for),
+`end_delete_failed` (a cooldown or A1 DELETE that did not work; A1 included) and `lease_unproven`
+(`leaseMaxUnreadMs` of 30 s or more: a session may have lapsed unseen; fewer failed reads are only
+counted in `leaseReadFailures`). A clean-up that throws is reported as `cleanup_threw`.
 One clean-up (success, failure, timeout, SIGINT/SIGTERM/SIGHUP) removes only what the run created and
 counts the rest. The root relays exit when the harness's stdin pipe to them closes. A killed process
 (SIGKILL, power loss) cannot clean up: sessions then end by their lease,

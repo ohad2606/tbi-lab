@@ -358,19 +358,37 @@ export const G2_LEASE_READ_MS = 5000;
  * Keeps sessions leased whatever the harness is busy with (a create can outlast a lease): every
  * G2_LEASE_READ_MS it starts `read` for each of `sessions()` that has none in flight, beside the
  * caller. It judges nothing: a read that fails is counted and made again on the next tick.
+ * `maxUnreadMs` is the longest time a session may have gone without renewal as far as these reads
+ * show: from the sending of its last good read (at first `since`) to the answer of a later one,
+ * good or failed. The host renews between those two points, so below the lease it cannot expire.
  */
-export function g2LeaseKeeper<S>(sessions: () => readonly S[], read: (s: S) => Promise<unknown>) {
+export function g2LeaseKeeper<S>(
+  sessions: () => readonly S[],
+  read: (s: S) => Promise<unknown>,
+  { since, now = () => performance.now() }: { since?: (s: S) => number; now?: () => number } = {},
+) {
   const open = new Map<S, Promise<void>>();
+  const renewed = new Map<S, number>();
   let failures = 0;
+  let maxUnread = 0;
   const loop = g2Loop(
     async () => {
       for (const s of sessions()) {
+        if (!renewed.has(s)) renewed.set(s, since?.(s) ?? now());
         if (open.has(s)) continue;
+        const sentAt = now();
+        const settled = () => void (maxUnread = Math.max(maxUnread, now() - renewed.get(s)!));
         const done = Promise.resolve()
           .then(() => read(s))
           .then(
-            () => undefined,
-            () => void failures++,
+            () => {
+              settled();
+              renewed.set(s, sentAt);
+            },
+            () => {
+              settled();
+              failures++;
+            },
           )
           .finally(() => open.delete(s));
         open.set(s, done);
@@ -381,6 +399,7 @@ export function g2LeaseKeeper<S>(sessions: () => readonly S[], read: (s: S) => P
   );
   return {
     failures: () => failures,
+    maxUnreadMs: () => maxUnread,
     /** no further read; resolves when those in flight have ended */
     stop: async () => {
       await loop.stop();
@@ -395,6 +414,45 @@ export function g2LeaseKeeper<S>(sessions: () => readonly S[], read: (s: S) => P
  */
 export const g2UnexpectedEnd = (reason: unknown, deleteSent: boolean): boolean =>
   !(deleteSent && reason === 'terminated');
+
+/**
+ * What every status read of an own session is passed through. A purged session (404) is ended. A
+ * `code` is returned once per session: `lease_expired_end` for that end reason, `session_vanished`
+ * for a purge whose end no read saw and that we sent no DELETE for.
+ */
+export function g2SessionEnds<S>() {
+  const seen = new Set<S>();
+  return {
+    observe(
+      session: S,
+      status: number,
+      body: Record<string, any>,
+      deleteSent: boolean,
+    ): { body: Record<string, any>; code?: 'lease_expired_end' | 'session_vanished' } {
+      const purged = status === 404;
+      const out = purged ? { ...body, state: 'ended' } : body;
+      const ended = purged || out.state === 'ended' || out.state === 'failed';
+      if (!ended || seen.has(session)) return { body: out };
+      seen.add(session);
+      if (purged) return deleteSent ? { body: out } : { body: out, code: 'session_vanished' };
+      return out.reason === 'lease_expired'
+        ? { body: out, code: 'lease_expired_end' }
+        : { body: out };
+    },
+  };
+}
+
+/** Did a DELETE work? 404: there is nothing left to delete. */
+export async function g2DeleteOk(
+  send: () => Promise<{ ok: boolean; status: number }>,
+): Promise<boolean> {
+  try {
+    const r = await send();
+    return r.ok || r.status === 404;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Queue waiters that must not vanish while the harness is busy: `keep(ageMs)` polls, oldest first,
