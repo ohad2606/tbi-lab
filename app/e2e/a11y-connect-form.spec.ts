@@ -24,7 +24,13 @@ for (const lang of ['en', 'he'] as const)
 
     // Nothing chosen: said in the form's live region, no wire made.
     await submit.click();
-    await expect(page.getByTestId('connect-status')).not.toHaveText('');
+    const missing = page.getByTestId('connect-status');
+    await expect(missing).toBeVisible();
+    await expect(missing).toHaveText(/\S/);
+    await page.getByTestId('connect-a-part').selectOption('PSU1');
+    await expect(missing).toHaveText('');
+    await submit.click();
+    await expect(missing).toBeVisible();
 
     await page.getByTestId('connect-a-part').selectOption('PSU1');
     await page.getByTestId('connect-a-pin').selectOption({ index: 1 });
@@ -40,6 +46,7 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('connect-b-part').selectOption('PSU1');
     await page.getByTestId('connect-b-pin').selectOption({ index: 1 });
     await submit.click();
-    await expect(page.getByRole('alert').or(page.getByRole('status')).first()).toBeVisible();
+    await expect(missing).toHaveText('');
+    await expect(page.getByTestId('notice')).toBeVisible();
     await expect(page.getByTestId('wires-list').getByRole('button')).toHaveCount(1);
   });
