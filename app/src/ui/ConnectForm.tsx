@@ -108,7 +108,12 @@ export function ConnectForm() {
       <p class="connect-hint">{t('connections.connect.hint')}</p>
       {end('a', va, setA)}
       {end('b', vb, setB)}
-      <button type="submit" class="connect-submit" data-testid="connect-submit" disabled={!!readOnly}>
+      <button
+        type="submit"
+        class="connect-submit"
+        data-testid="connect-submit"
+        disabled={!!readOnly}
+      >
         {t('connections.connect.button')}
       </button>
       <div class="visually-hidden" role="status" data-testid="connect-status" dir={locale.dir}>
