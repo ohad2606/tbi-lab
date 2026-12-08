@@ -30,7 +30,10 @@ dev-lab.tbi-tech.net {
 http:// {
 	# Sprint 8 (D-S8-1): no TCP port. Only oauth2-proxy (group tbi-gate) can reach this socket;
 	# /run/tbi-gate is 0750 caddy:tbi-gate (deploy/dev-lab/s8/tbi-gate.conf, tmpfiles.d).
-	bind unix//run/tbi-gate/internal.sock
+	# Caddy 2.10+ creates a unix listener 0200 whatever the process umask (caddy-gate.conf UMask=0007
+	# no longer applies): without an explicit mode oauth2-proxy (group tbi-gate) is refused
+	# (connect: permission denied) and every signed-in request fails. 0660 = caddy + the gate group.
+	bind unix//run/tbi-gate/internal.sock|0660
 
 	root * /srv/tbi-lab/dev-lab/current
 
