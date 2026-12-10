@@ -10,7 +10,8 @@
  * Every value is copied from the datasheet the model card already cites, at T_amb = 25 degC.
  */
 
-import type { SimulationSnapshot } from '@tbi-lab/domain';
+import type { BoardDef, BoardId, SimulationSnapshot } from '@tbi-lab/domain';
+import { boardDef } from '@tbi-lab/domain';
 import {
   I_OL_A,
   I_OUTPUT_CUMULATIVE_MAX_A,
@@ -20,7 +21,7 @@ import {
 } from './esp32Gpio.js';
 import { partModel } from './parts.js';
 import { resistorRating, resistorSeriesRange } from './resistorRating.js';
-import type { SolveSuccess } from './session.js';
+import { DEFAULT_BOARD, sessionBoard, type McuOptions, type SolveSuccess } from './session.js';
 import type { LimitKind } from './parts.js';
 
 export interface AbsoluteMaximumRatings {
@@ -107,7 +108,14 @@ export type RatingCode =
    * than the whole track does at its rated dissipation, I = sqrt(P_rated / R_total): more heat per
    * unit track length than in any rated condition (value: the current; limit: that current).
    */
-  | 'track_current';
+  | 'track_current'
+  /**
+   * PLAN-UNO Phase 2 slice 3 (boards whose datasheet publishes sum limits, the ATmega328P): the
+   * output pads of one port group together (`channel`: `IOH:` / `IOL:` and the port bits; an
+   * operating limit), or all of them through the VCC or GND pin (`channel`: `VCC` / `GND`; an
+   * absolute maximum).
+   */
+  | 'gpio_port_current';
 
 /** The unit each warning's `value` and `limit` are in. */
 export const RATING_UNIT: Readonly<Record<RatingCode, 'ampere' | 'volt' | 'watt' | 'ohm'>> = {
@@ -126,6 +134,7 @@ export const RATING_UNIT: Readonly<Record<RatingCode, 'ampere' | 'volt' | 'watt'
   gpio_cumulative_current: 'ampere',
   resistance_outside_series: 'ohm',
   track_current: 'ampere',
+  gpio_port_current: 'ampere',
 };
 
 export interface RatingWarning {
@@ -153,10 +162,18 @@ export interface RatingWarning {
   unreliable?: true;
 }
 
-/** Parts whose solved operating point exceeds their datasheet absolute maximum ratings. */
+/**
+ * Parts whose solved operating point exceeds their datasheet absolute maximum ratings.
+ *
+ * PLAN-UNO Phase 2 slice 3: `mcu` is the attachment set the session was built with. Without it
+ * (every caller before the Uno) the pad rows need the board component in the snapshot, exactly as
+ * before; with it, the board is the session's (sessionBoard) and each pad's net is the net of the
+ * terminal it is attached at, so a projection without the board component is checked too.
+ */
 export function ratingWarnings(
   snapshot: SimulationSnapshot,
   outcome: SolveSuccess,
+  mcu?: McuOptions,
 ): RatingWarning[] {
   const out: RatingWarning[] = [];
   for (const c of snapshot.components) {
@@ -233,7 +250,7 @@ export function ratingWarnings(
     const power = Math.abs(r.voltage * r.current);
     if (power > rating.powerW) add('power', power, rating.powerW);
   }
-  return [...out, ...gpioWarnings(snapshot, outcome)];
+  return [...out, ...gpioWarnings(snapshot, outcome, mcu)];
 }
 
 /**
@@ -251,15 +268,37 @@ export function ratingWarnings(
  * unsupported-simulation states (those refuse or stop the run instead).
  * Experimentation is not prevented: the circuit keeps running and showing what it solves.
  */
-function gpioWarnings(snapshot: SimulationSnapshot, outcome: SolveSuccess): RatingWarning[] {
+function gpioWarnings(
+  snapshot: SimulationSnapshot,
+  outcome: SolveSuccess,
+  mcu?: McuOptions,
+): RatingWarning[] {
   if (!outcome.pins?.length) return [];
-  const board = snapshot.components.find((c) => c.type.startsWith('board.'));
+  const boardComponent = snapshot.components.find((c) => c.type.startsWith('board.'));
   // Server sessions solve a projection without the board; the browser's snapshot has it.
-  if (!board) return [];
+  if (!boardComponent && !mcu) return [];
+  const boardId = mcu ? sessionBoard(snapshot, mcu.board) : (boardComponent!.type as BoardId);
+  // The rows name the board component; a projection without one names the board type.
+  const board = { id: boardComponent?.id ?? boardId, type: boardComponent?.type ?? boardId };
   const netOfGpio = new Map<number, string>();
-  for (const conn of snapshot.connections) {
-    const m = conn.component === board.id ? /^gpio(\d+)$/.exec(conn.terminal) : null;
-    if (m) netOfGpio.set(Number(m[1]), conn.net);
+  if (mcu) {
+    for (const a of mcu.pins) {
+      const conn = snapshot.connections.find(
+        (c) => c.component === a.component && c.terminal === a.terminal,
+      );
+      if (conn) netOfGpio.set(a.gpio, conn.net);
+    }
+  } else if (boardId === DEFAULT_BOARD) {
+    for (const conn of snapshot.connections) {
+      const m = conn.component === board.id ? /^gpio(\d+)$/.exec(conn.terminal) : null;
+      if (m) netOfGpio.set(Number(m[1]), conn.net);
+    }
+  } else {
+    const pinOf = new Map(boardDef(boardId).pins.map((p) => [p.terminal, p.mcuPin]));
+    for (const conn of snapshot.connections) {
+      const pin = conn.component === board.id ? pinOf.get(conn.terminal) : undefined;
+      if (pin !== undefined) netOfGpio.set(pin, conn.net);
+    }
   }
   const ground = new Set(snapshot.nets.filter((n) => n.role === 'ground').map((n) => n.id));
   const supplyPlus = new Set(
@@ -270,6 +309,8 @@ function gpioWarnings(snapshot: SimulationSnapshot, outcome: SolveSuccess): Rati
       })
       .map((conn) => conn.net),
   );
+  if (boardId !== DEFAULT_BOARD)
+    return boardPadWarnings(boardDef(boardId), board, outcome, netOfGpio, ground, supplyPlus);
   const out: RatingWarning[] = [];
   // Sprint 13 H2: Table 5-3 values are characteristics with no per-pin absolute maximum
   // (Table 5-1): every per-pin row is `unrated` (damage threshold unknown, not safe).
@@ -334,5 +375,146 @@ function gpioWarnings(snapshot: SimulationSnapshot, outcome: SolveSuccess): Rati
       // A sum including an extrapolated pad current is not a physical total either (P2).
       ...(driven.some((p) => p.outsideModelRange) ? { unreliable: true as const } : {}),
     });
+  return out;
+}
+
+/**
+ * PLAN-UNO Phase 2 slice 3: the pad rows of a board other than the classic ESP32, from its
+ * BoardDef (packages/domain boards/boardDef.ts; ATmega328P DS40002061B §30.1 and Table 30-1,
+ * pp. 322-323). The same row choice as the ESP32 (contention, short, forced voltage, drive current,
+ * input voltage), with the board's own limits and kinds:
+ * - per pin: above `absMaxPinCurrentA` (40 mA) `absolute` (damage risk); above
+ *   `testConditionPinCurrentA` (20 mA, the V_OH / V_OL test condition the datasheet does not ensure
+ *   beyond) `operating`;
+ * - the pad voltage range (-0.5 V ... VCC + 0.5 V) is an absolute maximum: `absolute`;
+ * - each port group's summed I_OH / I_OL above its limit (`operating`, Table 30-1 notes 3-4), and
+ *   the summed source (VCC pin) or sink (GND pin) current above `absMaxSupplyPinCurrentA`
+ *   (`absolute`; a lower bound of the pin current: the MCU's own I_CC is not modelled, so a sum
+ *   just under the limit is not proof of safety).
+ * A board without these facts is a programming error (thrown), never checked with borrowed limits.
+ */
+function boardPadWarnings(
+  def: BoardDef,
+  board: { id: string; type: string },
+  outcome: SolveSuccess,
+  netOfGpio: ReadonlyMap<number, string>,
+  ground: ReadonlySet<string>,
+  supplyPlus: ReadonlySet<string>,
+): RatingWarning[] {
+  const absMax = def.absMaxPinCurrentA;
+  const tested = def.testConditionPinCurrentA;
+  if (absMax === undefined || tested === undefined)
+    throw new Error(`${def.id}: no per-pin current limits in its BoardDef`);
+  const pins = outcome.pins ?? [];
+  const unreliableGpio = new Set(pins.filter((p) => p.outsideModelRange).map((p) => p.gpio));
+  const out: RatingWarning[] = [];
+  const add = (
+    code: RatingCode,
+    kind: LimitKind,
+    gpio: number,
+    value: number,
+    limit: number,
+    other?: number,
+  ) =>
+    out.push({
+      component: board.id,
+      kind,
+      model: board.type,
+      code,
+      value,
+      limit,
+      gpio,
+      ...(other === undefined ? {} : { otherGpio: other }),
+      ...(unreliableGpio.has(gpio) || (other !== undefined && unreliableGpio.has(other))
+        ? { unreliable: true as const }
+        : {}),
+    });
+  /** A pad current against the per-pin limits: the stricter row that applies, or null. */
+  const currentRow = (magnitude: number): { kind: LimitKind; limit: number } | null =>
+    magnitude > absMax
+      ? { kind: 'absolute', limit: absMax }
+      : magnitude > tested
+        ? { kind: 'operating', limit: tested }
+        : null;
+  const range = def.padRangeV;
+  const outside = (v: number) => v > range.max || v < range.min;
+  const limitFor = (v: number) => (v > range.max ? range.max : range.min);
+  for (const pin of pins) {
+    if (pin.mode === 'input') {
+      if (outside(pin.voltage))
+        add('gpio_input_overvoltage', 'absolute', pin.gpio, pin.voltage, limitFor(pin.voltage));
+      continue;
+    }
+    const high = pin.mode === 'output-high';
+    const net = netOfGpio.get(pin.gpio);
+    const magnitude = Math.abs(pin.current);
+    // A fight or a short is reported whatever its size, against the limit it reaches.
+    const fight = currentRow(magnitude) ?? { kind: 'operating' as const, limit: tested };
+    const rival = pins.find(
+      (q) =>
+        q.gpio !== pin.gpio &&
+        net !== undefined &&
+        netOfGpio.get(q.gpio) === net &&
+        q.mode === (high ? 'output-low' : 'output-high'),
+    );
+    if (rival) add('gpio_contention', fight.kind, pin.gpio, magnitude, fight.limit, rival.gpio);
+    else if (high && net !== undefined && ground.has(net))
+      add('gpio_short_ground', fight.kind, pin.gpio, magnitude, fight.limit);
+    else if (!high && net !== undefined && supplyPlus.has(net))
+      add('gpio_short_supply', fight.kind, pin.gpio, magnitude, fight.limit);
+    else if (outside(pin.voltage))
+      add('gpio_output_overvoltage', 'absolute', pin.gpio, pin.voltage, limitFor(pin.voltage));
+    else {
+      // Only the current in the pad's own drive direction (a HIGH pad sourcing, a LOW pad sinking).
+      const own = high ? pin.current : -pin.current;
+      const row = own > 0 ? currentRow(own) : null;
+      if (row)
+        add(high ? 'gpio_source_current' : 'gpio_sink_current', row.kind, pin.gpio, own, row.limit);
+    }
+  }
+  // Sums: over the driven pads, each pad's current in its own direction.
+  const driven = pins.filter((p) => p.mode !== 'input');
+  const padOf = new Map(def.pins.map((p) => [p.mcuPin, p.mcuPad]));
+  const sum = (direction: 'source' | 'sink', pads?: readonly string[]) => {
+    const members = driven.filter((p) => !pads || pads.includes(padOf.get(p.gpio) ?? ''));
+    const total = members.reduce(
+      (a, p) => a + Math.max(0, direction === 'source' ? p.current : -p.current),
+      0,
+    );
+    return { total, unreliable: members.some((p) => p.outsideModelRange) };
+  };
+  const addSum = (
+    kind: LimitKind,
+    channel: string,
+    s: { total: number; unreliable: boolean },
+    limit: number,
+  ) =>
+    out.push({
+      component: board.id,
+      kind,
+      model: board.type,
+      code: 'gpio_port_current',
+      value: s.total,
+      limit,
+      channel,
+      ...(s.unreliable ? { unreliable: true as const } : {}),
+    });
+  for (const g of def.portGroups ?? []) {
+    const s = sum(g.direction, g.pads);
+    if (s.total > g.maxA)
+      addSum(
+        'operating',
+        `${g.direction === 'source' ? 'IOH' : 'IOL'}:${g.pads.join(',')}`,
+        s,
+        g.maxA,
+      );
+  }
+  const supplyMax = def.absMaxSupplyPinCurrentA;
+  if (supplyMax !== undefined) {
+    const src = sum('source');
+    const snk = sum('sink');
+    if (src.total > supplyMax) addSum('absolute', 'VCC', src, supplyMax);
+    if (snk.total > supplyMax) addSum('absolute', 'GND', snk, supplyMax);
+  }
   return out;
 }

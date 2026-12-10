@@ -320,6 +320,8 @@ export const en = {
   'sim.bound.notEstablished.singular': 'the circuit’s linearisation is singular',
   'sim.bound.notEstablished.not_monotone': 'the worst case moves with the operating point',
   'sim.bound.notEstablished.part_not_bounded': 'this part’s state could not be bounded',
+  'sim.bound.notEstablished.board_not_bounded':
+    'the guarantee bounds are not yet available for this board’s pins next to a logic part',
   'sim.bound.notEstablished.part_not_in_solve': 'a pin of this part is not in the solved circuit',
   'sim.error.logic_mcu_input_not_guaranteed':
     '{components}: {pin}, an ESP32 input, reads this logic output at {voltage} in the simulation, but within the datasheet bounds ({causes}) it can be at {worst}, {cmp}. The ESP32 would not read a guaranteed HIGH, so the circuit is not simulated. A gate output HIGH is guaranteed close to its rail only at light load (the datasheet row V_OH ≥ V_CC − 0.1 V at up to 100 µA): lighten the load on that output.',
@@ -1961,6 +1963,7 @@ export const en = {
     "{pin} input is at {value}, outside the pin's specified input range (limit {limit}); ESP32 pins are not specified for 5 V",
   'rating.row.gpio_cumulative_current':
     'All ESP32 output pins together deliver {value} (absolute maximum {limit})',
+  'rating.row.gpio_port_current': 'Output pins together carry {value} (limit {limit})',
   // Sprint 13 H2: model limitations (packages/domain/src/capabilities.ts MODEL_LIMITATIONS).
   'limitation.psu_ideal':
     'Ideal lab supply: no output impedance or control-loop dynamics, and it cannot sink current.',

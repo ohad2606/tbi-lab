@@ -11,14 +11,15 @@
  * here with the project revision it came from (architecture §2.2, category 2).
  */
 
-import type { ComponentInstance, SimulationSnapshot } from '@tbi-lab/domain';
-import { liveControlProblem } from '@tbi-lab/domain';
+import type { BoardId, ComponentInstance, SimulationSnapshot } from '@tbi-lab/domain';
+import { boardDef, boardPin, isBoardId, liveControlProblem } from '@tbi-lab/domain';
 import type { TimeStep } from './devices.js';
 import { Circuit, CircuitTooLargeError, ConvergenceError } from './circuit.js';
 import { Diode, LabPsu, Resistor, VoltageSource, type Device } from './devices.js';
 import { PwlLoad } from './pwl.js';
 import { ConstantSink, RegulatedOutput } from './sources.js';
-import { GpioPin, outsideCharacterizedRegion, V_OH_CHAR_V } from './esp32Gpio.js';
+import { ESP32_PAD, GpioPin, outsideCharacterizedRegion } from './esp32Gpio.js';
+import { padModelForBoard, type PadModel } from './padModel.js';
 import { buildBounds, evaluateBounds, type Injection } from './logic/bounds.js';
 import { quiescentAt } from './logic/lvc1g.js';
 import { Npn } from './bjt.js';
@@ -55,10 +56,35 @@ export type SupplyMode = 'cv' | 'cc' | 'off';
  * attachments the engine is exactly the browser path.
  */
 export interface McuPinAttachment {
-  /** ESP32 GPIO number. Capability rules (flash pads, input-only pads) are enforced by the host. */
+  /**
+   * The MCU pin number (ESP32: the GPIO number; Arduino Uno: the Arduino pin number, A0 = 14).
+   * Capability rules (flash pads, input-only pads) are enforced by the host.
+   */
   gpio: number;
   component: string;
   terminal: string;
+}
+
+/** The board a session runs when neither the caller nor the snapshot names one (unchanged V1). */
+export const DEFAULT_BOARD: BoardId = 'board.esp32_devkitc_wroom32';
+
+/**
+ * PLAN-UNO Phase 2 slice 3: the MCU attached to a session. `board` selects the pad model
+ * (packages/engine/src/padModel.ts, from the board's BoardDef): given here, or else the board
+ * component in the snapshot, or else the classic ESP32 (DEFAULT_BOARD), so every existing caller
+ * is unchanged. A `board` that contradicts the snapshot's board component is refused
+ * (`invalid_attachment`), never resolved silently.
+ */
+export interface McuOptions {
+  pins: readonly McuPinAttachment[];
+  board?: BoardId;
+}
+
+/** The board of a session: the caller's, else the snapshot's board component, else the ESP32. */
+export function sessionBoard(snapshot: SimulationSnapshot, requested?: BoardId): BoardId {
+  const inSnapshot = snapshot.components.find((c) => isBoardId(c.type))?.type as
+    BoardId | undefined;
+  return requested ?? inSnapshot ?? DEFAULT_BOARD;
 }
 
 /** The drive modes a running firmware can put a pad in (internal pulls are not supported). */
@@ -448,6 +474,11 @@ export class EngineSession {
   /** TRANSIENT runtime state: each attached pad's drive mode, set by the running firmware. */
   private readonly pinModes = new Map<number, RuntimePinMode>();
   private readonly pins: readonly McuPinAttachment[];
+  /** PLAN-UNO Phase 2 slice 3: the session's board and the pad model its pads are built from. */
+  readonly board: BoardId;
+  private readonly pad: PadModel;
+  /** A requested board that contradicts the snapshot's board component (refused at solve). */
+  private readonly boardConflict: BoardId | null;
   /**
    * Time-stepped sessions (Sprint 10): simulated time since Run (seconds), the step being solved,
    * and each time-dependent part's history from the last accepted step. A new session starts at
@@ -482,9 +513,17 @@ export class EngineSession {
 
   constructor(
     private readonly snapshot: SimulationSnapshot,
-    mcu?: { pins: readonly McuPinAttachment[] },
+    mcu?: McuOptions,
   ) {
     this.appliedRevision = snapshot.projectRevision;
+    this.board = sessionBoard(snapshot, mcu?.board);
+    // A board component of another type than the session's (a requested board the snapshot
+    // contradicts, or two different boards) has no single pad model: refused at solve.
+    this.boardConflict = snapshot.components.some((c) => isBoardId(c.type) && c.type !== this.board)
+      ? this.board
+      : null;
+    // The ESP32 keeps the very instance esp32Gpio.ts exports (padModelForBoard caches it).
+    this.pad = this.board === DEFAULT_BOARD ? ESP32_PAD : padModelForBoard(this.board);
     this.pins = [...(mcu?.pins ?? [])].sort((a, b) => a.gpio - b.gpio);
     for (const p of this.pins) this.pinModes.set(p.gpio, 'input');
   }
@@ -696,7 +735,7 @@ export class EngineSession {
     if (!pads.length) return error;
     return {
       ...error,
-      detail: { ...error.detail, pads: pads.map((p) => p.gpio), padVoh: V_OH_CHAR_V },
+      detail: { ...error.detail, pads: pads.map((p) => p.gpio), padVoh: this.pad.vohCharV },
     };
   }
 
@@ -836,13 +875,21 @@ export class EngineSession {
 
     // ---- MCU pad attachments (runtime R2): structural validation only ----------------------
     const pinNodes: { pin: McuPinAttachment; node: string }[] = [];
+    if (this.boardConflict)
+      return this.fail({ code: 'invalid_attachment', detail: { board: this.boardConflict } });
+    // The ESP32 keeps its original range check (GPIO 0-39; capabilities are the host's); any
+    // other board accepts only the pins its BoardDef offers.
+    const pinExists =
+      this.board === DEFAULT_BOARD
+        ? (gpio: number) => gpio < 40
+        : (gpio: number) => boardPin(boardDef(this.board), gpio) !== undefined;
     for (const [i, p] of this.pins.entries()) {
       const c = snap.components.find((x) => x.id === p.component);
       const terminals = c ? attachableTerminals(c.type) : undefined;
       const ok =
         Number.isInteger(p.gpio) &&
         p.gpio >= 0 &&
-        p.gpio < 40 &&
+        pinExists(p.gpio) &&
         (i === 0 || this.pins[i - 1]!.gpio !== p.gpio) &&
         !!terminals &&
         terminals.includes(p.terminal);
@@ -1145,11 +1192,14 @@ export class EngineSession {
       }
       devices.set(e.key, circuit.add(d));
     }
-    // Attached MCU pads: the approved ESP32 pin model, in the firmware's current drive mode.
+    // Attached MCU pads: the session board's pad model (ESP32 by default), in the firmware's
+    // current drive mode.
     const pinDevices = pinNodes.map(({ pin, node }) => ({
       pin,
       node,
-      device: circuit.add(new GpioPin(`GPIO${pin.gpio}`, node, this.pinModes.get(pin.gpio)!)),
+      device: circuit.add(
+        new GpioPin(`GPIO${pin.gpio}`, node, this.pinModes.get(pin.gpio)!, this.pad),
+      ),
     }));
 
     // Sprint 20 (review round 2): which nodes something actually DRIVES, decided from the device
@@ -1522,6 +1572,12 @@ export class EngineSession {
                 readsLogic: outputRoots.has(signalUf.find(node)),
                 key: padDevice.get(pin.gpio)!.id,
               }));
+            // PLAN-UNO Phase 2 slice 3: the guarantee bounds (logic/bounds.ts) are written for the
+            // ESP32 pad (Table 5-3 no-load levels, its leakage and light-load envelope). A pad of
+            // another board next to a logic part is refused by name until the bounds take a pad
+            // model (slice 4), never checked against the ESP32's levels.
+            if (pads.length && this.pad !== ESP32_PAD)
+              return refused('board_not_bounded', pads[0]!.component);
             const evaluateWith = (
               deltaBasis: ReadonlySet<string>,
               skipLimits = false,
@@ -1687,7 +1743,7 @@ export class EngineSession {
         // device's own model current at its (0 V) potential is still defined.
         const current = clean(currents.get(device.id) ?? device.current(xSolution));
         const result: PinResult = { gpio: pin.gpio, mode, voltage, current };
-        if (outsideCharacterizedRegion(mode, voltage)) result.outsideModelRange = true;
+        if (outsideCharacterizedRegion(mode, voltage, this.pad)) result.outsideModelRange = true;
         if (mode === 'input') {
           if (unknown.nodes.has(node)) result.levelUndefined = 'unknown';
           else if (undriven(node)) result.levelUndefined = 'floating';
