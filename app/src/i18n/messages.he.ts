@@ -1011,7 +1011,7 @@ export const he: Record<MessageKey, string> = {
 
   // ---- Sprint 6: Classic ESP32 through the R2 Session Host ----
   'component.board.esp32_devkitc_wroom32.name': 'ESP32 DevKitC (ESP32 קלאסי)',
-  'component.board.arduino_uno_r3.name': 'Arduino Uno R3 (לוח אונו)',
+  'component.board.arduino_uno_r3.name': 'Uno (ATmega328P)',
   'param.firmware': 'קושחה',
   'firmware.tbi-gpio-proof.name': 'הבהוב GPIO2/GPIO18, דיווח GPIO5',
   'firmware.tbi-gpio-proof.description':

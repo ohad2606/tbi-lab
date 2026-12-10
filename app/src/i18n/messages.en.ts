@@ -1034,7 +1034,7 @@ export const en = {
 
   // ---- Sprint 6: Classic ESP32 through the R2 Session Host ----
   'component.board.esp32_devkitc_wroom32.name': 'ESP32 DevKitC (Classic ESP32)',
-  'component.board.arduino_uno_r3.name': 'Arduino Uno R3',
+  'component.board.arduino_uno_r3.name': 'Uno (ATmega328P)',
   'param.firmware': 'Firmware',
   'firmware.tbi-gpio-proof.name': 'Blink GPIO2/GPIO18, report GPIO5',
   'firmware.tbi-gpio-proof.description':
