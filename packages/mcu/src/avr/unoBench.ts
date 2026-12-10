@@ -3,8 +3,8 @@
  * exact-residual verification):
  *   D13 -> 220 ohm -> red LED (TLHR5400 card) -> GND
  *   D2  -> push button -> GND
- * A later slice replaces it with the user's circuit through `EngineSession` once the Uno board
- * definition (stream B, PR #239) is merged.
+ * The student's circuit through `EngineSession` is `sessionBench.ts` (a `start` with `circuit`);
+ * this fixed bench stays the default of a `start` without one, for the Phase-4/5 tests.
  */
 import { Circuit, Diode, LED_TLHR5400, Resistor, VoltageSource } from '@tbi-lab/engine';
 import type { InputLevel, PadDrive, PadId } from '../mcuHost.js';

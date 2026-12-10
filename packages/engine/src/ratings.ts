@@ -334,7 +334,7 @@ function gpioWarnings(
   const outside = (v: number) => v > V_PIN_MAX_V || v < V_PIN_MIN_V;
   const limitFor = (v: number) => (v > V_PIN_MAX_V ? V_PIN_MAX_V : V_PIN_MIN_V);
   for (const pin of outcome.pins) {
-    if (pin.mode === 'input') {
+    if (pin.mode === 'input' || pin.mode === 'input-pullup') {
       if (outside(pin.voltage))
         add('gpio_input_overvoltage', pin.gpio, pin.voltage, limitFor(pin.voltage));
       continue;
@@ -362,7 +362,7 @@ function gpioWarnings(
       add('gpio_sink_current', pin.gpio, -pin.current, limit);
   }
   // Table 5-1 (absolute maximum): the cumulative IO output current, 1200 mA.
-  const driven = outcome.pins.filter((p) => p.mode !== 'input');
+  const driven = outcome.pins.filter((p) => p.mode !== 'input' && p.mode !== 'input-pullup');
   const total = driven.reduce((a, p) => a + Math.abs(p.current), 0);
   if (total > I_OUTPUT_CUMULATIVE_MAX_A)
     out.push({
@@ -440,7 +440,7 @@ function boardPadWarnings(
   const outside = (v: number) => v > range.max || v < range.min;
   const limitFor = (v: number) => (v > range.max ? range.max : range.min);
   for (const pin of pins) {
-    if (pin.mode === 'input') {
+    if (pin.mode === 'input' || pin.mode === 'input-pullup') {
       if (outside(pin.voltage))
         add('gpio_input_overvoltage', 'absolute', pin.gpio, pin.voltage, limitFor(pin.voltage));
       continue;
@@ -473,7 +473,7 @@ function boardPadWarnings(
     }
   }
   // Sums: over the driven pads, each pad's current in its own direction.
-  const driven = pins.filter((p) => p.mode !== 'input');
+  const driven = pins.filter((p) => p.mode !== 'input' && p.mode !== 'input-pullup');
   const padOf = new Map(def.pins.map((p) => [p.mcuPin, p.mcuPad]));
   const sum = (direction: 'source' | 'sink', pads?: readonly string[]) => {
     const members = driven.filter((p) => !pads || pads.includes(padOf.get(p.gpio) ?? ''));
