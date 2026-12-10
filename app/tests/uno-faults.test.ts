@@ -32,6 +32,18 @@ for (const locale of LOCALES) {
       expect(spi).toContain(isolateLtr('SPI.transfer'));
       expect(FAULT_TOKENS.aref).toBe(isolateLtr('AREF'));
     });
+    it('watchdog and comparator texts carry isolated tokens', () => {
+      expect(faultText(t, 'mcu_unsupported_watchdog')).toContain(isolateLtr('wdt_enable'));
+      const ac = faultText(t, 'mcu_unsupported_analog_comparator');
+      for (const tok of ['ACSR', 'D6', 'D7']) expect(ac).toContain(isolateLtr(tok));
+    });
+    it('no Latin word is left bare outside the isolated tokens', () => {
+      for (const code of codes(locale.messages)) {
+        const raw = locale.messages[`uno.fault.${code}` as keyof typeof locale.messages] as string;
+        if (locale.code !== 'he') continue;
+        expect(raw.replace(/\{\w+\}/g, '').replace(/Uno/g, ''), code).not.toMatch(/[A-Za-z]{2,}/);
+      }
+    });
   });
 }
 

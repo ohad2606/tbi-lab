@@ -16,6 +16,11 @@ export const FAULT_TOKENS: Params = {
   i2c: isolateLtr('I2C'),
   wireBegin: isolateLtr('Wire.begin'),
   wireBeginNoAddress: isolateLtr('Wire.begin()'),
+  wdtEnable: isolateLtr('wdt_enable'),
+  watchdog: isolateLtr('Watchdog'),
+  acsr: isolateLtr('ACSR'),
+  pinD6: isolateLtr('D6'),
+  pinD7: isolateLtr('D7'),
 };
 
 /** The codes the Uno host emits today (documentation and tests; the mapping below does not need it). */

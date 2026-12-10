@@ -1383,9 +1383,9 @@ export const en = {
   'uno.fault.mcu_unsupported_twi_peripheral':
     'The program makes the Uno an {i2c} part with its own address ({wireBegin} with an address). In the simulator the Uno can only control the {i2c} bus ({wireBeginNoAddress} without an address), so the run was stopped.',
   'uno.fault.mcu_unsupported_watchdog':
-    'The program turns on the watchdog timer (for example wdt_enable). The simulator does not model the watchdog yet, so it could not restart the board at the right moment. The run was stopped instead.',
+    'The program turns on the {watchdog} timer (for example {wdtEnable}). The simulator does not model it yet, so it could not restart the board at the right moment. The run was stopped instead.',
   'uno.fault.mcu_unsupported_analog_comparator':
-    'The program uses the analog comparator (ACSR, pins D6 and D7). The simulator does not model it yet, so the run was stopped instead of inventing the result of the comparison.',
+    'The program uses the analog comparator ({acsr}, pins {pinD6} and {pinD7}). The simulator does not model it yet, so the run was stopped instead of inventing the result of the comparison.',
   'build.diagnostics.heading': 'Problems',
   'build.severity.error': 'Error',
   'build.severity.warning': 'Warning',
