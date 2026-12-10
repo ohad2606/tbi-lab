@@ -1,0 +1,23 @@
+{
+  "success": false,
+  "compiler_out": "",
+  "compiler_err": "@JOB@/sketch/sketch.ino: In function 'void setup()':\n@JOB@/sketch/sketch.ino:3:1: error: expected ';' before '}' token\n }\n ^\n",
+  "builder_result": {
+    "diagnostics": [
+      {
+        "severity": "ERROR",
+        "message": "expected ';' before '}' token\n }\n ^",
+        "file": "@JOB@/sketch/sketch.ino",
+        "line": 3,
+        "column": 1,
+        "context": [
+          {
+            "message": "In function 'void setup()':",
+            "file": "@JOB@/sketch/sketch.ino"
+          }
+        ]
+      }
+    ]
+  },
+  "error": "Error during build: exit status 1"
+}

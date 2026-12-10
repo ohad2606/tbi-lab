@@ -1250,6 +1250,11 @@ export const he: Record<MessageKey, string> = {
   'build.failure.internal': 'בשירות הבנייה אירעה תקלה פנימית. נסו שוב.',
   'build.failure.capacity_timeout': 'הבנייה המתינה יותר מדי לשירות הבנייה ולא התחילה. נסו שוב.',
   'build.failure.account_disabled': 'הבנייה הופסקה כי הגישה ל-TBI Lab הסתיימה עבור החשבון הזה.',
+  'build.failure.size_limit': 'התוכנית לא נכנסת לזיכרון של הלוח.',
+  'build.size.flash_too_large':
+    'התוכנית גדולה מדי עבור לוח Uno. היא צריכה {used} בתים של זיכרון תוכנית (Flash), ול-Uno יש {max} בתים לתוכניות. הסירו קוד או טבלאות קבועות גדולות.',
+  'build.size.ram_too_large':
+    'המשתנים של התוכנית צריכים {used} בתים של זיכרון RAM, אבל ל-Uno יש רק {max} בתים. השתמשו במערכים קטנים יותר, או שמרו טקסט קבוע בזיכרון ה-Flash בעזרת F("...").',
   'build.diagnostics.heading': 'בעיות',
   'build.severity.error': 'שגיאה',
   'build.severity.warning': 'אזהרה',

@@ -769,7 +769,7 @@ export class BuildService {
         // writes below). Checked again right before publishing and right before the grant: a
         // revoked account gets neither an artifact nor a grant.
         if (abort.signal.aborted) return this.cancelled(r, started);
-        const artifact = await this.store.publish(bytes, 'build');
+        const artifact = await this.store.publish(bytes, 'build', r.request.profile);
         // Published but never granted: the blob is left to the store's normal eviction. Removing
         // it here could race an identical build of another account that publishes and is
         // granted in between (final review N7); an ungranted blob is unreachable to the revoked

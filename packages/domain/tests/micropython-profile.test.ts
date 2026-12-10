@@ -26,6 +26,7 @@ describe('MicroPython profile', () => {
     expect(BUILD_PROFILES.map((p) => p.id)).toEqual([
       'esp32-arduino-3.3.12',
       'esp32-micropython-1.29',
+      'uno-avr-1.8.8',
     ]);
     expect(ESP32_MICROPYTHON_PROFILE).toMatchObject({
       language: 'micropython',

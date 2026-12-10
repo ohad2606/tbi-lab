@@ -47,6 +47,13 @@ export interface Diagnostic {
   line?: number;
   column?: number;
   message: string;
+  /**
+   * PLAN-UNO Phase 3: a size refusal (`failure: 'size_limit'`), decided from the toolchain's own
+   * numbers: `used` bytes against the board's `max` (the UI renders `build.size.<code>`).
+   */
+  code?: 'flash_too_large' | 'ram_too_large';
+  used?: number;
+  max?: number;
 }
 
 /** Firmware capability declaration for the runtime (R2 `firmwareFeatures` plus product notes). */
@@ -104,7 +111,9 @@ export interface BuildResult {
     /** Sprint 8: waited in the queue longer than the policy allows (capacity was busy). */
     | 'capacity_timeout'
     /** Sprint 23B: the owner disabled the submitter's account (access view); the build stopped. */
-    | 'account_disabled';
+    | 'account_disabled'
+    /** PLAN-UNO Phase 3: the program does not fit the board's flash or RAM (see Diagnostic.code). */
+    | 'size_limit';
   timings: { queuedMs: number; buildMs: number };
 }
 
