@@ -1,0 +1,634 @@
+{
+  "led220Duty0.1": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.0005753982265144858,
+          "id": "D1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144859,
+            "terminalRanges": {
+              "anode": [
+                0,
+                1.9391831942932365
+              ],
+              "cathode": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.9391831942932365
+            ]
+          },
+          "terminals": {
+            "anode": 0.19391831942932367,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0.19391831942932367
+        },
+        "R1": {
+          "current": 0.0005753982265144877,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144877,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.2050592926251094
+              ],
+              "b": [
+                0,
+                1.9391831942932365
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.2658760983318729
+            ]
+          },
+          "terminals": {
+            "a": 0.320505929262511,
+            "b": 0.19391831942932367
+          },
+          "type": "component.resistor",
+          "voltage": 0.1265876098331873
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0.19391831942932367,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.0005753982265144898,
+          "gpio": 2,
+          "mode": "output-low",
+          "peakCurrent": 0.005753982265144897,
+          "pwm": {
+            "currentHigh": 0.005753982265144897,
+            "currentLow": 0,
+            "duty": 0.1,
+            "highNs": 100000,
+            "periodNs": 1000000
+          },
+          "voltage": 0.320505929262511,
+          "voltageRange": [
+            0,
+            3.2050592926251094
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": []
+  },
+  "led220Duty0.25": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.0014384955662862147,
+          "id": "D1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144859,
+            "terminalRanges": {
+              "anode": [
+                0,
+                1.9391831942932365
+              ],
+              "cathode": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.9391831942932365
+            ]
+          },
+          "terminals": {
+            "anode": 0.4847957985733091,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0.4847957985733091
+        },
+        "R1": {
+          "current": 0.0014384955662862192,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144877,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.2050592926251094
+              ],
+              "b": [
+                0,
+                1.9391831942932365
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.2658760983318729
+            ]
+          },
+          "terminals": {
+            "a": 0.8012648231562773,
+            "b": 0.4847957985733091
+          },
+          "type": "component.resistor",
+          "voltage": 0.3164690245829682
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0.4847957985733091,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.0014384955662862242,
+          "gpio": 2,
+          "mode": "output-low",
+          "peakCurrent": 0.005753982265144897,
+          "pwm": {
+            "currentHigh": 0.005753982265144897,
+            "currentLow": 0,
+            "duty": 0.25,
+            "highNs": 250000,
+            "periodNs": 1000000
+          },
+          "voltage": 0.8012648231562773,
+          "voltageRange": [
+            0,
+            3.2050592926251094
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": []
+  },
+  "led220Duty0.5": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.0028769911325724293,
+          "id": "D1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144859,
+            "terminalRanges": {
+              "anode": [
+                0,
+                1.9391831942932365
+              ],
+              "cathode": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.9391831942932365
+            ]
+          },
+          "terminals": {
+            "anode": 0.9695915971466182,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0.9695915971466182
+        },
+        "R1": {
+          "current": 0.0028769911325724385,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144877,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.2050592926251094
+              ],
+              "b": [
+                0,
+                1.9391831942932365
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.2658760983318729
+            ]
+          },
+          "terminals": {
+            "a": 1.6025296463125547,
+            "b": 0.9695915971466182
+          },
+          "type": "component.resistor",
+          "voltage": 0.6329380491659364
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0.9695915971466182,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.0028769911325724484,
+          "gpio": 2,
+          "mode": "output-low",
+          "peakCurrent": 0.005753982265144897,
+          "pwm": {
+            "currentHigh": 0.005753982265144897,
+            "currentLow": 0,
+            "duty": 0.5,
+            "highNs": 500000,
+            "periodNs": 1000000
+          },
+          "voltage": 1.6025296463125547,
+          "voltageRange": [
+            0,
+            3.2050592926251094
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": []
+  },
+  "led220Duty0.75": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.004315486698858644,
+          "id": "D1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144859,
+            "terminalRanges": {
+              "anode": [
+                0,
+                1.9391831942932365
+              ],
+              "cathode": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.9391831942932365
+            ]
+          },
+          "terminals": {
+            "anode": 1.4543873957199274,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 1.4543873957199274
+        },
+        "R1": {
+          "current": 0.004315486698858658,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.005753982265144877,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.2050592926251094
+              ],
+              "b": [
+                0,
+                1.9391831942932365
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.2658760983318729
+            ]
+          },
+          "terminals": {
+            "a": 2.4037944694688322,
+            "b": 1.4543873957199274
+          },
+          "type": "component.resistor",
+          "voltage": 0.9494070737489047
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 1.4543873957199274,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.004315486698858673,
+          "gpio": 2,
+          "mode": "output-low",
+          "peakCurrent": 0.005753982265144897,
+          "pwm": {
+            "currentHigh": 0.005753982265144897,
+            "currentLow": 0,
+            "duty": 0.75,
+            "highNs": 750000,
+            "periodNs": 1000000
+          },
+          "voltage": 2.4037944694688322,
+          "voltageRange": [
+            0,
+            3.2050592926251094
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": []
+  },
+  "unwatchedInputInBand": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "R1": {
+          "current": 0.000818255590192973,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.001636511180385946,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.272997565523632
+              ],
+              "b": [
+                0,
+                1.636486385137686
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.636511180385946
+            ]
+          },
+          "terminals": {
+            "a": 1.636498782761816,
+            "b": 0.818243192568843
+          },
+          "type": "component.resistor",
+          "voltage": 0.818255590192973
+        },
+        "R2": {
+          "current": 0.000818243192568843,
+          "id": "R2",
+          "pwm": {
+            "peakCurrent": 0.001636486385137686,
+            "terminalRanges": {
+              "a": [
+                0,
+                1.636486385137686
+              ],
+              "b": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.636486385137686
+            ]
+          },
+          "terminals": {
+            "a": 0.818243192568843,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0.818243192568843
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0.818243192568843,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": -1.2397624129830956e-8,
+          "gpio": 5,
+          "mode": "input",
+          "peakCurrent": 2.479524825966191e-8,
+          "voltage": 0.818243192568843,
+          "voltageRange": [
+            0,
+            1.636486385137686
+          ]
+        },
+        {
+          "current": 0.0008182555901929678,
+          "gpio": 18,
+          "mode": "output-low",
+          "peakCurrent": 0.0016365111803859356,
+          "pwm": {
+            "currentHigh": 0.0016365111803859356,
+            "currentLow": 0,
+            "duty": 0.5,
+            "highNs": 500000,
+            "periodNs": 1000000
+          },
+          "voltage": 1.636498782761816,
+          "voltageRange": [
+            0,
+            3.272997565523632
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": []
+  },
+  "watchedInputInBand": {
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "R1": {
+          "current": 0.000818255590192973,
+          "id": "R1",
+          "pwm": {
+            "peakCurrent": 0.001636511180385946,
+            "terminalRanges": {
+              "a": [
+                0,
+                3.272997565523632
+              ],
+              "b": [
+                0,
+                1.636486385137686
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.636511180385946
+            ]
+          },
+          "terminals": {
+            "a": 1.636498782761816,
+            "b": 0.818243192568843
+          },
+          "type": "component.resistor",
+          "voltage": 0.818255590192973
+        },
+        "R2": {
+          "current": 0.000818243192568843,
+          "id": "R2",
+          "pwm": {
+            "peakCurrent": 0.001636486385137686,
+            "terminalRanges": {
+              "a": [
+                0,
+                1.636486385137686
+              ],
+              "b": [
+                0,
+                0
+              ]
+            },
+            "voltageRange": [
+              0,
+              1.636486385137686
+            ]
+          },
+          "terminals": {
+            "a": 0.818243192568843,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0.818243192568843
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0.818243192568843,
+        "N_2": 0
+      },
+      "notConnected": [
+        "PSU1"
+      ],
+      "ok": true,
+      "pins": [
+        {
+          "current": -1.2397624129830956e-8,
+          "gpio": 5,
+          "mode": "input",
+          "peakCurrent": 2.479524825966191e-8,
+          "voltage": 0.818243192568843,
+          "voltageRange": [
+            0,
+            1.636486385137686
+          ]
+        },
+        {
+          "current": 0.0008182555901929678,
+          "gpio": 18,
+          "mode": "output-low",
+          "peakCurrent": 0.0016365111803859356,
+          "pwm": {
+            "currentHigh": 0.0016365111803859356,
+            "currentLow": 0,
+            "duty": 0.5,
+            "highNs": 500000,
+            "periodNs": 1000000
+          },
+          "voltage": 1.636498782761816,
+          "voltageRange": [
+            0,
+            3.272997565523632
+          ]
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "problems": [
+      {
+        "code": "pwm_input_unsupported",
+        "gpios": [
+          18
+        ],
+        "inputs": [
+          5
+        ]
+      }
+    ]
+  }
+}

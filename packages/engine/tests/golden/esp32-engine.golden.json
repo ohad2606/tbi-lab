@@ -1,0 +1,1743 @@
+{
+  "constants": {
+    "ESP32_V_OL_MAX_V": 0.33,
+    "G_INPUT_LEAKAGE_S": 1.5151515151515152e-8,
+    "I_OH_A": 0.04,
+    "I_OH_SDIO_A": 0.02,
+    "I_OL_A": 0.028,
+    "R_DRIVE_HIGH_OHM": 16.499999999999993,
+    "R_DRIVE_LOW_OHM": 17.678571428571427,
+    "R_PULL_OHM": 45000,
+    "VDD_V": 3.3,
+    "V_IH_V": 2.4749999999999996,
+    "V_IL_V": 0.825,
+    "V_OH_CHAR_V": 2.64,
+    "V_OL_CHAR_V": 0.495,
+    "V_PIN_MAX_V": 3.5999999999999996,
+    "V_PIN_MIN_V": -0.3,
+    "outsideCharacterized": {
+      "input": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "input-pulldown": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "input-pullup": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "output-high": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "output-low": [
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    },
+    "thevenin": {
+      "input": {
+        "resistanceOhm": 65999999.99999999,
+        "voltageV": 0
+      },
+      "input-pulldown": {
+        "resistanceOhm": 44969.33908698614,
+        "voltageV": 0
+      },
+      "input-pullup": {
+        "resistanceOhm": 44969.33908698614,
+        "voltageV": 3.2977515330456506
+      },
+      "output-high": {
+        "resistanceOhm": 16.499999999999993,
+        "voltageV": 3.3
+      },
+      "output-low": {
+        "resistanceOhm": 17.678571428571427,
+        "voltageV": 0
+      }
+    }
+  },
+  "contention": {
+    "levels": {
+      "2": {
+        "prev0": 0,
+        "prev1": 1
+      },
+      "4": {
+        "prev0": 0,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0.0016924523463543897,
+          "id": "R1",
+          "terminals": {
+            "a": 1.6924523463543897,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 1.6924523463543897
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 1.6924523463543897
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.09742713052397643,
+          "gpio": 2,
+          "mode": "output-high",
+          "outsideModelRange": true,
+          "voltage": 1.6924523463543897
+        },
+        {
+          "current": -0.09573467817762205,
+          "gpio": 4,
+          "mode": "output-low",
+          "outsideModelRange": true,
+          "voltage": 1.6924523463543897
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 1
+      }
+    },
+    "ratings": [
+      {
+        "code": "gpio_contention",
+        "component": "U1",
+        "gpio": 2,
+        "kind": "unrated",
+        "limit": 0.04,
+        "model": "board.esp32_devkitc_wroom32",
+        "otherGpio": 4,
+        "unreliable": true,
+        "value": 0.09742713052397643
+      },
+      {
+        "code": "gpio_contention",
+        "component": "U1",
+        "gpio": 4,
+        "kind": "unrated",
+        "limit": 0.028,
+        "model": "board.esp32_devkitc_wroom32",
+        "otherGpio": 2,
+        "unreliable": true,
+        "value": 0.09573467817762205
+      }
+    ]
+  },
+  "gate30PadHigh": {
+    "levels": null,
+    "outcome": {
+      "appliedRevision": 1,
+      "engineVersion": "0.1.0",
+      "error": {
+        "code": "logic_mcu_input_not_guaranteed",
+        "components": [
+          "U2"
+        ],
+        "detail": {
+          "causes": [
+            "leakage",
+            "output_guarantee"
+          ],
+          "gpio": 4,
+          "level": "high",
+          "pads": [
+            4
+          ],
+          "value": 2.780227337719078,
+          "vih": 2.4749999999999996,
+          "worst": 2.4
+        },
+        "param": "gpio4"
+      },
+      "ok": false,
+      "snapshotRevision": 1
+    },
+    "ratings": null
+  },
+  "gate30PadLow": {
+    "levels": {
+      "4": {
+        "prev0": 0,
+        "prev1": 0
+      },
+      "18": {
+        "prev0": 0,
+        "prev1": 0
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0,
+          "id": "D1",
+          "terminals": {
+            "anode": 0,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0
+        },
+        "PSU1": {
+          "current": 0.00030000000000000003,
+          "id": "PSU1",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 3
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 3
+        },
+        "PSU2": {
+          "current": 0.00055,
+          "id": "PSU2",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 5.5
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 5.5
+        },
+        "R1": {
+          "current": 0,
+          "id": "R1",
+          "terminals": {
+            "a": 0,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0
+        },
+        "R2": {
+          "current": 0.0003,
+          "id": "R2",
+          "terminals": {
+            "a": 3,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 3
+        },
+        "R3": {
+          "current": 0.00055,
+          "id": "R3",
+          "terminals": {
+            "a": 5.5,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 5.5
+        },
+        "U2": {
+          "current": null,
+          "currents": {
+            "gnd": 0,
+            "vcc": 0,
+            "y": "#-0"
+          },
+          "id": "U2",
+          "logic": {
+            "function": "and",
+            "gates": [
+              {
+                "inputs": [
+                  {
+                    "level": "low",
+                    "pin": "a",
+                    "volts": 0
+                  },
+                  {
+                    "level": "high",
+                    "pin": "b",
+                    "volts": 5.5
+                  }
+                ],
+                "output": {
+                  "guarantee": {
+                    "atA": 0.0001,
+                    "volts": 0.1
+                  },
+                  "level": "low",
+                  "pin": "y",
+                  "volts": 0
+                },
+                "unit": ""
+              }
+            ],
+            "partNumber": "SN74LVC1G08",
+            "supplyV": 3,
+            "vih": 2,
+            "vil": 0.8
+          },
+          "state": {
+            "deltaIccA": 0.0005,
+            "deltaIccInputs": 1,
+            "gateOutput": "low",
+            "iccBasis": "deltaIcc",
+            "iccMaxA": 0.00051,
+            "input_a": "low",
+            "input_b": "high",
+            "outputModel": "tabulated",
+            "outputValidA": 0.024,
+            "supplyV": 3
+          },
+          "terminals": {
+            "a": 0,
+            "b": 5.5,
+            "gnd": 0,
+            "vcc": 3,
+            "y": 0
+          },
+          "type": "logic.gate_and",
+          "voltage": null
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3,
+        "N_3": 5.5,
+        "N_4": 0,
+        "N_5": 0,
+        "N_6": 0
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0,
+          "gpio": 4,
+          "mode": "input",
+          "voltage": 0
+        },
+        {
+          "current": 0,
+          "gpio": 18,
+          "mode": "output-low",
+          "voltage": 0
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 5.421010862427522e-20,
+        "newtonIterations": 2,
+        "unknowns": 7
+      }
+    },
+    "ratings": []
+  },
+  "gate33PadHigh": {
+    "levels": null,
+    "outcome": {
+      "appliedRevision": 1,
+      "engineVersion": "0.1.0",
+      "error": {
+        "code": "logic_mcu_input_not_guaranteed",
+        "components": [
+          "U2"
+        ],
+        "detail": {
+          "causes": [
+            "leakage",
+            "output_guarantee"
+          ],
+          "gpio": 4,
+          "level": "high",
+          "pads": [
+            4
+          ],
+          "value": 2.9676109997566837,
+          "vih": 2.4749999999999996,
+          "worst": 2.4
+        },
+        "param": "gpio4"
+      },
+      "ok": false,
+      "snapshotRevision": 1
+    },
+    "ratings": null
+  },
+  "gate33PadInput": {
+    "levels": null,
+    "outcome": {
+      "appliedRevision": 1,
+      "engineVersion": "0.1.0",
+      "error": {
+        "code": "logic_input_floating",
+        "components": [
+          "U2"
+        ],
+        "detail": {
+          "pads": [
+            18
+          ],
+          "part": "SN74LVC1G08",
+          "vcc": 3.3
+        },
+        "param": "a"
+      },
+      "ok": false,
+      "snapshotRevision": 1
+    },
+    "ratings": null
+  },
+  "internalPulls": {
+    "pulldownOpen": {
+      "i": 0,
+      "v": 0
+    },
+    "pulldownPressedToVdd": {
+      "i": -0.00007338170151701122,
+      "v": 3.299926618298483
+    },
+    "pullupOpen": {
+      "i": 0,
+      "v": 3.2977515330456506
+    },
+    "pullupPressedToGnd": {
+      "i": 0.00007333170262885517,
+      "v": 0.00007333170262885518
+    }
+  },
+  "ledHigh10Overload": {
+    "levels": {
+      "2": {
+        "prev0": 1,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.04746455879042234,
+          "id": "D1",
+          "outsideModelRange": true,
+          "terminals": {
+            "anode": 2.042189192053818,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 2.042189192053818
+        },
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0.047464558790421926,
+          "id": "R1",
+          "terminals": {
+            "a": 2.5168347799580375,
+            "b": 2.042189192053818
+          },
+          "type": "component.resistor",
+          "voltage": 0.4746455879042193
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 2.5168347799580375,
+        "N_3": 2.042189192053818
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.047464558790421996,
+          "gpio": 2,
+          "mode": "output-high",
+          "outsideModelRange": true,
+          "voltage": 2.5168347799580375
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 4.163336342344337e-16,
+        "newtonIterations": 16,
+        "unknowns": 2
+      }
+    },
+    "ratings": [
+      {
+        "code": "forward_current",
+        "component": "D1",
+        "kind": "absolute",
+        "limit": 0.03,
+        "model": "model.led.vishay_tlhr5400",
+        "value": 0.04746455879042234
+      },
+      {
+        "code": "gpio_source_current",
+        "component": "U1",
+        "gpio": 2,
+        "kind": "unrated",
+        "limit": 0.04,
+        "model": "board.esp32_devkitc_wroom32",
+        "unreliable": true,
+        "value": 0.047464558790421996
+      }
+    ]
+  },
+  "ledHigh220": {
+    "levels": {
+      "2": {
+        "prev0": 1,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.005753982265144859,
+          "id": "D1",
+          "outsideModelRange": false,
+          "terminals": {
+            "anode": 1.9391831942932365,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 1.9391831942932365
+        },
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0.005753982265144877,
+          "id": "R1",
+          "terminals": {
+            "a": 3.2050592926251094,
+            "b": 1.9391831942932365
+          },
+          "type": "component.resistor",
+          "voltage": 1.2658760983318729
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3.2050592926251094,
+        "N_3": 1.9391831942932365
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.005753982265144897,
+          "gpio": 2,
+          "mode": "output-high",
+          "voltage": 3.2050592926251094
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 1.9949319973733282e-17,
+        "newtonIterations": 17,
+        "unknowns": 2
+      }
+    },
+    "ratings": []
+  },
+  "ledHighSdio47": {
+    "levels": {
+      "16": {
+        "prev0": 1,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0.02045514240441554,
+          "id": "D1",
+          "outsideModelRange": true,
+          "terminals": {
+            "anode": 2.0010984573196153,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 2.0010984573196153
+        },
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0.02045514240441551,
+          "id": "R1",
+          "terminals": {
+            "a": 2.9624901503271444,
+            "b": 2.0010984573196153
+          },
+          "type": "component.resistor",
+          "voltage": 0.961391693007529
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 2.9624901503271444,
+        "N_3": 2.0010984573196153
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0.02045514240441551,
+          "gpio": 16,
+          "mode": "output-high",
+          "voltage": 2.9624901503271444
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 2.7755575615628914e-17,
+        "newtonIterations": 16,
+        "unknowns": 2
+      }
+    },
+    "ratings": [
+      {
+        "code": "gpio_source_current",
+        "component": "U1",
+        "gpio": 16,
+        "kind": "unrated",
+        "limit": 0.02,
+        "model": "board.esp32_devkitc_wroom32",
+        "value": 0.02045514240441551
+      }
+    ]
+  },
+  "ledInput220": {
+    "levels": {
+      "2": {
+        "prev0": 0,
+        "prev1": 0
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0,
+          "id": "D1",
+          "terminals": {
+            "anode": 0,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0
+        },
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0,
+          "id": "R1",
+          "terminals": {
+            "a": 0,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 0,
+        "N_3": 0
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0,
+          "gpio": 2,
+          "levelUndefined": "floating",
+          "mode": "input",
+          "voltage": 0
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "ratings": []
+  },
+  "ledLow220": {
+    "levels": {
+      "2": {
+        "prev0": 0,
+        "prev1": 0
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "D1": {
+          "current": 0,
+          "id": "D1",
+          "terminals": {
+            "anode": 0,
+            "cathode": 0
+          },
+          "type": "component.led",
+          "voltage": 0
+        },
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "off",
+          "terminals": {
+            "negative": 0,
+            "positive": null
+          },
+          "type": "instrument.lab_psu",
+          "voltage": null
+        },
+        "R1": {
+          "current": 0,
+          "id": "R1",
+          "terminals": {
+            "a": 0,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 0,
+        "N_3": 0
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0,
+          "gpio": 2,
+          "mode": "output-low",
+          "voltage": 0
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 2
+      }
+    },
+    "ratings": []
+  },
+  "pullDownPressed": {
+    "levels": {
+      "5": {
+        "prev0": 1,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "PSU1": {
+          "current": 0.00033005,
+          "id": "PSU1",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 3.3
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 3.3
+        },
+        "R1": {
+          "current": 0.00033,
+          "id": "R1",
+          "terminals": {
+            "a": 3.3,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 3.3
+        },
+        "SW1": {
+          "closed": true,
+          "current": 0.00033005,
+          "id": "SW1",
+          "terminals": {
+            "a": 3.3,
+            "b": 3.3
+          },
+          "type": "component.push_button",
+          "voltage": 0
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3.3,
+        "N_3": 3.3
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": -5e-8,
+          "gpio": 5,
+          "mode": "input",
+          "voltage": 3.3
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 2.832266417381567e-20,
+        "newtonIterations": 2,
+        "unknowns": 4
+      }
+    },
+    "ratings": []
+  },
+  "pullDownReleased": {
+    "levels": {
+      "5": {
+        "prev0": 0,
+        "prev1": 0
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "PSU1": {
+          "current": 0,
+          "id": "PSU1",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 3.3
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 3.3
+        },
+        "R1": {
+          "current": 0,
+          "id": "R1",
+          "terminals": {
+            "a": 0,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 0
+        },
+        "SW1": {
+          "closed": false,
+          "current": 0,
+          "id": "SW1",
+          "terminals": {
+            "a": 3.3,
+            "b": 0
+          },
+          "type": "component.push_button",
+          "voltage": 3.3
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3.3,
+        "N_3": 0
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0,
+          "gpio": 5,
+          "mode": "input",
+          "voltage": 0
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 3
+      }
+    },
+    "ratings": []
+  },
+  "pullUpPressed": {
+    "levels": {
+      "4": {
+        "prev0": 0,
+        "prev1": 0
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "PSU1": {
+          "current": 0.00033,
+          "id": "PSU1",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 3.3
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 3.3
+        },
+        "R1": {
+          "current": 0.00033,
+          "id": "R1",
+          "terminals": {
+            "a": 3.3,
+            "b": 0
+          },
+          "type": "component.resistor",
+          "voltage": 3.3
+        },
+        "SW1": {
+          "closed": true,
+          "current": 0.00033,
+          "id": "SW1",
+          "terminals": {
+            "a": 0,
+            "b": 0
+          },
+          "type": "component.push_button",
+          "voltage": 0
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3.3,
+        "N_3": 0
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": 0,
+          "gpio": 4,
+          "mode": "input",
+          "voltage": 0
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 0,
+        "newtonIterations": 2,
+        "unknowns": 4
+      }
+    },
+    "ratings": []
+  },
+  "pullUpReleased": {
+    "levels": {
+      "4": {
+        "prev0": 1,
+        "prev1": 1
+      }
+    },
+    "outcome": {
+      "appliedRevision": 1,
+      "components": {
+        "PSU1": {
+          "current": 4.999242539008948e-8,
+          "id": "PSU1",
+          "mode": "cv",
+          "terminals": {
+            "negative": 0,
+            "positive": 3.3
+          },
+          "type": "instrument.lab_psu",
+          "voltage": 3.3
+        },
+        "R1": {
+          "current": 4.999242539009963e-8,
+          "id": "R1",
+          "terminals": {
+            "a": 3.3,
+            "b": 3.299500075746099
+          },
+          "type": "component.resistor",
+          "voltage": 0.0004999242539009963
+        },
+        "SW1": {
+          "closed": false,
+          "current": 0,
+          "id": "SW1",
+          "terminals": {
+            "a": 3.299500075746099,
+            "b": 0
+          },
+          "type": "component.push_button",
+          "voltage": 3.299500075746099
+        }
+      },
+      "engineVersion": "0.1.0",
+      "netVoltages": {
+        "N_1": 0,
+        "N_2": 3.3,
+        "N_3": 3.299500075746099
+      },
+      "notConnected": [],
+      "ok": true,
+      "pins": [
+        {
+          "current": -4.999242539009241e-8,
+          "gpio": 4,
+          "mode": "input",
+          "voltage": 3.299500075746099
+        }
+      ],
+      "snapshotRevision": 1,
+      "stats": {
+        "activeSetIterations": 1,
+        "maxBranchResidualA": 0,
+        "maxBranchResidualV": 0,
+        "maxKclResidualA": 1.0151160477250756e-20,
+        "newtonIterations": 2,
+        "unknowns": 3
+      }
+    },
+    "ratings": []
+  },
+  "thresholds": {
+    "5V": {
+      "levels": {
+        "35": {
+          "prev0": 1,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 7.575642793286597e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 5
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 5
+          },
+          "R1": {
+            "current": 7.575642793256065e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 5,
+              "b": 4.999924243572067
+            },
+            "type": "component.resistor",
+            "voltage": 0.00007575642793256065
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 5,
+          "N_3": 4.999924243572067
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -7.575642793291012e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 4.999924243572067
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 3.4946726519140313e-19,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": [
+        {
+          "code": "gpio_input_overvoltage",
+          "component": "U1",
+          "gpio": 35,
+          "kind": "unrated",
+          "limit": 3.5999999999999996,
+          "model": "board.esp32_devkitc_wroom32",
+          "value": 4.999924243572067
+        }
+      ]
+    },
+    "mid": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 2.499962121777638e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 1.65
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 1.65
+          },
+          "R1": {
+            "current": 2.4999621217824952e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 1.65,
+              "b": 1.649975000378782
+            },
+            "type": "component.resistor",
+            "voltage": 0.000024999621217824952
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 1.65,
+          "N_3": 1.649975000378782
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -2.4999621217860335e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 1.649975000378782
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 4.8572045569113785e-20,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vdd": {
+      "levels": {
+        "35": {
+          "prev0": 1,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 4.999924243555276e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 3.3
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 3.3
+          },
+          "R1": {
+            "current": 4.9999242435649904e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 3.3,
+              "b": 3.299950000757564
+            },
+            "type": "component.resistor",
+            "voltage": 0.000049999242435649904
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 3.3,
+          "N_3": 3.299950000757564
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -4.999924243572067e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 3.299950000757564
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 9.714409113822757e-20,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vih": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 3.749943182666457e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 2.4749999999999996
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 2.4749999999999996
+          },
+          "R1": {
+            "current": 3.749943182640436e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 2.4749999999999996,
+              "b": 2.4749625005681732
+            },
+            "type": "component.resistor",
+            "voltage": 0.00003749943182640436
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 2.4749999999999996,
+          "N_3": 2.4749625005681732
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -3.7499431826790506e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 2.4749625005681732
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 3.861477622744546e-19,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vih+1mV": {
+      "levels": {
+        "35": {
+          "prev0": 1,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 3.7514583112272654e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 2.4759999999999995
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 2.4759999999999995
+          },
+          "R1": {
+            "current": 3.751458311240796e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 2.4759999999999995,
+              "b": 2.475962485416887
+            },
+            "type": "component.resistor",
+            "voltage": 0.00003751458311240796
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 2.4759999999999995,
+          "N_3": 2.475962485416887
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -3.751458311237708e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 2.475962485416887
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 1.3530689587897405e-19,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vih-1mV": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 3.7484280541056486e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 2.4739999999999998
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 2.4739999999999998
+          },
+          "R1": {
+            "current": 3.748428054128894e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 2.4739999999999998,
+              "b": 2.4739625157194585
+            },
+            "type": "component.resistor",
+            "voltage": 0.00003748428054128894
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 2.4739999999999998,
+          "N_3": 2.4739625157194585
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -3.7484280541203916e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 2.4739625157194585
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 2.3245098701720163e-19,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vil": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 0
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 1.249981060888819e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 0.825
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 0.825
+          },
+          "R1": {
+            "current": 1.2499810608912476e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 0.825,
+              "b": 0.824987500189391
+            },
+            "type": "component.resistor",
+            "voltage": 0.000012499810608912476
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 0.825,
+          "N_3": 0.824987500189391
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -1.2499810608930168e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 0.824987500189391
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 2.4286022784556893e-20,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vil+1mV": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 1.2514961894387854e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 0.826
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 0.826
+          },
+          "R1": {
+            "current": 1.2514961894471988e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 0.826,
+              "b": 0.8259874850381055
+            },
+            "type": "component.resistor",
+            "voltage": 0.000012514961894471988
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 0.826,
+          "N_3": 0.8259874850381055
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -1.251496189451675e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 0.8259874850381055
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 8.413419446399355e-20,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vil-1mV": {
+      "levels": {
+        "35": {
+          "prev0": 0,
+          "prev1": 0
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 1.2484659323280106e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 0.824
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 0.824
+          },
+          "R1": {
+            "current": 1.2484659323352964e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 0.824,
+              "b": 0.8239875153406766
+            },
+            "type": "component.resistor",
+            "voltage": 0.000012484659323352965
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 0.824,
+          "N_3": 0.8239875153406766
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -1.2484659323343586e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 0.8239875153406766
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 7.285806835367068e-20,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": []
+    },
+    "vpinmax+0.1": {
+      "levels": {
+        "35": {
+          "prev0": 1,
+          "prev1": 1
+        }
+      },
+      "outcome": {
+        "appliedRevision": 1,
+        "components": {
+          "PSU1": {
+            "current": 5.605975667011265e-8,
+            "id": "PSU1",
+            "mode": "cv",
+            "terminals": {
+              "negative": 0,
+              "positive": 3.7
+            },
+            "type": "instrument.lab_psu",
+            "voltage": 3.7
+          },
+          "R1": {
+            "current": 5.605975667011265e-8,
+            "id": "R1",
+            "terminals": {
+              "a": 3.7,
+              "b": 3.69994394024333
+            },
+            "type": "component.resistor",
+            "voltage": 0.00005605975667011265
+          }
+        },
+        "engineVersion": "0.1.0",
+        "netVoltages": {
+          "N_1": 0,
+          "N_2": 3.7,
+          "N_3": 3.69994394024333
+        },
+        "notConnected": [],
+        "ok": true,
+        "pins": [
+          {
+            "current": -5.605975667035349e-8,
+            "gpio": 35,
+            "mode": "input",
+            "voltage": 3.69994394024333
+          }
+        ],
+        "snapshotRevision": 1,
+        "stats": {
+          "activeSetIterations": 1,
+          "maxBranchResidualA": 0,
+          "maxBranchResidualV": 0,
+          "maxKclResidualA": 2.4084190715093954e-19,
+          "newtonIterations": 2,
+          "unknowns": 3
+        }
+      },
+      "ratings": [
+        {
+          "code": "gpio_input_overvoltage",
+          "component": "U1",
+          "gpio": 35,
+          "kind": "unrated",
+          "limit": 3.5999999999999996,
+          "model": "board.esp32_devkitc_wroom32",
+          "value": 3.69994394024333
+        }
+      ]
+    }
+  }
+}
