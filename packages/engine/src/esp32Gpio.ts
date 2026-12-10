@@ -25,13 +25,21 @@
 
 import type { Device, Indexer, StampOptions, StampTarget, TerminalCurrent } from './devices.js';
 import { GROUND_NAMES } from './devices.js';
+import { boardDef } from '@tbi-lab/domain';
 
-export const VDD_V = 3.3;
+/**
+ * PLAN-UNO Phase 2: the datasheet facts come from the board registry (packages/domain
+ * boards/boardDef.ts), which holds the same values and expressions this file used before; the
+ * ESP32 golden suite (tests/esp32-golden.test.ts) proves the results bit-identical.
+ */
+const ESP32 = boardDef('board.esp32_devkitc_wroom32');
+
+export const VDD_V = ESP32.vddV;
 
 /** V_IH = 0.75 x VDD. Above this a digital input reads HIGH. */
-export const V_IH_V = 0.75 * VDD_V;
+export const V_IH_V = ESP32.logic.vihV;
 /** V_IL = 0.25 x VDD. Below this a digital input reads LOW. */
-export const V_IL_V = 0.25 * VDD_V;
+export const V_IL_V = ESP32.logic.vilV;
 
 /**
  * The specified pad voltage range (Sprint 11, R1), ESP32 Series Datasheet v5.3, Table 5-3
@@ -41,8 +49,8 @@ export const V_IL_V = 0.25 * VDD_V;
  * is over-stressed: the pins are not 5 V tolerant. Used for warnings only (ratings.ts), never by
  * the solver.
  */
-export const V_PIN_MAX_V = VDD_V + 0.3;
-export const V_PIN_MIN_V = -0.3;
+export const V_PIN_MAX_V = ESP32.padRangeV.max;
+export const V_PIN_MIN_V = ESP32.padRangeV.min;
 
 /**
  * Output driver on-resistance, derived from the datasheet drive-current points.
@@ -91,7 +99,7 @@ export const R_DRIVE_LOW_OHM = 0.495 / 0.028;
  * current). Sprint 13 P2: such a pad result is reported as outside the model range (unreliable),
  * never as a measured value.
  */
-export const V_OH_CHAR_V = 0.8 * VDD_V;
+export const V_OH_CHAR_V = ESP32.logic.vohV;
 export const V_OL_CHAR_V = 0.495;
 
 /** Whether a driven pad operates beyond its characterized point (P2). Inputs: never. */
@@ -102,7 +110,7 @@ export function outsideCharacterizedRegion(mode: PinMode, voltageV: number): boo
 }
 
 /** Internal pull-up / pull-down resistance, datasheet typical. */
-export const R_PULL_OHM = 45_000;
+export const R_PULL_OHM = ESP32.pull.modelOhm;
 
 /**
  * Input leakage conductance. The datasheet bounds input current at 50 nA; modelled as a

@@ -76,6 +76,7 @@ import {
   TABULATED_VCC_TOLERANCE_V,
 } from './lvc1g.js';
 import { VDD_V, V_IH_V, V_IL_V, V_OH_CHAR_V } from '../esp32Gpio.js';
+import { boardDef } from '@tbi-lab/domain';
 
 /** What a logic part exposes for the bounds (from its settled state). */
 export interface LogicBoundSpec {
@@ -911,7 +912,7 @@ function solveCorner(
  * ESP32 Series Datasheet v5.3, Table 5-3 "DC Characteristics (3.3 V, 25 °C)": V_OL max 0.1 × VDD
  * (esp32Gpio.ts header). V_OH min 0.8 × VDD is `V_OH_CHAR_V`.
  */
-export const ESP32_V_OL_MAX_V = 0.1 * VDD_V;
+export const ESP32_V_OL_MAX_V = boardDef('board.esp32_devkitc_wroom32').logic.volV;
 /** Table 5-3 I_IH / I_IL max 50 nA (esp32Gpio.ts header). */
 export const ESP32_INPUT_LEAKAGE_A = 50e-9;
 /**

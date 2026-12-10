@@ -5,3 +5,5 @@ dist/
 test-results/
 package-lock.json
 runtime/libraries/
+# PLAN-UNO Phase 2: bit-exact golden records, written by the golden tests only (never reformatted).
+**/tests/golden/*.golden.json
