@@ -24,8 +24,10 @@ trap 'git -C "$repo" worktree remove --force "$work/src" >/dev/null 2>&1 || true
 git -C "$repo" worktree add --detach "$work/src" "$sha" >/dev/null
 # The preview is protected by oauth2-proxy; the app only learns where signing out goes.
 (cd "$work/src" && npm ci --no-audit --no-fund &&
-  VITE_SIGN_OUT_URL=/oauth2/sign_out npm run build && npm run host:build && npm run buildsvc:build)
+  node deploy/release/signed-in-guard.mjs env app &&
+  env -u VITE_ACCESS_MODE VITE_SIGN_OUT_URL=/oauth2/sign_out npm run build && npm run host:build && npm run buildsvc:build)
 
+node "$work/src/deploy/release/signed-in-guard.mjs" dist "$work/src/app/dist"
 sudo install -d -m 0755 "$root"
 sudo rm -rf "$root/$sha"
 sudo cp -a "$work/src/app/dist" "$root/$sha"

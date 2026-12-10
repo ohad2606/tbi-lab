@@ -42,12 +42,14 @@ trap 'git -C "$repo" worktree remove --force "$work/src" >/dev/null 2>&1 || true
 git -C "$repo" worktree add --detach "$work/src" "$sha" >/dev/null
 build_time="${TBI_BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 (cd "$work/src" && npm ci --no-audit --no-fund &&
-  env -u VITE_PREVIEW_NAME -u VITE_STORAGE_NAMESPACE VITE_SIGN_OUT_URL=/oauth2/sign_out \
+  node deploy/release/signed-in-guard.mjs env app &&
+  env -u VITE_ACCESS_MODE -u VITE_PREVIEW_NAME -u VITE_STORAGE_NAMESPACE VITE_SIGN_OUT_URL=/oauth2/sign_out \
     TBI_BUILD_COMMIT="$sha" TBI_BUILD_ENV=dev-lab TBI_BUILD_TIME="$build_time" \
     npm run build --workspace @tbi-lab/app)
 
 # 1-3: the build itself.
 dist="$work/src/app/dist"
+node "$work/src/deploy/release/signed-in-guard.mjs" dist "$dist"
 node "$repo/deploy/dev-lab/verify-build.mjs" local "$dist" "$sha"
 
 previous="$(readlink -f "$root/current" || true)"

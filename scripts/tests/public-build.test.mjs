@@ -33,6 +33,11 @@ describe('build:public environment allow-list (D1)', () => {
   });
 });
 
+const INDEX =
+  '<!doctype html><meta name="tbi-access-mode" content="anonymous">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">' +
+  '<script type="module" src="/assets/a.js"></script>';
+
 describe('public dist scan (D2, D3)', () => {
   const dirs = [];
   afterEach(() => {
@@ -48,7 +53,7 @@ describe('public dist scan (D2, D3)', () => {
 
   it('passes a clean bundle, including a doc path and a dotted-hex table', () => {
     const dir = dist({
-      'index.html': '<!doctype html><script type="module" src="/assets/a.js"></script>',
+      'index.html': INDEX,
       'assets/a.js': 'const n="docs/runtime/R1-REPORT.md";const t=".0e.0f.10.11.12.13";',
     });
     expect(scanPublicDist(dir)).toEqual([]);
@@ -152,6 +157,10 @@ describe('public dist scan (D2, D3)', () => {
 
   it('flags a source map file and a version.json', () => {
     const found = scanPublicDist(dist({ 'assets/a.js.map': '{}', 'version.json': '{}' }));
-    expect(found.map((f) => f.file).sort()).toEqual(['assets/a.js.map', 'version.json']);
+    expect(found.map((f) => f.file).sort()).toEqual([
+      'assets/a.js.map',
+      'index.html', // the fixture has none
+      'version.json',
+    ]);
   });
 });

@@ -4,13 +4,38 @@
  * the build may see, in the process environment or in an app/.env* file. Anything else (a DEV host,
  * a feedback form, a sign-out URL...) fails the build instead of leaking into a public artefact.
  * The output (app/dist-public, or the directory given as the first argument, relative to app/) is then scanned
- * (scripts/check-public-dist.mjs); a finding fails the command. Nothing is published.
+ * (scripts/check-public-dist.mjs); a finding fails the command. `--base=<./ or /path/>` (validated, D13). Nothing is published.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scanPublicDist } from './check-public-dist.mjs';
+
+/**
+ * D13: the public path prefix comes only from the `--base=` argument (never from the environment)
+ * and is one of `./` (relative: any host or sub-path) or an absolute path of lowercase segments.
+ */
+export const DEFAULT_BASE = './';
+export function validateBase(base) {
+  if (base === './' || /^\/([a-z0-9-]+\/)*$/.test(base)) return base;
+  throw new Error(
+    `build:public: invalid --base ${JSON.stringify(base).slice(0, 60)}: use ./ or a path like /lab/`,
+  );
+}
+
+/** Splits argv into the optional out dir and the validated base. */
+export function parseArgs(argv) {
+  let out;
+  let base = DEFAULT_BASE;
+  for (const a of argv) {
+    if (a.startsWith('--base=')) base = validateBase(a.slice(7));
+    else if (a.startsWith('-')) throw new Error(`build:public: unknown option ${a.slice(0, 40)}`);
+    else if (out === undefined) out = a;
+    else throw new Error('build:public: only one output directory');
+  }
+  return { out, base };
+}
 
 export const ALLOWED_VITE_ENV = { VITE_ACCESS_MODE: 'anonymous' };
 
@@ -37,18 +62,24 @@ export function assertPublicEnv(env, envFileTexts = []) {
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const app = join(root, 'app');
-  const outDir = resolve(app, process.argv[2] ?? 'dist-public');
+  const args = parseArgs(process.argv.slice(2));
+  const outDir = resolve(app, args.out ?? 'dist-public');
   const envFiles = readdirSync(app)
     .filter((n) => n.startsWith('.env'))
     .map((n) => readFileSync(join(app, n), 'utf8'));
   const env = { ...process.env };
   assertPublicEnv(env, envFiles);
   env.VITE_ACCESS_MODE = 'anonymous';
-  const run = spawnSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir'], {
-    cwd: app,
-    env,
-    stdio: 'inherit',
-  });
+  env.NODE_ENV = 'production'; // never a test/development bundle, whatever the caller's shell says
+  const run = spawnSync(
+    'npx',
+    ['vite', 'build', '--outDir', outDir, '--emptyOutDir', `--base=${args.base}`],
+    {
+      cwd: app,
+      env,
+      stdio: 'inherit',
+    },
+  );
   if (run.status !== 0) process.exit(run.status ?? 1);
   if (!existsSync(outDir)) throw new Error(`no output at ${outDir}`);
   const findings = scanPublicDist(outDir);

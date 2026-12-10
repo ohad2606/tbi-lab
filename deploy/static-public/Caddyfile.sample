@@ -1,0 +1,15 @@
+# SAMPLE ONLY (Phase 8 S3, DEC-56): a static file server for the no-sign-in bundle. The host name is
+# a placeholder; no real host is chosen. Nothing proxies to any service: the bundle makes no server calls.
+example.invalid {
+	root * /path/to/dist-public
+	file_server
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000"
+		Cross-Origin-Opener-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+	}
+}

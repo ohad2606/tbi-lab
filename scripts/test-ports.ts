@@ -15,6 +15,7 @@ const DEFAULTS = {
   feedback: 4176, // feedback-only build (app suite); the admin app preview (admin suite)
   admin: 4176,
   anon: 4177, // anonymous (public) build, preview with no proxy (app suite)
+  csp: 4178, // static server with the sample CSP headers for the public bundle (anonymous-csp.spec.ts)
   site: 4391, // public static site
   adminService: 7496,
   reports: 7497,

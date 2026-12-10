@@ -24,9 +24,11 @@ trap 'git -C "$repo" worktree remove --force "$work/src" >/dev/null 2>&1 || true
 
 git -C "$repo" worktree add --detach "$work/src" "$sha" >/dev/null
 (cd "$work/src" && npm ci --no-audit --no-fund &&
-  VITE_SIGN_OUT_URL=/oauth2/sign_out VITE_PREVIEW_NAME="Sprint 10" \
+  node deploy/release/signed-in-guard.mjs env app &&
+  env -u VITE_ACCESS_MODE VITE_SIGN_OUT_URL=/oauth2/sign_out VITE_PREVIEW_NAME="Sprint 10" \
     VITE_STORAGE_NAMESPACE=s10-preview npm run build --workspace @tbi-lab/app -- --base=/s10-preview/)
 
+node "$work/src/deploy/release/signed-in-guard.mjs" dist "$work/src/app/dist"
 sudo install -d -m 0755 "$root"
 sudo rm -rf "$root/$sha"
 sudo cp -a "$work/src/app/dist" "$root/$sha"

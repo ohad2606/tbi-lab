@@ -4,7 +4,7 @@
  * (empty = clean); the CLI (`node scripts/check-public-dist.mjs <dir>`) prints them and exits 1.
  * The build script runs it after every `npm run build:public`; its tests plant offending files.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -31,7 +31,28 @@ export const FORBIDDEN_STRINGS = [
 ];
 
 /** Files that must not be in the output at all. */
-export const FORBIDDEN_FILES = [/\.map$/i, /^version\.json$/, /^\.env/];
+export const FORBIDDEN_FILES = [
+  /\.map$/i,
+  /^version\.json$/,
+  /^\.env/,
+  // D16 (DEC-53): no firmware image of any kind in the public bundle.
+  /\.(?:hex|ihex|ihx|elf|eep)$/i,
+];
+
+/**
+ * D16: Intel HEX text (a record line, or records joined with an escaped newline inside a string) and
+ * a long unbroken hex or base64 blob inlined in a script (a firmware image smuggled as a literal).
+ * Typical bundle data (colour tables, short hashes, the dotted vendor lists) stays far below the limits.
+ */
+export const HEX_PATTERNS = [
+  ['Intel HEX record', /(?:^|\\n|["'`])\s*:[0-9A-Fa-f]{10,}/m],
+  ['long hex blob', /[0-9A-Fa-f]{400,}/],
+  ['long base64 blob', /[A-Za-z0-9+/]{3000,}={0,2}/],
+];
+
+/** D12: the access-mode marker and the CSP the public build must carry in index.html. */
+export const MARKER_RE = /<meta\s+name="tbi-access-mode"\s+content="anonymous"\s*\/?>/i;
+export const CSP_RE = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i;
 
 /** Private-data shapes (the same families the safe-push scan looks for). */
 export const PRIVATE_PATTERNS = [
@@ -116,6 +137,8 @@ function* walk(dir) {
 export function scanPublicDist(dir) {
   const findings = [];
   const privatePatterns = [...PRIVATE_PATTERNS, ...extraPatterns()];
+  if (!existsSync(join(dir, 'index.html')))
+    findings.push({ file: 'index.html', problem: 'missing' });
   for (const path of walk(dir)) {
     const file = relative(dir, path);
     const base = file.split('/').pop();
@@ -123,6 +146,15 @@ export function scanPublicDist(dir) {
       findings.push({ file, problem: 'forbidden file' });
     if (!TEXT.test(base)) continue;
     const text = readFileSync(path, 'utf8');
+    if (file === 'index.html') {
+      if (!MARKER_RE.test(text))
+        findings.push({ file, problem: 'access-mode marker is not anonymous' });
+      if (!CSP_RE.test(text)) findings.push({ file, problem: 'no Content-Security-Policy meta' });
+    }
+    if (!/\.css$/i.test(base)) {
+      for (const [name, re] of HEX_PATTERNS)
+        if (re.test(text)) findings.push({ file, problem: `firmware-like data: ${name}` });
+    }
     for (const [name, re] of FORBIDDEN_STRINGS) {
       if (re.test(text)) findings.push({ file, problem: `contains "${name}"` });
     }
