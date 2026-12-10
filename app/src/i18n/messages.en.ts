@@ -1265,6 +1265,18 @@ export const en = {
   'build.blockedRunning':
     'Build is available after Stop. The running session keeps the firmware it started with.',
   'build.unavailable': 'The build service is not available here.',
+  // ---- Phase 8 S2: the free version without sign-in ----
+  'anon.note.label': 'Free version',
+  'anon.note':
+    'This is the free version, without sign-in. Your projects stay only in this browser, on this computer. Download a file to keep a copy.',
+  'anon.esp32Blocked':
+    'Not available in the free version, needs sign-in: {esp32} programs run on our server. The DC circuit simulation works without sign-in.',
+  'anon.buildBlocked':
+    'Not available in the free version, needs sign-in: compiling your own code. You can still edit the code.',
+  'anon.unoEdited':
+    'You changed the example code. Only the ready-made version can run in the free version.',
+  'anon.restoreExample': 'Restore example code',
+  'anon.reasonsLabel': 'What needs sign-in',
   'build.error.unreachable': 'Could not reach the build service. Your code is safe; try again.',
   'build.error.busy': 'The build service is busy. Try again in a moment.',
   'build.error.quota':

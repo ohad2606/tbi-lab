@@ -65,6 +65,13 @@ import {
 import type { LiveControl } from '@tbi-lab/engine';
 import type { SimState, SimulationHost } from '../sim/controller.js';
 import type { ProgramBuilds } from '../programs/state.js';
+import {
+  announceAnon,
+  anonParams,
+  anonRunBlocker,
+  isAnonReason,
+  isAnonymousBuild,
+} from '../anon.js';
 import { bodyOverlaps, type Overlap } from '../geometry/overlap.js';
 import { BuildTransportError, type BuildClient } from '../programs/client.js';
 
@@ -1119,6 +1126,11 @@ export class AppStore {
   runBlocker(): Notice | null {
     const doc = this.stateValue.doc;
     const builds = this.deps.builds;
+    // The free version (no sign-in): an ESP32 project needs our server (Phase 8 S2, anon.ts).
+    if (isAnonymousBuild()) {
+      const reason = anonRunBlocker(doc);
+      if (reason) return { key: reason, params: anonParams(), tone: 'info' };
+    }
     if (!doc || !builds?.available) return null;
     if (builds.busy) return { key: 'run.blocked.building', tone: 'warning' };
     const notCurrent: { id: string; phase: string }[] = [];
@@ -1141,7 +1153,9 @@ export class AppStore {
     if (!doc || !this.deps.simulation) return;
     const blocked = this.runBlocker();
     if (blocked) {
-      this.set({ notice: blocked });
+      // The free version's reason is announced once, politely, instead of an alert banner.
+      if (isAnonReason(blocked.key)) announceAnon(blocked.key);
+      else this.set({ notice: blocked });
       return;
     }
     this.set({ notice: null });
