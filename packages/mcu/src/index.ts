@@ -43,3 +43,8 @@ export {
   type SessionScheduledInput,
   type UnoDistanceSensorState,
 } from './avr/distanceSensorBridge.js';
+export {
+  UnoI2cLcdBridge,
+  type I2cAddressOutcome,
+  type UnoI2cDisplayState,
+} from './avr/i2cLcdBridge.js';

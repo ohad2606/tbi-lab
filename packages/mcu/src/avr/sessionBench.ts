@@ -32,7 +32,8 @@ import {
   type SolveSuccess,
 } from '@tbi-lab/engine';
 import { boardDef, boardPin, type BoardId, type SimulationSnapshot } from '@tbi-lab/domain';
-import type { InputLevel, PadDrive, PadId } from '../mcuHost.js';
+import type { I2cAddressEvent, InputLevel, McuI2cTarget, PadDrive, PadId } from '../mcuHost.js';
+import { UnoI2cLcdBridge, type UnoI2cDisplayState } from './i2cLcdBridge.js';
 import { UnoServoBridge, type UnoServoState } from './servoBridge.js';
 import { UnoPiezoBridge, type UnoPiezoState } from './piezoBridge.js';
 import {
@@ -162,6 +163,7 @@ export class SessionBench {
   private readonly servos: UnoServoBridge;
   private readonly sonars: UnoDistanceSensorBridge;
   private readonly piezos: UnoPiezoBridge;
+  private readonly displays: UnoI2cLcdBridge;
 
   constructor(input: unknown) {
     const circuit = checkedCircuit(input);
@@ -205,6 +207,31 @@ export class SessionBench {
         });
       },
     });
+    this.displays = new UnoI2cLcdBridge(this.snapshot, circuit.pins, {
+      refuse: (error) => {
+        throw new SessionBenchError('circuit_refused', error);
+      },
+    });
+  }
+
+  /** Whether the circuit has I2C LCD modules (`i2cLcdBridge.ts`). */
+  get hasI2cDisplays(): boolean {
+    return !this.displays.empty;
+  }
+
+  /** Every I2C LCD's state (cell grid, backlight) as of now. */
+  i2cDisplayStates(): UnoI2cDisplayState[] {
+    return this.displays.states();
+  }
+
+  /** The module answering a START (McuHostEvents.i2cTarget), from the last solve; null = NACK. */
+  i2cTarget(event: I2cAddressEvent): McuI2cTarget | null {
+    return this.displays.target(event);
+  }
+
+  /** A write switched a module's backlight: its load changed, so the circuit must be solved. */
+  get i2cLoadChanged(): boolean {
+    return this.displays.loadChanged;
   }
 
   /** Whether the circuit has HC-SR04 modules. */
@@ -265,8 +292,9 @@ export class SessionBench {
    */
   solve(timeNs: number): SessionSolution {
     this.sonars.advance(timeNs);
-    const { outcome, rows } = this.checked(this.session.solve());
-    const readings = this.readings(outcome);
+    let { outcome, rows } = this.checked(this.session.solve());
+    let readings = this.readings(outcome);
+    if (!this.displays.empty) ({ outcome, rows, readings } = this.followDisplays(outcome, rows));
     const pads: SessionPad[] = [];
     const analog: SessionAnalog[] = [];
     for (const pin of outcome.pins ?? []) {
@@ -298,6 +326,33 @@ export class SessionBench {
       warnings: rows.filter((w) => w.kind !== 'absolute'),
       scheduled,
     };
+  }
+
+  /**
+   * An I2C LCD's backlight is part of its load: give the engine each changed backlight and solve
+   * once more (the ESP32 Session Host's rule). If that solve changes a backlight again (the
+   * backlight's own load takes the module below its supply minimum) there is no steady state.
+   */
+  private followDisplays(
+    outcome: SolveSuccess,
+    rows: RatingWarning[],
+  ): { outcome: SolveSuccess; rows: RatingWarning[]; readings: Map<PadId, PadReading> } {
+    let readings = this.readings(outcome);
+    this.displays.observe(outcome, readings);
+    const changes = this.displays.backlightChanges();
+    if (changes.length === 0) return { outcome, rows, readings };
+    for (const c of changes)
+      this.refuse(this.session.setPartRuntime(c.id, 'backlight', c.backlight));
+    ({ outcome, rows } = this.checked(this.session.solve()));
+    readings = this.readings(outcome);
+    this.displays.observe(outcome, readings);
+    const again = this.displays.backlightChanges();
+    if (again.length)
+      throw new SessionBenchError('circuit_refused', {
+        code: 'no_steady_state',
+        components: again.map((c) => c.id),
+      });
+    return { outcome, rows, readings };
   }
 
   /** A solve this bench can stand behind, with its rating rows; anything else throws. */
