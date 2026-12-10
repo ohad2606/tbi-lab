@@ -81,7 +81,9 @@ describe('3D scene description', () => {
     }
     // Every catalog type has a dedicated model (none falls back to the generic box).
     // The Uno (S2a) has no 3D artwork yet: it renders as the generic box until the picker slice.
-    for (const type of Object.keys(CATALOG).filter((t) => t !== 'board.arduino_uno_r3'))
+    // The passive piezo (PLAN-UNO Phase 6 S3): not in the palette, no artwork yet.
+    const noArtwork = new Set(['board.arduino_uno_r3', 'component.piezo_passive']);
+    for (const type of Object.keys(CATALOG).filter((t) => !noArtwork.has(t)))
       expect(MODEL_FOR[type as keyof typeof CATALOG]).toBeDefined();
   });
 
