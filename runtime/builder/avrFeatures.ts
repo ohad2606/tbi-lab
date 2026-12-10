@@ -19,6 +19,8 @@ import { UNO_FIRMWARE_FACILITIES } from '@tbi-lab/domain';
 import { codeOnly } from './features.js';
 import type { FeatureReport } from './protocol.js';
 
+const MAX_DIAGNOSTICS = 100;
+
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
 export const AVR_FEATURES_ANALYZER = 3;
 
@@ -143,7 +145,12 @@ export const AVR_FEATURE_CODES: readonly string[] = [
   ]),
 ];
 
-const INCLUDE = /^([ \t]*#[ \t]*include)[ \t]*[<"][ \t]*([^>"\n]+?)[ \t]*[>"]/gm;
+// Linear: one bounded class run, no nested quantifier; the name is trimmed afterwards (ops B1).
+// A longer name is cut at 128 chars (never silently skipped) and reads as library:unknown.
+const INCLUDE = /^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]{1,128})/gm;
+/** Lines longer than this are never an include (and are not scanned). */
+const MAX_INCLUDE_LINE = 512;
+const SAFE_LIBRARY_NAME = /^[A-Za-z0-9_]{1,32}$/;
 
 /**
  * The facilities named by the program's `#include` lines. Each header name is first turned into
@@ -156,17 +163,26 @@ export function includedFacilities(
 ): string[] {
   const found = new Set<string>();
   for (const src of sources) {
-    const marked = src.replace(
-      INCLUDE,
-      (_, head: string, name: string) => `${head} TBI_INC_${Buffer.from(name).toString('hex')}`,
-    );
+    const marked = src
+      .split('\n')
+      .map((line) =>
+        line.length > MAX_INCLUDE_LINE
+          ? line
+          : line.replace(INCLUDE, (whole: string, raw: string) => {
+              const name = raw.trim();
+              return name === '' ? whole : `#include TBI_INC_${Buffer.from(name).toString('hex')}`;
+            }),
+      )
+      .join('\n');
     for (const m of codeOnly(marked).matchAll(/#[ \t]*include TBI_INC_([0-9a-f]+)/g)) {
       const header = Buffer.from(m[1]!, 'hex').toString('utf8');
       if (files.some((f) => f === header || f.endsWith(`/${header}`))) continue;
       const key = header.replace(/\.h$/i, '').toLowerCase();
       if (PLAIN_HEADERS.has(key)) continue;
       const name = header.replace(/\.h$/i, '').split('/').pop()!;
-      found.add(HEADER_FACILITY[key] ?? `library:${name}`);
+      found.add(
+        HEADER_FACILITY[key] ?? `library:${SAFE_LIBRARY_NAME.test(name) ? name : 'unknown'}`,
+      );
     }
   }
   return [...found].sort();
@@ -213,7 +229,7 @@ export function analyzeAvrFeatures(input: {
     internalPull: [],
     gpioInterrupt: [],
     restart: found.has('watchdog'),
-    unsupported: [...found].sort(),
+    unsupported: [...found].sort().slice(0, MAX_DIAGNOSTICS),
     ...(requires.size ? { requires: [...requires].sort() } : {}),
   };
 }

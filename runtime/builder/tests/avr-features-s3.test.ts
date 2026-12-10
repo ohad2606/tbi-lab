@@ -158,3 +158,50 @@ describe('per-board facility registry', () => {
       expect(f.refusedByBuild, f.id).toBe(f.status === 'unsupported');
   });
 });
+
+describe('ops B1/N1: linear scans, bounded library names', () => {
+  const BIG = 256 * 1024;
+  const time = (f: () => void): number => {
+    const t = performance.now();
+    f();
+    return performance.now() - t;
+  };
+  const adversarial: Record<string, string> = {
+    'include open, spaces': '#include <' + ' '.repeat(200_000),
+    'include quote, tabs': '#include "' + '\t'.repeat(BIG),
+    'hash spaces': '#' + ' '.repeat(BIG),
+    'unclosed block comment': '/*'.repeat(BIG / 2),
+    'unclosed block comment, long': '/* ' + 'a'.repeat(BIG),
+    'identifier run': 'a'.repeat(BIG),
+    'digit run with quotes': '1' + "'1".repeat(BIG / 2),
+    'hex digit run': '0x' + 'F'.repeat(BIG),
+    spaces: ' '.repeat(BIG),
+    'unterminated quotes': '"\\'.repeat(BIG / 2),
+    'many include lines': '#include <'.concat('\n#include <'.repeat(BIG / 11)),
+  };
+  for (const [label, src] of Object.entries(adversarial)) {
+    it(`scans in linear time: ${label}`, () => {
+      const ms = time(() => analyzeAvrFeatures({ sources: [src], symbols: [], libraries: [] }));
+      console.log(`timing ${label}: ${ms.toFixed(1)} ms`);
+      expect(ms).toBeLessThan(label.startsWith('include open') ? 100 : 200);
+    });
+  }
+
+  it('still reads normal includes, trimming the name', () => {
+    expect(includedFacilities(['#include < Wire.h >\n'])).toEqual(['i2c']);
+    expect(includedFacilities(['  #  include<Servo.h>\n'])).toEqual(['library:Servo']);
+  });
+
+  it('an odd or oversized header name is library:unknown', () => {
+    expect(includedFacilities([`#include <ab\u202Ecd.h>\n`])).toEqual(['library:unknown']);
+    expect(includedFacilities(['#include <a\u0001b.h>\n'])).toEqual(['library:unknown']);
+    expect(includedFacilities([`#include <${'x'.repeat(200)}.h>\n`])).toEqual(['library:unknown']);
+    expect(includedFacilities([`#include <${'x'.repeat(33)}.h>\n`])).toEqual(['library:unknown']);
+  });
+
+  it('the unsupported list is capped at 100', () => {
+    const src = Array.from({ length: 300 }, (_, i) => `#include <Lib${i}.h>`).join('\n');
+    const r = analyzeAvrFeatures({ sources: [src], symbols: [], libraries: [] });
+    expect(r.unsupported.length).toBe(100);
+  });
+});
