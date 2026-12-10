@@ -7,6 +7,7 @@
  * program; read-only projects never build). Nothing builds automatically and Run never builds.
  */
 import type { ProjectDocument } from '@tbi-lab/domain';
+import { isAnonymousBuild } from '../anon.js';
 import type { MessageKey } from '../i18n/messages.en.js';
 import type { BuildView } from '../programs/state.js';
 
@@ -24,7 +25,8 @@ export function buildBlocker(opts: {
   simulating: boolean;
   view: BuildView | null;
 }): MessageKey | null {
-  if (!opts.available) return 'build.unavailable';
+  // The free version has no build service by design: say so in the student's words (Phase 8 S2).
+  if (!opts.available) return isAnonymousBuild() ? 'anon.buildBlocked' : 'build.unavailable';
   if (opts.readOnly) return 'toolbar.build.readOnly';
   if (opts.simulating) return 'build.blockedRunning';
   if (opts.view?.olderBuildRunning) return 'build.olderRunning';
