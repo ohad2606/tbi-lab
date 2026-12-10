@@ -176,7 +176,7 @@ async function shape(r: Response) {
   return { status: r.status, body, h };
 }
 
-describe('C13: the switch (TBI_UNO_HEX_DOWNLOAD exactly "1", with TBI_BUILD_UNO=1, every request)', () => {
+describe('C13: the switch (the Uno HEX download switch exactly "1", with TBI_BUILD_UNO=1, every request)', () => {
   it('the switch function: only exactly "1" for both', () => {
     for (const v of ['', '0', 'true', ' 1', '1\n', '1 ', 'yes', 'on', '01'])
       expect(
