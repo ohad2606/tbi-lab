@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { McuHostError, UnoHost, parseIntelHex, type PadEvent } from '../src/index.js';
-import { LedBench } from '../src/avr/ledBench.js';
-import { UNO_R_OH_OHM, UNO_VCC_V, unoPadThevenin } from '../src/avr/unoPad.js';
+import { UnoBench } from '../src/avr/unoBench.js';
+import { UNO_R_OH_OHM, UNO_VCC_V } from '../src/avr/unoPad.js';
 import { MS, blinkHexText } from './helpers.js';
 
 const FLASH = 0x8000;
@@ -61,9 +61,10 @@ describe('Uno blink on the AVR host (virtual time)', () => {
   it('the engine solves the LED: about 11.6 mA on, zero off, consistent with the pad model', () => {
     const { host, d13 } = blinkHost();
     host.runUntil(1100 * MS);
-    const bench = new LedBench();
+    const bench = new UnoBench();
     for (const e of d13) {
-      const { padV, ledA } = bench.solve(e.drive);
+      bench.setDrive('D13', e.drive);
+      const { padV, ledA } = bench.solve();
       if (e.drive === 'output-high') {
         // 5 V behind 40 ohm, 220 ohm, red LED (about 1.9-2.0 V): (5 - 1.97) / 260 = 11.6 mA.
         expect(ledA).toBeGreaterThan(0.0112);
@@ -75,8 +76,8 @@ describe('Uno blink on the AVR host (virtual time)', () => {
         expect(Math.abs(padV)).toBeLessThan(1e-6);
       }
     }
-    expect(Math.abs(bench.solve('input').ledA)).toBeLessThan(1e-9);
-    expect(() => unoPadThevenin('input-pullup')).toThrow('pad_pullup_unsupported');
+    bench.setDrive('D13', 'input');
+    expect(Math.abs(bench.solve().ledA)).toBeLessThan(1e-9);
   });
 
   it('reset releases the pad, restarts the program and keeps virtual time running', () => {
@@ -126,12 +127,12 @@ describe('Uno blink on the AVR host (virtual time)', () => {
     expect(host.timeNs - highAt).toBeLessThan(500); // a few CPU cycles, not 2 s
   });
 
-  it('refuses what it cannot do: no program, oversize image, inputs and analog (later slices)', () => {
+  it('refuses what it cannot do: no program, oversize image, analog (Phase 5)', () => {
     const host = new UnoHost({ onPad: () => {} });
     expect(() => host.runUntil(1)).toThrow(new McuHostError('mcu_not_loaded'));
     expect(() => host.load(new Uint8Array(FLASH + 1))).toThrow(McuHostError);
+    expect(() => host.writeSerial(Uint8Array.of(65))).toThrow(new McuHostError('mcu_not_loaded'));
     host.load(image());
-    expect(() => host.scheduleInput('D2', 1, 0)).toThrow(/mcu_unsupported_input/);
     expect(() => host.setAnalog('A0', 2.5, 1000)).toThrow(/mcu_unsupported_analog/);
   });
 });

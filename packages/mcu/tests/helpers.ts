@@ -33,3 +33,25 @@ export class FakeClock implements RunLoopClock {
     }
   }
 }
+export const buttonSerialHexText = (): string =>
+  readFileSync(new URL('./fixtures/button_serial/button_serial.hex', import.meta.url), 'utf8');
+
+/** A few hand-assembled AVR instructions (16-bit words), so serial tests need no toolchain. */
+export const asm = {
+  ldi: (r: number, k: number): number[] => [
+    0xe000 | ((k & 0xf0) << 4) | ((r - 16) << 4) | (k & 15),
+  ],
+  sts: (address: number, r: number): number[] => [0x9200 | (r << 4), address],
+  lds: (r: number, address: number): number[] => [0x9000 | (r << 4), address],
+  /** Skip the next instruction when bit `b` of register `r` is set. */
+  sbrs: (r: number, b: number): number[] => [0xfe00 | (r << 4) | b],
+  inc: (r: number): number[] => [0x9403 | (r << 4)],
+  /** Jump from the instruction at word `from` to word `to`. */
+  rjmp: (from: number, to: number): number[] => [0xc000 | ((to - from - 1) & 0xfff)],
+};
+export function program(...parts: number[][]): Uint8Array {
+  const words = parts.flat();
+  const bytes = new Uint8Array(words.length * 2);
+  words.forEach((w, i) => bytes.set([w & 0xff, w >> 8], i * 2));
+  return bytes;
+}

@@ -16,7 +16,13 @@
  *   3. Circuit -> MCU: the engine decides the logic level from the solved node voltage and the
  *      board's thresholds and schedules it with `scheduleInput` at a virtual time that is not in the
  *      past. `runUntil` never runs past a scheduled input without applying it first.
- *   4. What a host cannot do correctly it refuses with `McuHostError` (a stable code, no user text;
+ *      A level of 'undefined' changes nothing in the MCU: the input keeps the last defined level it
+ *      had (0 after power-on). That value means nothing, so whoever schedules 'undefined' on a pad
+ *      the program reads must also tell the user (the engine's "input undefined" finding).
+ *   4. Serial: bytes the MCU sends arrive through `onSerial`, stamped with the START of each frame
+ *      on the wire; `writeSerial` sends bytes to the MCU one frame after another at the baud rate
+ *      the program configured. A byte sent while the receiver is off is lost, as on the real chip.
+ *   5. What a host cannot do correctly it refuses with `McuHostError` (a stable code, no user text;
  *      the UI maps codes to HE + EN messages). A host never guesses.
  */
 
@@ -62,7 +68,6 @@ export type McuHostErrorCode =
   | 'mcu_time_in_past'
   | 'mcu_unknown_pad'
   /** The host does not model this yet: an explicit refusal instead of a wrong result. */
-  | 'mcu_unsupported_input'
   | 'mcu_unsupported_analog';
 
 export class McuHostError extends Error {
@@ -87,6 +92,8 @@ export interface McuHost {
   runUntil(timeNs: number): void;
   /** Engine -> MCU: the logic level on a pad from virtual time `atNs` on. */
   scheduleInput(pad: PadId, level: InputLevel, atNs: number): void;
+  /** Terminal -> MCU: bytes for the MCU's serial receiver (rule 4). Lost while the MCU is stopped. */
+  writeSerial(bytes: Uint8Array): void;
   /** Engine -> MCU: the solved node voltage on an analog pad and the source resistance behind it. */
   setAnalog(pad: PadId, volts: number, sourceOhm: number): void;
   /**
