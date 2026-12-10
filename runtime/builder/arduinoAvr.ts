@@ -124,10 +124,13 @@ export class ArduinoAvrProvider implements BuildProvider {
       '  connection_timeout: 1s',
       '',
     ].join('\n');
+    // avr-gcc 7.3.0 has only -fdebug-prefix-map (-ffile-prefix-map and -fmacro-prefix-map are
+    // GCC 8+ and make every compile fail). The HEX carries no debug info, so these only keep the
+    // ELF path-free; __FILE__ in a sketch still expands to the job path (fixed /job in the sandbox).
     const maps = [
-      `-ffile-prefix-map=${t.data}=/arduino-data`,
-      `-ffile-prefix-map=${v('sketch')}=/sketch`,
-      `-ffile-prefix-map=${J}=/build`,
+      `-fdebug-prefix-map=${t.data}=/arduino-data`,
+      `-fdebug-prefix-map=${v('sketch')}=/sketch`,
+      `-fdebug-prefix-map=${J}=/build`,
     ].join(' ');
     const env = {
       PATH: '/usr/bin:/bin',
@@ -250,11 +253,6 @@ export class ArduinoAvrProvider implements BuildProvider {
         used_libraries?: { name?: string }[];
       };
     };
-    try {
-      result = JSON.parse(compile.stdout) as typeof result;
-    } catch {
-      return this.internal('unreadable toolchain output', compile.stdout + compile.stderr);
-    }
     const scrub = (text: string) =>
       text
         .replace(EXTERNAL_LINK, '.')
@@ -267,7 +265,16 @@ export class ArduinoAvrProvider implements BuildProvider {
         .split(this.data)
         .join('/arduino-data')
         .split(this.dataReal)
-        .join('/arduino-data');
+        .join('/arduino-data')
+        .split(this.runner.home)
+        .join('/arduino')
+        .split(this.opts.home)
+        .join('/arduino');
+    try {
+      result = JSON.parse(compile.stdout) as typeof result;
+    } catch {
+      return this.internal('unreadable toolchain output', scrub(compile.stdout + compile.stderr));
+    }
     const out = result.compiler_out ?? '';
     const log = this.bounded(scrub(out + (result.compiler_err ?? '')));
     const sizes = sizesOf(out).sizes;
@@ -349,7 +356,13 @@ export class ArduinoAvrProvider implements BuildProvider {
       imagePath: join(d('out'), this.opts.record.artifact.file),
       features: analyzeAvrFeatures({
         sources: job.files.map((f) => f.text),
-        symbols: nm.stdout.split('\n').map((l) => l.split(' ')[0] ?? ''),
+        // Weak definitions (nm W/V) are the toolchain's defaults, e.g. every unused __vector_N
+        // aliased to __bad_interrupt; only strong definitions are the program's own.
+        symbols: nm.stdout
+          .split('\n')
+          .map((l) => l.split(' '))
+          .filter(([, type]) => type !== undefined && !/^[WwVv]$/.test(type))
+          .map(([name]) => name ?? ''),
         libraries,
       }),
       sizes,

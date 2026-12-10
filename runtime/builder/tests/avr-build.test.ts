@@ -127,6 +127,53 @@ describe('ArduinoAvrProvider with recorded arduino-cli output', () => {
     expect(nm!.file.endsWith('/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-nm')).toBe(true);
   });
 
+  it('prefix maps use only options the pinned avr-gcc 7.3.0 accepts (regression: every real build was internal)', () => {
+    // avr-gcc 7.3.0 rejects -ffile-prefix-map and -fmacro-prefix-map (both GCC 8+): every compile
+    // then failed with "unrecognized command line option" and no diagnostic.
+    const { provider, home } = setup('ok');
+    const { argv } = provider.compileSetup('/job');
+    expect(argv.join(' ')).not.toMatch(/-ffile-prefix-map|-fmacro-prefix-map/);
+    for (const kind of ['c', 'cpp'])
+      expect(argv).toContain(
+        `compiler.${kind}.extra_flags=-fdebug-prefix-map=${join(home, 'data')}=/arduino-data -fdebug-prefix-map=/job/sketch=/sketch -fdebug-prefix-map=/job=/build`,
+      );
+  });
+
+  it('weak default vectors are not interrupts; a strong user vector is (regression: blink was refused)', async () => {
+    // avr-libc defines every unused __vector_N as a weak alias of __bad_interrupt (nm type W);
+    // the core's own Timer0 overflow handler (__vector_16) is strong and not a user facility.
+    const weak = Array.from({ length: 25 }, (_, i) => `__vector_${i + 1} W 000000dc`).filter(
+      (l) => !l.startsWith('__vector_16 '),
+    );
+    const blink = ['main T 0 0', '__vector_16 T 00000226 00000094', ...weak];
+    expect((await build(setup('ok', blink).provider)).out.features?.unsupported).toEqual([]);
+    const isr = ['main T 0 0', '__vector_11 T 00000300 00000020', ...weak.slice(1)];
+    expect((await build(setup('ok', isr).provider)).out.features?.unsupported).toEqual([
+      'interrupt',
+    ]);
+  });
+
+  it('unreadable toolchain output is internal, bounded and scrubbed of server paths', async () => {
+    const { provider, home } = setup('ok');
+    provider['opts'].retainedOutputBytes = 512;
+    const runner = provider['runner'] as FakeRunner;
+    runner.run = async () => ({
+      code: 1,
+      signal: null,
+      stdout: `Error: ${join(home, 'data')}/x and ${runner.home}/y\n`,
+      stderr: 'Z'.repeat(4096),
+      truncated: false,
+      aborted: false,
+    });
+    const { out, job } = await build(provider);
+    expect(out.failure).toBe('internal');
+    expect(out.log.truncated).toBe(true);
+    expect(Buffer.byteLength(out.log.text)).toBeLessThanOrEqual(512);
+    expect(out.log.text).toContain('/arduino-data/x');
+    expect(JSON.stringify(out)).not.toContain(home);
+    expect(JSON.stringify(out)).not.toContain(job);
+  });
+
   it('the job configuration has no board manager URL and no network beyond a 1 s timeout', () => {
     const { provider } = setup('ok');
     const { config } = provider.compileSetup('/job');
