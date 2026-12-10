@@ -12,7 +12,7 @@
  * ns; the host applies an input at the first CPU cycle at or after its time (62.5 ns), so each
  * edge reaches the core within 62.5 ns after the model's time: tolerance 63 ns per edge.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addComponent,
   addWire,
@@ -23,7 +23,7 @@ import {
   type ParamValue,
   type ProjectDocument,
 } from '@tbi-lab/domain';
-import { hcsr04Echo, type McuPinAttachment } from '@tbi-lab/engine';
+import { hcsr04Echo, type EngineSession, type McuPinAttachment } from '@tbi-lab/engine';
 import {
   SessionBench,
   SessionBenchError,
@@ -238,9 +238,136 @@ describe('HC-SR04 bridge on the Uno session bench (pad level)', () => {
   });
 });
 
+/**
+ * The module's supply at `atNs` (a live control, as the Properties panel sends it): 5 V, or 4.4 V,
+ * below the part's 4.5 V minimum (unpowered). Not `outputEnabled: false`: with ECHO idle low that
+ * leaves the powered module's 15 mA sink alone on the VCC net and the engine refuses the solve
+ * (`singular_circuit`, reported separately; an explicit stop, not a wrong level).
+ */
+function power(b: SessionBench, on: boolean, atNs: number): SessionScheduledInput[] {
+  b.applyControl('PSU1', { setpointVoltage: on ? 5 : 4.4 }, 0);
+  const s = b.solve(atNs);
+  // The pads as the worker applies them at the solve's time, then what was planned for later.
+  return [...s.pads.map((p) => ({ pad: p.pad, level: p.level, atNs })), ...s.scheduled];
+}
+
+/** D7 as the host would apply every entry so far (for one time, the last entry wins), after `fromNs`. */
+function d7After(entries: readonly SessionScheduledInput[], fromNs: number) {
+  return echoEdges(entries).filter(([t]) => t >= fromNs);
+}
+
+/** Only the level changes of `edges` (an entry that repeats the previous level is no edge). */
+const changes = (edges: [number, 0 | 1 | 'undefined'][]) =>
+  edges.filter(([, l], i) => i === 0 || edges[i - 1]![1] !== l);
+
+describe('HC-SR04 bridge: the supply lost during a response (follow-up of #264)', () => {
+  // ECHO -> 100 ohm -> D7 -> 10 kOhm -> GND: D7 reads 1 (4.95 V) or 0 while the module is powered
+  // and 0 when it is not (nothing drives ECHO), so every level here is defined.
+  const pulled = { echoDivider: [100, 10_000] as [number, number] };
+
+  it('power lost mid-echo and back before the planned fall: no stale high, no stale fall', () => {
+    const b = bench(pulled);
+    const all = trigger(b, 1 * MS, 10 * US);
+    const [rise, fall] = echoEdges(all).map(([t]) => t) as [number, number];
+    expect(rise).toBeLessThan(3 * MS);
+    expect(fall).toBeGreaterThan(5 * MS);
+    expect(b.solve(2 * MS).pads.find((p) => p.pad === 'D7')!.level).toBe(1);
+    all.push(...power(b, false, 3 * MS));
+    expect(b.distanceSensorStates()[0]).toMatchObject({ powered: false, output: 'off' });
+    // A real module that lost its supply has no echo left to finish: back on, ECHO idles low.
+    all.push(...power(b, true, 4 * MS));
+    expect(b.distanceSensorStates()[0]).toMatchObject({ powered: true, output: 'low' });
+    expect(b.solve(4.5 * MS).pads.find((p) => p.pad === 'D7')!.level).toBe(0);
+    expect(d7After(all, 3 * MS).every(([, level]) => level === 0)).toBe(true);
+  });
+
+  it('power lost between the trigger and the planned rise: the rise never comes', () => {
+    const b = bench(pulled);
+    const all = trigger(b, 1 * MS, 10 * US);
+    all.push(...power(b, false, 1.1 * MS), ...power(b, true, 1.15 * MS));
+    expect(d7After(all, 1.1 * MS).every(([, level]) => level === 0)).toBe(true);
+    expect(b.solve(2 * MS).pads.find((p) => p.pad === 'D7')!.level).toBe(0);
+  });
+
+  it('after the aborted echo the module is not left busy: the next trigger is answered', () => {
+    // The datasheets give no power-up delay; none is modelled, and none is invented here.
+    const b = bench(pulled);
+    trigger(b, 1 * MS, 10 * US);
+    power(b, false, 3 * MS);
+    power(b, true, 4 * MS);
+    // (The withdrawn fall time, inside the new echo, is planned high: the newest plan wins there.)
+    const edges = changes(echoEdges(trigger(b, 5 * MS, 10 * US)));
+    expect(edges.map(([, l]) => l)).toEqual([1, 0]);
+    expect(edges[0]![0]).toBeGreaterThan(5 * MS);
+    expect(b.distanceSensorStates()[0]!.response).toBe('echo');
+  });
+
+  it('ECHO floating after the loss: the withdrawn fall time reads undefined, then low once powered', () => {
+    // D7 straight on ECHO: unpowered, the pad floats ('undefined'), it must not get the old 'low'.
+    const b = bench();
+    const all = trigger(b, 1 * MS, 10 * US);
+    const fall = echoEdges(all)[1]![0];
+    all.push(...power(b, false, 3 * MS));
+    expect(d7After(all, 3 * MS).map(([, l]) => l)).toEqual(['undefined', 'undefined']);
+    all.push(...power(b, true, 4 * MS));
+    expect(d7After(all, 4 * MS)).toEqual([
+      [4 * MS, 0],
+      [fall, 0],
+    ]);
+  });
+});
+
+/** The bench's engine session (private), to count or fail its solves. */
+const sessionOf = (b: SessionBench) => (b as unknown as { session: EngineSession }).session;
+
+describe('HC-SR04 bridge: the solve that restores the present state is checked (QA note on #264)', () => {
+  it('a refused restore solve stops the run instead of being ignored', () => {
+    const b = bench();
+    b.setDrive('D8', 'output-high');
+    b.solve(1 * MS);
+    b.setDrive('D8', 'output-low');
+    // The falling edge: the bench's solve, one per planned edge (rise, fall), then the restore.
+    const session = sessionOf(b);
+    const real = session.solve.bind(session);
+    let calls = 0;
+    vi.spyOn(session, 'solve').mockImplementation(() => {
+      const outcome = real();
+      if (++calls !== 4) return outcome;
+      const { snapshotId, snapshotRevision, appliedRevision, engineVersion } = outcome;
+      return {
+        ok: false,
+        snapshotId,
+        snapshotRevision,
+        appliedRevision,
+        engineVersion,
+        error: { code: 'singular_circuit', components: [] },
+      };
+    });
+    let error: unknown;
+    try {
+      b.solve(1 * MS + 10 * US);
+    } catch (e) {
+      error = e;
+    }
+    expect(calls).toBe(4);
+    expect(error).toBeInstanceOf(SessionBenchError);
+    expect((error as SessionBenchError).code).toBe('circuit_refused');
+    expect((error as SessionBenchError).engine?.code).toBe('singular_circuit');
+  });
+});
+
 /** The worker's closed loop (onPad -> solve -> scheduleInput), on a bare host with a chosen step. */
-function hostRun(stepNs: number, untilNs: number): string[] {
+function hostRun(
+  stepNs: number,
+  untilNs: number,
+  /** Each pad event: its time, pad, drive, and how many engine solves it cost. */
+  events?: { timeNs: number; pad: string; drive: string; solves: number }[],
+): string[] {
   const b = new SessionBench(sonarCircuit().circuit);
+  const session = sessionOf(b);
+  const real = session.solve.bind(session);
+  let solves = 0;
+  vi.spyOn(session, 'solve').mockImplementation(() => (solves++, real()));
   let text = '';
   const apply = (s: ReturnType<SessionBench['solve']>, timeNs: number) => {
     for (const p of s.pads) host.scheduleInput(p.pad, p.level, timeNs);
@@ -249,8 +376,10 @@ function hostRun(stepNs: number, untilNs: number): string[] {
   const host: UnoHost = new UnoHost({
     onPad: (e) => {
       if (!b.has(e.pad)) return;
+      const before = solves;
       b.setDrive(e.pad, e.drive);
       apply(b.solve(e.timeNs), e.timeNs);
+      events?.push({ timeNs: e.timeNs, pad: e.pad, drive: e.drive, solves: solves - before });
     },
     onSerial: (bytes) => (text += String.fromCharCode(bytes[0]!)),
   });
@@ -278,6 +407,37 @@ describe('HC-SR04 bridge + pulse_in fixture (real Arduino-core hex, D8 trig, D7 
     const us = Number(coarse[0]);
     expect(us).toBeGreaterThanOrEqual(5824 - PRINTED_LOW_US);
     expect(us).toBeLessThanOrEqual(5824 + PRINTED_HIGH_US);
+  });
+
+  /**
+   * Measured 2026-12-10 (follow-up item 5; virtual time, so the same on any PC), not optimised:
+   * engine solves per pad edge. pulse_in's loop makes three D8 edges per measurement (pinMode low,
+   * trigger high, trigger low) and none while the echo is pending (pulseIn only reads D7):
+   *   - an edge with no response pending: 1 solve (the bench's own);
+   *   - the trigger's falling edge: 4 = the bench's solve + 1 per planned edge (rise, fall) + 1 to
+   *     restore the present state;
+   *   - an edge while the echo is high (only the fall still pending): 3 = 1 + 1 + 1 (bench test).
+   * In general 2 + (pending edges of every module) while a response is pending, else 1.
+   */
+  it('measured: engine solves per pad edge around an echo (a number to watch)', () => {
+    const events: { timeNs: number; pad: string; drive: string; solves: number }[] = [];
+    hostRun(1 * MS, 40 * MS, events);
+    expect(events.map((e) => `${e.drive}:${e.solves}`)).toEqual([
+      'output-low:1',
+      'output-high:1',
+      'output-low:4',
+      'output-high:1',
+      'output-low:4',
+    ]);
+    const b = bench();
+    trigger(b, 1 * MS, 10 * US);
+    const session = sessionOf(b);
+    const real = session.solve.bind(session);
+    let solves = 0;
+    vi.spyOn(session, 'solve').mockImplementation(() => (solves++, real()));
+    b.setDrive('D8', 'output-high');
+    b.solve(3 * MS); // inside the echo (1.21 ms - 7.03 ms): a busy trigger edge
+    expect(solves).toBe(3);
   });
 
   it('end to end through the Uno Worker session: duration / 58 = 100 cm (+-1)', () => {

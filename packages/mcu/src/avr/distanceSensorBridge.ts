@@ -25,6 +25,13 @@
  * same cycle in the order they were scheduled, so the newest plan is the one the AVR reads.
  * A response that would put a pad between V_IL and V_IH (where it was defined) or exceed an
  * absolute maximum rating is not given: the bench throws and the run stops before it.
+ *
+ * A module that loses its supply (a solve finds it unpowered) has no response left to finish: its
+ * pending edges are dropped, ECHO goes back to idle low (it drives nothing until powered again)
+ * and it is no longer busy. The datasheets give no power-up delay, so none is modelled. Edges of
+ * the dropped response were already handed to the MCU host; until their times pass, every plan
+ * also gives the pads' levels at those times from the circuit as it is (the newest plan wins), so
+ * the AVR never reads a stale edge of an echo that did not happen.
  */
 import {
   hcsr04Echo,
@@ -97,6 +104,8 @@ interface Tracked {
   /** The output state applied to the engine now. */
   token: Token;
   pending: Step[];
+  /** Times of planned edges withdrawn when the supply was lost, not yet passed (ascending). */
+  withdrawn: bigint[];
   response: DistanceSensorResponse | null;
   echoUs: number | null;
 }
@@ -121,6 +130,7 @@ export class UnoDistanceSensorBridge {
           busyUntil: -1n,
           token: 'low',
           pending: [],
+          withdrawn: [],
           response: null,
           echoUs: null,
         });
@@ -167,6 +177,8 @@ export class UnoDistanceSensorBridge {
     s.powered = r?.state?.powered === true;
     const v =
       terminals?.trig != null && terminals.gnd != null ? terminals.trig - terminals.gnd : null;
+    s.withdrawn = s.withdrawn.filter((at) => at > t);
+    if (!s.powered) this.abort(s);
     const prev = s.trig;
     s.trig = hcsr04TrigLevel(s.powered ? v : null, prev);
     if (prev === 0 && s.trig === 1) {
@@ -198,29 +210,55 @@ export class UnoDistanceSensorBridge {
     s.echoUs = echo.widthUs;
   }
 
+  /** The supply is gone: drop the response (see the file header). Unpowered, ECHO adds nothing. */
+  private abort(s: Tracked): void {
+    if (s.pending.length) s.withdrawn = [...s.withdrawn, ...s.pending.map((p) => p.atNs)];
+    s.withdrawn.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    s.pending = [];
+    s.busyUntil = -1n;
+    if (s.token !== 'low') this.apply(s, 'low');
+  }
+
   /**
    * Solve the circuit at each pending output change, in time order (several modules compose), and
-   * schedule every wired pad's level there. The engine is put back into the present state after.
+   * schedule every wired pad's level there; at each withdrawn time, the levels as of that time (no
+   * extra solve: nothing changes there). The engine is put back into the present state after, and
+   * that solve is checked like any other: a refused one ends the run instead of being ignored.
    */
   private plan(now: ReadonlyMap<PadId, PadReading>): SessionScheduledInput[] {
-    const steps = this.sensors
-      .flatMap((s) => s.pending.map((step) => ({ s, ...step })))
-      .sort((a, b) => (a.atNs < b.atNs ? -1 : a.atNs > b.atNs ? 1 : 0));
-    if (steps.length === 0) return [];
+    type Event = { readonly atNs: bigint; readonly step: (Step & { s: Tracked }) | null };
+    const events: Event[] = [
+      ...this.sensors.flatMap((s) => s.pending.map((p) => ({ atNs: p.atNs, step: { s, ...p } }))),
+      ...this.sensors.flatMap((s) => s.withdrawn.map((atNs) => ({ atNs, step: null }))),
+    ].sort((a, b) => (a.atNs < b.atNs ? -1 : a.atNs > b.atNs ? 1 : 0));
+    if (events.length === 0) return [];
     const out: SessionScheduledInput[] = [];
+    if (!events.some((e) => e.step)) {
+      for (const { atNs } of events)
+        for (const [pad, reading] of now)
+          out.push({ pad, level: reading.level, atNs: Number(atNs) });
+      return out;
+    }
+    let pads = now;
+    let planned = false;
     try {
-      for (const step of steps) {
-        this.setToken(step.s.id, step.token);
-        const pads = this.bench.pads(this.bench.checked(this.bench.session.solve()));
+      for (const { atNs, step } of events) {
+        if (step) {
+          this.setToken(step.s.id, step.token);
+          pads = this.bench.pads(this.bench.checked(this.bench.session.solve()));
+        }
         for (const [pad, reading] of pads) {
-          if (reading.level === 'undefined' && now.get(pad)?.level !== 'undefined')
-            this.bench.undefinedLevel(step.s.id, pad, reading.volts, Number(step.atNs));
-          out.push({ pad, level: reading.level, atNs: Number(step.atNs) });
+          if (step && reading.level === 'undefined' && now.get(pad)?.level !== 'undefined')
+            this.bench.undefinedLevel(step.s.id, pad, reading.volts, Number(atNs));
+          out.push({ pad, level: reading.level, atNs: Number(atNs) });
         }
       }
+      planned = true;
     } finally {
       for (const s of this.sensors) this.setToken(s.id, s.token);
-      this.bench.session.solve();
+      const restored = this.bench.session.solve();
+      // After a refusal above, that error is the one the run reports; it is not masked here.
+      if (planned) this.bench.checked(restored);
     }
     return out;
   }
