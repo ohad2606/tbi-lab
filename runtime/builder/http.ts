@@ -6,14 +6,35 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { decideAccess, type AccessView } from '../identity/access.js';
 import type { IdentityConfig, Principal } from '../identity/principal.js';
+import type { RateRule } from '../policy/policy.js';
 import { MemoryRate } from '../policy/rate.js';
 import { Refusal, admissionEvent, sendRefusal } from '../policy/refusal.js';
+import { unoBuildEnabled } from './arduinoAvr.js';
 import { RequestError, validateBuildRequest } from './protocol.js';
 import type { BuildService } from './service.js';
 
 /** The Advanced prebuilt path accepts exactly the R2 artifact form: a merged 4 MiB flash image. */
 export const PREBUILT_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_JSON_BYTES = 1024 * 1024;
+
+/**
+ * PLAN-UNO Phase 3 s5 (ops C13/C14, owner DEC-53): the switch of the Uno HEX download route. On
+ * only when exactly "1" AND the Uno build switch (TBI_BUILD_UNO) is on, read at every request.
+ * OFF everywhere: no unit, env sample, deploy script, CI job or runtime test sets it (a repo-grep
+ * test proves it); turning it on anywhere is an owner decision (no Uno HEX leaves the server
+ * until the licence question is answered).
+ */
+export const UNO_HEX_DOWNLOAD_FLAG = 'TBI_UNO_HEX_DOWNLOAD';
+
+export function unoHexDownloadEnabled(env: NodeJS.ProcessEnv): boolean {
+  return env[UNO_HEX_DOWNLOAD_FLAG] === '1' && unoBuildEnabled(env);
+}
+
+/**
+ * ops C3/C18: HEX downloads per principal, a budget of its own (separate from the request rate).
+ * Every attempt past the switch counts (also a 404), so the route is no cheap existence oracle.
+ */
+export const HEX_DOWNLOAD_BUDGET: RateRule = { count: 60, windowMs: 10 * 60 * 1000 };
 
 export interface HttpOptions {
   /** How long a lease pins an artifact against eviction (covers session create → private copy). */
@@ -26,6 +47,12 @@ export interface HttpOptions {
    * Absent: RC4.
    */
   access?: AccessView | null;
+  /** Where the switches are read, at every request (default: process.env). Tests substitute. */
+  env?: NodeJS.ProcessEnv;
+  /** The per-principal HEX download budget (default HEX_DOWNLOAD_BUDGET). Tests substitute. */
+  hexDownloads?: RateRule;
+  /** One operator log line (default stderr). Tests substitute. */
+  log?: (line: string) => void;
 }
 
 export function createBuildHttpServer(service: BuildService, opts: HttpOptions): Server {
@@ -130,6 +157,9 @@ async function route(
   const path = url.pathname;
   const method = req.method ?? 'GET';
 
+  const download = /^\/v1\/artifacts\/([^/]*)$/.exec(path);
+  if (method === 'GET' && download) return downloadHex(service, opts, res, download[1]!, principal);
+
   if (method === 'POST' && path === '/v1/builds') {
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? ''))
       throw new RequestError(415, 'json_required');
@@ -195,4 +225,58 @@ async function route(
   }
 
   throw new RequestError(404, 'not_found');
+}
+
+/**
+ * PLAN-UNO Phase 3 s5: `GET /v1/artifacts/:sha`, the only route that carries artifact bytes (the
+ * Uno HEX, for the in-browser runtime). Order (ops C1/C13): identity (401) and the request rate
+ * (handle), then the switch, the sha syntax and the download budget, all before any store, grant
+ * or file access. Switch off: the same 404 as an unknown path. Not yours, not a browser-run
+ * profile, missing, or failing the re-check: one 404. Range is ignored (the whole file, read and
+ * checked before the first byte is sent); no CORS headers. One log line per attempt past the
+ * switch: a short opaque principal reference, a sha prefix and the result (C19).
+ */
+async function downloadHex(
+  service: BuildService,
+  opts: HttpOptions,
+  res: ServerResponse,
+  sha: string,
+  principal: Principal,
+): Promise<void> {
+  if (!unoHexDownloadEnabled(opts.env ?? process.env)) throw new RequestError(404, 'not_found');
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new RequestError(400, 'bad_sha');
+  const log = (result: string) => {
+    const line = JSON.stringify({
+      event: 'hex_download',
+      who: principal.slice(0, 10),
+      sha: sha.slice(0, 12),
+      result,
+    });
+    try {
+      (opts.log ?? ((l: string) => void process.stderr.write(`${l}\n`)))(line);
+    } catch {
+      // logging never changes the outcome
+    }
+  };
+  const budget = service.access.rates.take(
+    principal,
+    'hex-download',
+    opts.hexDownloads ?? HEX_DOWNLOAD_BUDGET,
+  );
+  if (!budget.ok) {
+    log('rate_limited');
+    return sendRefusal(res, new Refusal('rate_limited', budget.retryAfterMs));
+  }
+  const out = await service.downloadArtifact(principal, sha);
+  log(out.ok ? 'ok' : out.reason);
+  if (!out.ok) throw new RequestError(404, 'not_found');
+  if (res.headersSent) return;
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-disposition': 'attachment; filename="sketch.hex"',
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+    'content-length': out.bytes.length,
+  });
+  res.end(out.bytes);
 }
