@@ -64,7 +64,6 @@ export const he: Record<MessageKey, string> = {
   'connections.net': 'רשת {n}',
   'connections.netSupply': 'רשת {n}, פס אספקה (+)',
   'connections.partsCaption': 'רכיבים וערכיהם, {n} בסך הכול',
-  'connections.netsLabel': 'רשתות והפינים בכל אחת, {n} בסך הכול',
   'connections.region': 'רשימת חיבורים בטקסט',
   'connections.select': 'בחירת {ref} על משטח השרטוט',
   'canvas.label': 'משטח השרטוט',
@@ -969,9 +968,9 @@ export const he: Record<MessageKey, string> = {
   'palette.group.sources': 'הזנה וייחוס',
   'palette.group.passive': 'נגדים',
   'palette.group.semiconductors': 'דיודות',
-  'palette.unavailable.part_needs_runtime': 'דורש תמיכת Runtime שעדיין אינה זמינה ל־ESP32.',
+  'palette.unavailable.part_needs_runtime': 'דורש תמיכה של סביבת הריצה שעדיין אינה זמינה ל־ESP32.',
   'palette.unavailable.board_needs_runtime':
-    'לא זמין כל עוד בפרויקט יש רכיבים שה־Runtime של ESP32 עדיין אינו תומך בהם.',
+    'לא זמין כל עוד בפרויקט יש רכיבים שסביבת הריצה של ESP32 עדיין אינה תומכת בהם.',
   'palette.unavailable.part_time_dependent': 'רכיבים תלויי־זמן מדומים רק במעגלים ללא ESP32.',
   'palette.unavailable.board_time_dependent':
     'לא זמין כל עוד בפרויקט יש רכיבים תלויי־זמן (הם מדומים רק ללא ESP32).',
@@ -1520,9 +1519,9 @@ export const he: Record<MessageKey, string> = {
   'sim.error.unmodelled':
     'התוכנית התחילה להשתמש ב{feature}, שהסימולטור אינו ממדל. הסימולציה נעצרה ברגע זה, במקום להציג תוצאה מתה או קריסה.',
   'sim.error.unmodelled.interrupt':
-    'התוכנית הפעילה פסיקת GPIO שה־Runtime הזה של הסימולטור אינו מוסר, ולכן הסימולציה נעצרה ברגע זה, במקום להציג תוצאה מתה. פסיקות רמה, NMI,‏ SDIO והתעוררות משינה אינן נמסרות; בחלק מגרסאות ה־Runtime הישנות לא נמסרות פסיקות GPIO כלל, גם לא פסיקות קצה ({edges}; ב־MicroPython:‏ {mpyEdges}). כדי להמשיך, הסירו את הפסיקה וקראו את הפין בלולאה.',
+    'התוכנית הפעילה פסיקת GPIO שסביבת הריצה הזו של הסימולטור אינה מוסרת, ולכן הסימולציה נעצרה ברגע זה, במקום להציג תוצאה מתה. פסיקות רמה, NMI,‏ SDIO והתעוררות משינה אינן נמסרות; בחלק מהגרסאות הישנות של סביבת הריצה לא נמסרות פסיקות GPIO כלל, גם לא פסיקות קצה ({edges}; ב־MicroPython:‏ {mpyEdges}). כדי להמשיך, הסירו את הפסיקה וקראו את הפין בלולאה.',
   'sim.error.runtime.unsupported_feature':
-    'הקושחה משתמשת ביכולת שה־Runtime הזה של הסימולטור אינו תומך בה. ההרצה נדחתה או נעצרה.',
+    'הקושחה משתמשת ביכולת שסביבת הריצה הזו של הסימולטור אינה תומכת בה. ההרצה נדחתה או נעצרה.',
   'sim.error.runtime.inverted_output':
     'הקושחה הופכת את האות ביציאה של פין מחובר דרך מטריצת ה־GPIO. הסימולטור אינו מדמה יציאות הפוכות.',
   'sim.error.runtime.invalid_attachment': 'פין ESP32 מחובר אינו זמין לשימוש בסימולטור.',
@@ -2108,7 +2107,7 @@ export const he: Record<MessageKey, string> = {
   'report.category.legend': 'תחום',
   'report.blocking': 'הבעיה מונעת ממני להמשיך',
   'report.disclosure.heading': 'מה נשלח',
-  'report.disclosure.always': 'בכל דיווח נשלחים, כשהדבר רלוונטי:',
+  'report.disclosure.always': 'בכל דיווח נשלחים הפרטים הבאים. פרט שאינו חל לא נשלח:',
   'report.disclosure.item.text':
     'סוג הדיווח והטקסט שכתבתם. בדיווח על בעיה: התחום והאם הבעיה חוסמת אתכם. בבקשה ל[[component]] חדש: שם ה[[component]], אם כתבתם אותו.',
   'report.disclosure.item.app':
@@ -2118,9 +2117,9 @@ export const he: Record<MessageKey, string> = {
   'report.disclosure.item.browser': 'שם הדפדפן, מספר הגרסה הראשי שלו ומערכת ההפעלה.',
   'report.disclosure.server': 'השרת שלנו מוסיף:',
   'report.disclosure.item.account':
-    'קוד שמזהה את החשבון שאיתו נכנסתם (לא את כתובת הדוא״ל), מזהה לדיווח, מועד הקבלה וגרסת השרת.',
+    'קוד שמזהה את החשבון שאיתו נכנסתם (לא את כתובת הדוא״ל), מזהה לדיווח, מועד הקבלה, גרסת השרת ומזהה הבנייה של השרת.',
   'report.disclosure.item.run':
-    'אם ההרצה שייכת לכם: מצבה, סיבת הסיום, התוצאה, כמה זמן עבר מאז שנוצרה, כמה זמן עבר מאז שהסתיימה והזמן המדומה שלה.',
+    'אם הדיווח נוגע להרצת ESP32 שלכם: מצבה, סיבת הסיום, התוצאה, כמה זמן עבר מאז שנוצרה, כמה זמן עבר מאז שהסתיימה והזמן המדומה שלה.',
   'report.disclosure.notSent':
     'הפרויקט, המעגל, הקוד וצילומי מסך אינם נשלחים. נא לא לכלול מידע אישי.',
   'report.disclosure.retention': 'הדיווחים נמחקים לאחר 90 יום לכל היותר.',

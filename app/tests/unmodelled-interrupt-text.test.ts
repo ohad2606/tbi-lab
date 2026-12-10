@@ -21,7 +21,8 @@ describe('unmodelled GPIO interrupt message', () => {
   for (const code of ['en', 'he'] as const)
     it(`${code}: names what stops the run, not every interrupt`, () => {
       const text = message(code, 'interrupt');
-      for (const word of ['NMI', 'SDIO', 'Runtime', EDGES, MPY]) expect(text).toContain(word);
+      for (const word of ['NMI', 'SDIO', code === 'en' ? 'Runtime' : 'סביבת הריצה', EDGES, MPY])
+        expect(text).toContain(word);
       expect(text).toContain(code === 'en' ? 'Level-triggered' : 'פסיקות רמה');
       expect(text).toContain(code === 'en' ? 'wake-up' : 'התעוררות');
       expect(text).not.toContain('attachInterrupt');
@@ -29,7 +30,7 @@ describe('unmodelled GPIO interrupt message', () => {
       // True when an edge interrupt reached an older Runtime too: no sentence blames only the
       // level / NMI / SDIO / wake-up types.
       expect(text).toContain(
-        code === 'en' ? 'some older Runtime versions' : 'בחלק מגרסאות ה־Runtime הישנות',
+        code === 'en' ? 'some older Runtime versions' : 'בחלק מהגרסאות הישנות של סביבת הריצה',
       );
       expect(text).toContain(code === 'en' ? 'read the pin in a loop' : 'קראו את הפין בלולאה');
       expect(text).not.toMatch(/does not deliver: a|אינו מוסר: פסיקת/);

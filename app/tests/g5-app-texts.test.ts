@@ -22,9 +22,11 @@ describe('app texts', () => {
   });
 
   it('the report disclosure says whose run and what is included in plain words', () => {
-    expect(he['report.disclosure.item.run']).toMatch(/^אם ההרצה שייכת לכם: /);
+    expect(he['report.disclosure.item.run']).toMatch(/^אם הדיווח נוגע להרצת ESP32 שלכם: /);
     expect(en['report.disclosure.always']).toBe(
-      'Every report includes the following, where relevant:',
+      'Every report includes the following. An item that does not apply is left out:',
     );
+    expect(he['report.disclosure.item.account']).toContain('מזהה הבנייה של השרת');
+    expect(en['report.disclosure.item.account']).toContain('server build identifier');
   });
 });
