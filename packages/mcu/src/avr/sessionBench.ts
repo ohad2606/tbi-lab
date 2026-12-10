@@ -29,10 +29,17 @@ import {
   type McuOptions,
   type McuPinAttachment,
   type RatingWarning,
+  type SolveSuccess,
 } from '@tbi-lab/engine';
 import { boardDef, boardPin, type BoardId, type SimulationSnapshot } from '@tbi-lab/domain';
 import type { InputLevel, PadDrive, PadId } from '../mcuHost.js';
 import { UnoServoBridge, type UnoServoState } from './servoBridge.js';
+import {
+  UnoDistanceSensorBridge,
+  type PadReading,
+  type SessionScheduledInput,
+  type UnoDistanceSensorState,
+} from './distanceSensorBridge.js';
 
 export const UNO_BOARD_ID: BoardId = 'board.arduino_uno_r3';
 
@@ -98,6 +105,11 @@ export interface SessionSolution {
   readonly components: Readonly<Record<string, ComponentResult>>;
   /** Operating-condition rating rows (absolute ones end the run instead, see the file header). */
   readonly warnings: readonly RatingWarning[];
+  /**
+   * Later input levels the circuit will give without a pad event (an HC-SR04 echo,
+   * `distanceSensorBridge.ts`), for `scheduleInput`; for one time, the last entry wins.
+   */
+  readonly scheduled: readonly SessionScheduledInput[];
 }
 
 const PIN_CURRENT_CODES: ReadonlySet<string> = new Set([
@@ -146,6 +158,7 @@ export class SessionBench {
   private readonly drives = new Map<PadId, PadDrive>();
   private readonly logic = padModelForBoard(UNO_BOARD_ID).logic;
   private readonly servos: UnoServoBridge;
+  private readonly sonars: UnoDistanceSensorBridge;
 
   constructor(input: unknown) {
     const circuit = checkedCircuit(input);
@@ -168,6 +181,36 @@ export class SessionBench {
     this.session = new EngineSession(this.snapshot, this.mcu);
     if (this.session.timeDependent) throw new SessionBenchError('circuit_time_dependent');
     this.servos = new UnoServoBridge(this.snapshot);
+    this.sonars = new UnoDistanceSensorBridge(this.snapshot, {
+      session: this.session,
+      checked: (outcome) => this.checked(outcome).outcome,
+      pads: (outcome) => this.readings(outcome),
+      undefinedLevel: (component, pad, volts, atNs) => {
+        throw new SessionBenchError('circuit_refused', {
+          code: 'sensor_level_undefined',
+          components: [component],
+          param: pad,
+          detail: {
+            pad,
+            gpio: this.gpioOf.get(pad),
+            voltage: volts,
+            vil: this.logic.vilV,
+            vih: this.logic.vihV,
+            atNs,
+          },
+        });
+      },
+    });
+  }
+
+  /** Whether the circuit has HC-SR04 modules. */
+  get hasDistanceSensors(): boolean {
+    return !this.sonars.empty;
+  }
+
+  /** Every HC-SR04's state as of the last solve. */
+  distanceSensorStates(): UnoDistanceSensorState[] {
+    return this.sonars.states();
   }
 
   /** Whether the circuit has servos (their motion continues between solves). */
@@ -207,13 +250,9 @@ export class SessionBench {
    * from it). Throws `SessionBenchError` instead of a result it cannot stand behind.
    */
   solve(timeNs: number): SessionSolution {
-    const outcome = this.session.solve();
-    if (!outcome.ok) throw new SessionBenchError('circuit_refused', outcome.error);
-    const rows = ratingWarnings(this.snapshot, outcome, this.mcu);
-    const absolute = rows.filter((w) => w.kind === 'absolute');
-    if (absolute.some((w) => w.gpio !== undefined && PIN_CURRENT_CODES.has(w.code)))
-      throw new SessionBenchError('pad_current_over_abs_max');
-    if (absolute.length) throw new SessionBenchError('board_abs_max_exceeded');
+    this.sonars.advance(timeNs);
+    const { outcome, rows } = this.checked(this.session.solve());
+    const readings = this.readings(outcome);
     const pads: SessionPad[] = [];
     const analog: SessionAnalog[] = [];
     for (const pin of outcome.pins ?? []) {
@@ -224,7 +263,7 @@ export class SessionBench {
         drive: this.drives.get(pad)!,
         volts: pin.voltage,
         currentA: pin.current,
-        level: defined ? classifyPadInput(pin.voltage, this.logic) : 'undefined',
+        level: readings.get(pad)!.level,
       });
       if (this.analogPads.has(pad))
         analog.push({
@@ -236,12 +275,42 @@ export class SessionBench {
         });
     }
     this.servos.observe(timeNs, outcome.components);
+    const scheduled = this.sonars.observe(timeNs, outcome, readings);
     return {
       pads,
       analog,
       components: this.servos.merge(timeNs, outcome.components),
       warnings: rows.filter((w) => w.kind !== 'absolute'),
+      scheduled,
     };
+  }
+
+  /** A solve this bench can stand behind, with its rating rows; anything else throws. */
+  private checked(outcome: ReturnType<EngineSession['solve']>): {
+    outcome: SolveSuccess;
+    rows: RatingWarning[];
+  } {
+    if (!outcome.ok) throw new SessionBenchError('circuit_refused', outcome.error);
+    const rows = ratingWarnings(this.snapshot, outcome, this.mcu);
+    const absolute = rows.filter((w) => w.kind === 'absolute');
+    if (absolute.some((w) => w.gpio !== undefined && PIN_CURRENT_CODES.has(w.code)))
+      throw new SessionBenchError('pad_current_over_abs_max');
+    if (absolute.length) throw new SessionBenchError('board_abs_max_exceeded');
+    return { outcome, rows };
+  }
+
+  /** Each attached pad's level (Uno thresholds; 'undefined' if floating) and voltage. */
+  private readings(outcome: SolveSuccess): Map<PadId, PadReading> {
+    const out = new Map<PadId, PadReading>();
+    for (const pin of outcome.pins ?? [])
+      out.set(this.padOf.get(pin.gpio)!, {
+        volts: pin.voltage,
+        level:
+          pin.levelUndefined === undefined
+            ? classifyPadInput(pin.voltage, this.logic)
+            : 'undefined',
+      });
+    return out;
   }
 
   private refuse(error: EngineError | null): void {
