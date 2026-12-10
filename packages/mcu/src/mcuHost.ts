@@ -1,0 +1,103 @@
+/**
+ * The host-neutral MCU interface (PLAN-UNO §3 "Decide now" #1, modelled on ADR-011).
+ *
+ * ONE shape for every microcontroller host, so parts, peripherals and future boards plug in once:
+ *   - the in-browser AVR Worker (this package, `avr/unoHost.ts`) implements it today;
+ *   - the server-side QEMU host (`runtime/host`) is expected to implement the same shape
+ *     (to be agreed with tbi-runtime-dev; nothing in the engine API is forked or changed here).
+ *
+ * Rules every host follows:
+ *   1. Time is VIRTUAL time in nanoseconds since `load`, as a JS number (exact to 0.5 ns for more
+ *      than 100 days). It only moves inside `runUntil` and never goes backwards, also not on reset.
+ *   2. MCU -> circuit: every change of what a pad drives is reported once through `onPad`, stamped
+ *      with the virtual time of the instruction that caused it. The host knows nothing about volts:
+ *      the electrical meaning of a drive (levels, output resistance, pull-up value) belongs to the
+ *      board's pad model in the engine.
+ *   3. Circuit -> MCU: the engine decides the logic level from the solved node voltage and the
+ *      board's thresholds and schedules it with `scheduleInput` at a virtual time that is not in the
+ *      past. `runUntil` never runs past a scheduled input without applying it first.
+ *   4. What a host cannot do correctly it refuses with `McuHostError` (a stable code, no user text;
+ *      the UI maps codes to HE + EN messages). A host never guesses.
+ */
+
+/** Board pad name as printed on the board: Uno `D0`..`D13`, `A0`..`A5`; ESP32 `GPIO4`. */
+export type PadId = string;
+
+/** What the MCU does with a pad. `input-pullup` is a real resistor to VDD in the pad model. */
+export type PadDrive = 'input' | 'input-pullup' | 'output-low' | 'output-high';
+
+export interface PadEvent {
+  readonly pad: PadId;
+  readonly drive: PadDrive;
+  readonly timeNs: number;
+}
+
+/** Logic level seen by an input. `undefined` = between the thresholds or floating. */
+export type InputLevel = 0 | 1 | 'undefined';
+
+/** One complete I2C transfer by the MCU as controller (answered by the engine's peripheral models). */
+export interface I2cTransaction {
+  readonly bus: number;
+  readonly address: number;
+  readonly write: Uint8Array;
+  readonly readLength: number;
+  readonly timeNs: number;
+}
+export interface I2cReply {
+  readonly ack: boolean;
+  readonly read: Uint8Array;
+}
+
+/** Callbacks from the host. They run synchronously inside `runUntil` / `reset` / `stop`. */
+export interface McuHostEvents {
+  onPad(event: PadEvent): void;
+  onSerial?(bytes: Uint8Array, timeNs: number): void;
+  onI2c?(transaction: I2cTransaction): I2cReply;
+}
+
+export type McuHostErrorCode =
+  | 'mcu_not_loaded'
+  | 'mcu_stopped'
+  | 'mcu_image_too_large'
+  | 'mcu_time_in_past'
+  | 'mcu_unknown_pad'
+  /** The host does not model this yet: an explicit refusal instead of a wrong result. */
+  | 'mcu_unsupported_input'
+  | 'mcu_unsupported_analog';
+
+export class McuHostError extends Error {
+  constructor(
+    readonly code: McuHostErrorCode,
+    detail = '',
+  ) {
+    super(detail ? `${code}: ${detail}` : code);
+    this.name = 'McuHostError';
+  }
+}
+
+export interface McuHost {
+  /** Virtual time, ns. */
+  readonly timeNs: number;
+  /** Load a program image (the board's native format, e.g. the flash bytes) and reset. Time = 0. */
+  load(image: Uint8Array): void;
+  /**
+   * Run until virtual time reaches `timeNs`. May overshoot by at most one MCU instruction.
+   * Returns early if `stop()` is called from inside a callback.
+   */
+  runUntil(timeNs: number): void;
+  /** Engine -> MCU: the logic level on a pad from virtual time `atNs` on. */
+  scheduleInput(pad: PadId, level: InputLevel, atNs: number): void;
+  /** Engine -> MCU: the solved node voltage on an analog pad and the source resistance behind it. */
+  setAnalog(pad: PadId, volts: number, sourceOhm: number): void;
+  /**
+   * Reset as the RESET button does: every pad goes high-impedance (reported through `onPad`), the
+   * program restarts from its first instruction. Virtual time keeps counting. Also restarts a
+   * stopped host.
+   */
+  reset(): void;
+  /**
+   * Stop: the MCU is held in reset, so every pad is high-impedance (reported through `onPad`).
+   * `runUntil` then refuses with `mcu_stopped` until `reset()` or `load()`.
+   */
+  stop(): void;
+}

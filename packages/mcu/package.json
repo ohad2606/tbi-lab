@@ -1,0 +1,14 @@
+{
+  "name": "@tbi-lab/mcu",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "TBI Lab browser-local MCU runtime: the host-neutral MCU interface and the Arduino Uno (ATmega328P) host behind the avr8js adapter (DEC-40). Pure TypeScript, no DOM, no network, no locale text.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tbi-lab/engine": "0.1.0",
+    "avr8js": "0.21.1"
+  }
+}
