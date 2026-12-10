@@ -252,11 +252,22 @@ describe('C13: the switch (the Uno HEX download switch exactly "1", with TBI_BUI
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('switch on: a malformed sha is 400 before any store access', async () => {
+  it('switch on: a malformed sha is the same 404 as an unknown path, before any store access', async () => {
     const w = await world();
-    const spy = vi.spyOn(w.store, 'profileOf');
-    for (const bad of ['A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}.bin`, 'x'])
-      expect((await w.a(`/v1/artifacts/${bad}`)).status, bad).toBe(400);
+    const spies = [
+      vi.spyOn(w.store, 'profileOf'),
+      vi.spyOn(w.store, 'readVerified'),
+      vi.spyOn(w.grants, 'canUse'),
+      vi.spyOn(w.service, 'downloadArtifact'),
+      vi.spyOn(w.rates, 'take'),
+    ];
+    const unknown = await shape(await w.a('/v1/no-such-route'));
+    for (const bad of ['A'.repeat(64), 'a'.repeat(63), `${'a'.repeat(64)}.bin`, 'x', ''])
+      expect(await shape(await w.a(`/v1/artifacts/${bad}`)), bad).toEqual(unknown);
+    expect(unknown).toMatchObject({ status: 404, body: '{"error":"not_found"}' });
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+    expect(w.logs).toEqual([]);
+    const spy = spies[0]!;
     // `..` segments are resolved by the URL parser: never a store path.
     for (const p of ['/v1/artifacts/../builds', '/v1/artifacts/%2e%2e', '/v1/artifacts/%2E%2E/x'])
       expect((await w.a(p)).status, p).toBe(404);

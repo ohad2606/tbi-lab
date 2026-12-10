@@ -91,8 +91,91 @@ describe('C20: USART vectors 18/19 only as the core Serial handlers', () => {
     const src = `// ISR(USART_RX_vect) and __vector_18 belong to the core\n/* "_ZTV14HardwareSerial" */\n${wrap('Serial.begin(9600);')}`;
     expect(analyse([src], SERIAL).unsupported).toEqual([]);
   });
+});
 
-  it('the rule change is a new analyser version (old analyses are not reused)', () => {
-    expect(AVR_FEATURES_ANALYZER).toBe(5);
+/**
+ * C20 follow-up (ops POST day1838): the vector name assembled from pieces the C/C++ translation
+ * phases join (adjacent string literals, escapes, line splices, token pasting) or written next to
+ * a comment. Each was not refused before v6.
+ */
+describe('C20 follow-up: vector names built from pieces', () => {
+  const withSerial = (code: string) =>
+    analyse([`${code}\n${wrap('Serial.begin(9600);')}`], SERIAL).unsupported;
+
+  it.each([
+    // adjacent string literals are one literal after translation phase 6
+    'extern "C" void rx(void) __asm__("__vec" "tor_18") __attribute__((signal, used));',
+    'extern "C" void rx(void) __asm__("__vector_" /* x */ "19") __attribute__((signal, used));',
+    'extern "C" void rx(void) __asm__("__vector_"\n  "18") __attribute__((signal, used));',
+    'extern "C" void rx(void) __asm__(u8"__vector_" R"(18)") __attribute__((signal, used));',
+    'extern "C" char fake __asm__("_Z" "TV14HardwareSerial");',
+    // escapes inside the literal
+    'extern "C" void rx(void) __asm__("\\x5f_vector_18") __attribute__((signal, used));',
+    'extern "C" void rx(void) __asm__("\\137_vector_19") __attribute__((signal, used));',
+    // a line splice (backslash-newline) inside a literal or an identifier
+    'extern "C" void rx(void) __asm__("__vector_\\\n18") __attribute__((signal, used));',
+    'ISR(USART_RX_\\\nvect) {}',
+    'extern "C" void __vector_\\\n19(void) __attribute__((signal, used));',
+    // token pasting from a generic macro, or a stringified fragment next to a literal
+    '#define CAT(a, b) a ## b\nISR(CAT(USART_RX_, vect)) {}',
+    '#define CAT(a, b) a##b\nextern "C" void CAT(__vector_, 18)(void) __attribute__((signal));',
+    '#define CAT(a, b) a##b\n#define RXV CAT(USART_RX_v, ect)\nISR(RXV) {}',
+    '#define CAT(a, b) a##b\nextern "C" void CAT(__vec, tor_18)(void) __attribute__((signal, used));',
+    '#define S(x) #x\nextern "C" void rx(void) __asm__(S(__vector_) "18") __attribute__((signal));',
+    '#define V(n) n##_vect\nISR(V(USART_RX)) {}',
+    // a comment between the pieces
+    'ISR(USART_RX/**/_vect) {}',
+  ])('refused: %s', (code) => {
+    expect(withSerial(code)).toContain('interrupt_peripheral');
+  });
+
+  it.each([
+    'ISR(INT0_vect) {}',
+    'ISR(INT1_vect, ISR_NOBLOCK) {}',
+    'ISR(_VECTOR(1)) {}',
+    'ISR(PCINT0_vect) {}',
+  ])('a modelled interrupt handler still passes: %s', (code) => {
+    expect(withSerial(code)).toEqual([]);
+  });
+
+  it('pasting, literals and splices unrelated to vectors refuse nothing', () => {
+    const code = [
+      '#define CAT(a, b) a##b',
+      'int CAT(my, Count) = 0;',
+      'const char *msg = "vector " "of " "values\\x21";',
+      '// a comment that continues \\',
+      'ISR(USART_RX_vect) {}',
+    ].join('\n');
+    expect(withSerial(code)).toEqual([]);
+    expect(withSerial('int vect = 1;')).toEqual([]);
+  });
+
+  it('the rule change is analyser v6', () => {
+    expect(AVR_FEATURES_ANALYZER).toBe(6);
+  });
+
+  describe('linear time on 1 MB adversarial input', () => {
+    const MB = 1024 * 1024;
+    const inputs: Record<string, string> = {
+      'adjacent literals': '"a" '.repeat(MB / 4),
+      'escape runs': `"${'\\x'.repeat(MB / 2)}`,
+      'hex escape digits': `"\\x${'f'.repeat(MB)}"`,
+      'raw string unterminated': `R"${'('.repeat(MB)}`,
+      'raw delimiter search': `R"d(${')d'.repeat(MB / 2)}`,
+      'line splices': '\\\n'.repeat(MB / 2),
+      'ISR openings': 'ISR( '.repeat(MB / 5),
+      'vector fragments': '__vector_ '.repeat(MB / 10),
+      'token pastes': 'a ## '.repeat(MB / 5),
+      'attribute openings': '__attribute__((signal'.repeat(MB / 21),
+    };
+    for (const [label, src] of Object.entries(inputs)) {
+      it(label, () => {
+        const t = performance.now();
+        analyzeAvrFeatures({ sources: [src], symbols: [], libraries: [] });
+        const ms = performance.now() - t;
+        console.log(`timing 1MB ${label}: ${ms.toFixed(1)} ms`);
+        expect(ms).toBeLessThan(1000);
+      });
+    }
   });
 });

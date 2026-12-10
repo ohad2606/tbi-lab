@@ -27,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 5;
+export const AVR_FEATURES_ANALYZER = 6;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -144,15 +144,83 @@ function sourceVectors(code: string): string[] {
     /\b_ZTV\w*/.test(code)
   )
     found.add('interrupt_peripheral');
+  // v6 (ops C20 follow-up): pieces of a vector name. A bare `__vector_` (no number: pasted or
+  // stringified next to its number) and a standalone `_vect` token (pasted, or split by a comment).
+  if (/\b__vector_(?!\d|default\b)|\b_vect(?:_num)?\b/.test(code))
+    found.add('interrupt_peripheral');
+  // v6: a handler macro whose vector argument is not a vector name as written (a macro computes it).
+  for (const m of code.matchAll(HANDLER_MACRO)) {
+    const arg = m[1]!;
+    const call = m[2] === '(';
+    if (call ? arg !== '_VECTOR' : !VECTOR_NAME.test(arg)) found.add('interrupt_peripheral');
+  }
+  // v6: token pasting can assemble any identifier from pieces no rule can see; with a handler
+  // attribute or a `vect` piece in the same program, the pasted name may be a vector.
+  if (/##/.test(code) && (/vect/i.test(code) || HANDLER_ATTRIBUTE.test(code)))
+    found.add('interrupt_peripheral');
   return [...found];
+}
+
+/** v6: avr-libc's handler macros and their first (vector) argument; linear (disjoint classes). */
+const HANDLER_MACRO =
+  /\b(?:ISR|SIGNAL|EMPTY_INTERRUPT|ISR_ALIAS|ISR_ALIASOF)\s*\(\s*(\w*)\s*(\(?)/g;
+const VECTOR_NAME = /^(?:[A-Z][A-Z0-9_]*_vect(?:_num)?|__vector_(?:\d{1,3}|default))$/;
+const HANDLER_ATTRIBUTE = /\b__attribute__\s*\(\s*\([^()]*\b(?:signal|interrupt)\b/;
+
+/**
+ * v6 (ops C20 follow-up): translation phase 2. A backslash-newline joins two lines (inside an
+ * identifier, a literal or a `//` comment), so the analysis reads the spliced text.
+ */
+export function spliceLines(source: string): string {
+  return source.replace(/\\\r?\n/g, '');
+}
+
+/**
+ * The value of the escape sequence at `source[k] === '\\'` and the index after it.
+ * Numeric escapes keep their low byte (a symbol name is bytes); any other escaped char is itself.
+ */
+function unescape(source: string, k: number): [string, number] {
+  const e = source[k + 1];
+  if (e === undefined) return ['', k + 1];
+  const simple: Record<string, string> = {
+    n: '\n',
+    t: '\t',
+    r: '\r',
+    a: '\x07',
+    b: '\b',
+    f: '\f',
+    v: '\v',
+  };
+  if (simple[e]) return [simple[e], k + 2];
+  if (e === 'x' || e === 'u' || e === 'U') {
+    const max = e === 'x' ? Infinity : e === 'u' ? 4 : 8;
+    let j = k + 2;
+    let v = 0;
+    while (j < source.length && j - k - 2 < max && /[0-9A-Fa-f]/.test(source[j]!))
+      v = (v * 16 + parseInt(source[j++]!, 16)) % 0x110000;
+    return [String.fromCodePoint(e === 'x' ? v & 0xff : v), j];
+  }
+  if (e >= '0' && e <= '7') {
+    let j = k + 1;
+    let v = 0;
+    while (j < source.length && j < k + 4 && source[j]! >= '0' && source[j]! <= '7')
+      v = v * 8 + Number(source[j++]);
+    return [String.fromCharCode(v & 0xff), j];
+  }
+  return [e, k + 2];
 }
 
 /**
  * v5 (ops C20): the text of the program's string literals (comments dropped). An asm label
  * (`__asm__("__vector_18")`) names a symbol only inside a literal, which `codeOnly` blanks.
+ * v6: as the compiler reads them: escapes decoded, raw strings (`R"d(...)d"`) and encoding
+ * prefixes read, and adjacent string literals (only blanks and comments between) joined into
+ * one, so `"__vec" "tor_18"` is `__vector_18`. Expects `spliceLines` text. Linear.
  */
 function literalText(source: string): string {
   let out = '';
+  // Only blanks or comments since the last string literal: the next one continues it.
+  let adjacent = false;
   let i = 0;
   while (i < source.length) {
     const c = source[i]!;
@@ -160,19 +228,54 @@ function literalText(source: string): string {
     if (c === '/' && n === '/') {
       const end = source.indexOf('\n', i);
       i = end < 0 ? source.length : end;
-    } else if (c === '/' && n === '*') {
+      continue;
+    }
+    if (c === '/' && n === '*') {
       const end = source.indexOf('*/', i + 2);
       i = end < 0 ? source.length : end + 2;
-    } else if (c === '"' || c === "'") {
-      let k = i + 1;
-      while (k < source.length && source[k] !== c && source[k] !== '\n')
-        k += source[k] === '\\' ? 2 : 1;
-      out += ` ${source.slice(i + 1, Math.min(k, source.length))} `;
-      i = source[k] === c ? k + 1 : k;
-    } else i++;
+      continue;
+    }
+    // An encoding prefix (u8, u, U, L) and/or R right before a quote, not inside an identifier.
+    STRING_PREFIX.lastIndex = i;
+    const pre = !/\w/.test(source[i - 1] ?? '') && STRING_PREFIX.exec(source);
+    if (pre && pre[0].endsWith('R"')) {
+      const open = source.indexOf('(', i + pre[0].length);
+      const delim = open < 0 ? '' : source.slice(i + pre[0].length, open);
+      if (open < 0 || delim.length > 16 || /[\s\\()]/.test(delim)) {
+        i += pre[0].length; // not a valid raw string: the compiler rejects it
+        adjacent = false;
+        continue;
+      }
+      const close = source.indexOf(`)${delim}"`, open + 1);
+      const end = close < 0 ? source.length : close;
+      out += (adjacent ? '' : ' ') + source.slice(open + 1, end);
+      adjacent = true;
+      i = close < 0 ? source.length : close + delim.length + 2;
+      continue;
+    }
+    if (pre || c === '"' || c === "'") {
+      const q = pre ? '"' : c;
+      let k = pre ? i + pre[0].length : i + 1;
+      let lit = '';
+      while (k < source.length && source[k] !== q && source[k] !== '\n') {
+        if (source[k] === '\\') {
+          const [ch, next] = unescape(source, k);
+          lit += ch;
+          k = next;
+        } else lit += source[k++];
+      }
+      const str = q === '"';
+      out += (str && adjacent ? '' : ' ') + lit;
+      adjacent = str;
+      i = source[k] === q ? k + 1 : k;
+      continue;
+    }
+    if (!/\s/.test(c)) adjacent = false;
+    i++;
   }
   return out;
 }
+const STRING_PREFIX = /(?:u8|[uUL])?R?"/y;
 
 /** v5 (ops C20): vector and vtable symbols named in string literals (asm labels). */
 function literalVectors(sources: readonly string[]): string[] {
@@ -365,12 +468,14 @@ export function analyzeAvrFeatures(input: {
   capabilities?: readonly string[];
 }): FeatureReport {
   const found = new Set<string>();
-  const code = input.sources.map(codeOnly).join('\n');
+  // v6: the spliced text (C20 follow-up); includes keep reading the raw lines.
+  const spliced = input.sources.map(spliceLines);
+  const code = spliced.map(codeOnly).join('\n');
   for (const [re, f] of TOKENS) if (re.test(code)) found.add(f);
   if (changesAdcReference(code)) found.add('adc_advanced');
   for (const f of includedFacilities(input.sources, input.files)) found.add(f);
   for (const f of sourceVectors(code)) found.add(f);
-  for (const f of literalVectors(input.sources)) found.add(f);
+  for (const f of literalVectors(spliced)) found.add(f);
   const symbols = new Set(input.symbols);
   for (const s of symbols) {
     for (const [re, f] of SYMBOLS) if (re.test(s)) found.add(f);

@@ -230,8 +230,8 @@ async function route(
 /**
  * PLAN-UNO Phase 3 s5: `GET /v1/artifacts/:sha`, the only route that carries artifact bytes (the
  * Uno HEX, for the in-browser runtime). Order (ops C1/C13): identity (401) and the request rate
- * (handle), then the switch, the sha syntax and the download budget, all before any store, grant
- * or file access. Switch off: the same 404 as an unknown path. Not yours, not a browser-run
+ * (handle), then the switch, the sha syntax (malformed: 404) and the download budget, all before any
+ * store, grant or file access. Switch off: the same 404 as an unknown path. Not yours, not a browser-run
  * profile, missing, or failing the re-check: one 404. Range is ignored (the whole file, read and
  * checked before the first byte is sent); no CORS headers. One log line per attempt past the
  * switch: a short opaque principal reference, a sha prefix and the result (C19).
@@ -244,7 +244,8 @@ async function downloadHex(
   principal: Principal,
 ): Promise<void> {
   if (!unoHexDownloadEnabled(opts.env ?? process.env)) throw new RequestError(404, 'not_found');
-  if (!/^[0-9a-f]{64}$/.test(sha)) throw new RequestError(400, 'bad_sha');
+  // A malformed sha is a refusal like any other: the same 404 bytes (ops C13/C16), no log line.
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new RequestError(404, 'not_found');
   const log = (result: string) => {
     const line = JSON.stringify({
       event: 'hex_download',
