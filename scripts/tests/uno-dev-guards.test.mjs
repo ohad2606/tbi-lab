@@ -2,6 +2,7 @@
  * PLAN-UNO Phase 7 S1, ops PRE-BUILD R3 (dist scan patterns), R4 (release config and build:public refuse
  * VITE_UNO_DEV) and R7 (boundary rules), each proven on planted files.
  */
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,4 +165,32 @@ describe('R7 boundary rules', () => {
       'HEX_PATTERNS',
     );
   });
+});
+
+describe('R1/R13 a production build carries no Uno run, even with the flag set', () => {
+  it.each([
+    ['flag unset', {}],
+    ['VITE_UNO_DEV=1', { VITE_UNO_DEV: '1' }],
+  ])(
+    'vite build (%s) has no Uno chunk, program image or avr8js code',
+    (_n, extra) => {
+      const out = mkdtempSync(join(tmpdir(), 'tbi-uno-build-'));
+      dirs.push(out);
+      // vitest sets NODE_ENV=test, which makes Vite treat a build as a development one.
+      const env = { ...process.env, ...extra, NODE_ENV: 'production' };
+      delete env.VITEST;
+      delete env.MODE;
+      const r = spawnSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], {
+        cwd: join(ROOT, 'app'),
+        env,
+        encoding: 'utf8',
+        timeout: 170000,
+      });
+      expect(r.status, r.stderr).toBe(0);
+      const files = readdirSync(join(out, 'assets'));
+      expect(files.filter((f) => /uno|devHex|blink/i.test(f))).toEqual([]);
+      expect(scanUnoTraces(out)).toEqual([]);
+    },
+    180000,
+  );
 });

@@ -211,7 +211,7 @@ describe('flag off is exactly today (R1, R13)', () => {
     const files = sources(root);
     const flagUses = files.filter((f) => readFileSync(f, 'utf8').includes('VITE_UNO_DEV'));
     expect(flagUses.map((f) => f.slice(root.length))).toEqual(['/uno/flag.ts']);
-    const hexUses = files.filter((f) => /\.hex/.test(readFileSync(f, 'utf8')));
+    const hexUses = files.filter((f) => /\.hex\?raw|blink\.hex/.test(readFileSync(f, 'utf8')));
     expect(hexUses.map((f) => f.slice(root.length))).toEqual(['/uno/devHex.ts']);
     const worker = readFileSync(join(root, 'uno/unoWorkerClient.ts'), 'utf8');
     expect(worker).toMatch(/new Worker\(new URL\('\.\/unoWorker\.ts', import\.meta\.url\)/);

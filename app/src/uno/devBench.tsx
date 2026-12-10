@@ -16,6 +16,9 @@ import { loadBlinkHex } from './devHex.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
 
+/** The silkscreen name of the on-board LED (pin 13): a board marking, not a sentence. */
+const LED_PIN_LABEL = 'L';
+
 export function UnoDevBench({ onClose }: { onClose: () => void }) {
   const t = useT();
   const sim = useMemo(
@@ -120,11 +123,11 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
             data-on={view.ledOn ? '1' : '0'}
           />
           <text x="60" y="96" text-anchor="middle" class="uno-board-text">
-            L
+            {LED_PIN_LABEL}
           </text>
         </svg>
         <p class="uno-led-text" data-testid="uno-led-text">
-          <bdi>L</bdi>: {t(view.ledOn ? 'uno.led.on' : 'uno.led.off')}
+          <bdi>{LED_PIN_LABEL}</bdi>: {t(view.ledOn ? 'uno.led.on' : 'uno.led.off')}
         </p>
       </div>
     </section>
