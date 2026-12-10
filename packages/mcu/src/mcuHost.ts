@@ -24,6 +24,22 @@
  *      the program configured. A byte sent while the receiver is off is lost, as on the real chip.
  *   5. What a host cannot do correctly it refuses with `McuHostError` (a stable code, no user text;
  *      the UI maps codes to HE + EN messages). A host never guesses.
+ *   6. Analog: the engine keeps the host up to date with the solved node voltage on each analog
+ *      pad (`setAnalog`, effective at the current virtual time). The host converts with the ideal
+ *      transfer function of its ADC and tells every conversion through `onAnalogRead`. The host
+ *      does NOT model the ADC's sampling capacitor, so the source resistance changes no result:
+ *      it is passed back in the event, and the engine owns the note to the user when it is above
+ *      what the chip's datasheet allows (10 kohm on the ATmega328P). A pad the engine never set
+ *      converts as 0 V and the event says `volts: null`: like 'undefined' in rule 3 that value
+ *      means nothing (a floating analog input), and the engine must tell the user.
+ *   7. Waveforms: `onPad` still carries every edge. In addition, when an output pad repeats
+ *      (two equal periods in a row, within the host's time-stamp tolerance) the host reports the waveform once through `onPwm`,
+ *      and `wave: null` when it stops repeating (at most two periods after the last rising edge).
+ *      This is what `analogWrite` produces, and equally `tone` or a regular blink: the consumer
+ *      decides from `periodNs` whether to treat it as PWM (the engine's time-average path) or to
+ *      follow the edges. While a waveform stands, the pad's edges add no information.
+ *      (Note for the QEMU/ESP32 host: LEDC already delivers exact waveforms; it can fill the same
+ *      event from them. Nothing in the ESP32 code uses this yet.)
  */
 
 /** Board pad name as printed on the board: Uno `D0`..`D13`, `A0`..`A5`; ESP32 `GPIO4`. */
@@ -35,6 +51,36 @@ export type PadDrive = 'input' | 'input-pullup' | 'output-low' | 'output-high';
 export interface PadEvent {
   readonly pad: PadId;
   readonly drive: PadDrive;
+  readonly timeNs: number;
+}
+
+/** A repeating two-level output (rule 7). Same figures as the engine's `PwmPadFigures`. */
+export interface PwmWave {
+  /** Rising edge to rising edge. */
+  readonly periodNs: number;
+  /** Time driven high in each period: duty = highNs / periodNs. */
+  readonly highNs: number;
+  /**
+   * Both figures are measured from the host's edge time stamps. Periods that differ by no more
+   * than this count as the same waveform, and the figures can be off by about this much.
+   * 0 = the host's stamps are exact.
+   */
+  readonly toleranceNs: number;
+}
+export interface PwmEvent {
+  readonly pad: PadId;
+  /** `null` = the pad no longer repeats; its drive is the one last reported through `onPad`. */
+  readonly wave: PwmWave | null;
+  /** The rising edge that confirmed the waveform, or the moment it was withdrawn. */
+  readonly timeNs: number;
+}
+
+/** The program started an analog-to-digital conversion on `pad` (rule 6). */
+export interface AnalogReadEvent {
+  readonly pad: PadId;
+  /** The voltage converted, and the source resistance given with it; `null` = never set. */
+  readonly volts: number | null;
+  readonly sourceOhm: number | null;
   readonly timeNs: number;
 }
 
@@ -59,6 +105,8 @@ export interface McuHostEvents {
   onPad(event: PadEvent): void;
   onSerial?(bytes: Uint8Array, timeNs: number): void;
   onI2c?(transaction: I2cTransaction): I2cReply;
+  onPwm?(event: PwmEvent): void;
+  onAnalogRead?(event: AnalogReadEvent): void;
 }
 
 export type McuHostErrorCode =
@@ -67,6 +115,8 @@ export type McuHostErrorCode =
   | 'mcu_image_too_large'
   | 'mcu_time_in_past'
   | 'mcu_unknown_pad'
+  /** A voltage or resistance that is not a number the model can use. */
+  | 'mcu_bad_value'
   /** The host does not model this yet: an explicit refusal instead of a wrong result. */
   | 'mcu_unsupported_analog';
 
@@ -94,7 +144,10 @@ export interface McuHost {
   scheduleInput(pad: PadId, level: InputLevel, atNs: number): void;
   /** Terminal -> MCU: bytes for the MCU's serial receiver (rule 4). Lost while the MCU is stopped. */
   writeSerial(bytes: Uint8Array): void;
-  /** Engine -> MCU: the solved node voltage on an analog pad and the source resistance behind it. */
+  /**
+   * Engine -> MCU: the solved node voltage on an analog pad from now on, and the source (Thevenin)
+   * resistance behind it (rule 6). Refuses a pad without an analog input with `mcu_unknown_pad`.
+   */
   setAnalog(pad: PadId, volts: number, sourceOhm: number): void;
   /**
    * Reset as the RESET button does: every pad goes high-impedance (reported through `onPad`), the

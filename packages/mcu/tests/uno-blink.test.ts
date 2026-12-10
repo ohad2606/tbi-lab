@@ -127,13 +127,12 @@ describe('Uno blink on the AVR host (virtual time)', () => {
     expect(host.timeNs - highAt).toBeLessThan(500); // a few CPU cycles, not 2 s
   });
 
-  it('refuses what it cannot do: no program, oversize image, analog (Phase 5)', () => {
+  it('refuses what it cannot do: no program, oversize image', () => {
     const host = new UnoHost({ onPad: () => {} });
     expect(() => host.runUntil(1)).toThrow(new McuHostError('mcu_not_loaded'));
     expect(() => host.load(new Uint8Array(FLASH + 1))).toThrow(McuHostError);
     expect(() => host.writeSerial(Uint8Array.of(65))).toThrow(new McuHostError('mcu_not_loaded'));
-    host.load(image());
-    expect(() => host.setAnalog('A0', 2.5, 1000)).toThrow(/mcu_unsupported_analog/);
+    expect(() => host.setAnalog('A0', 2.5, 1000)).toThrow(new McuHostError('mcu_not_loaded'));
   });
 });
 

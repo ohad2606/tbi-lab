@@ -10,6 +10,7 @@ import {
   type PadDrive,
   type PadId,
 } from '../mcuHost.js';
+import { PwmWatch } from '../pwmWatch.js';
 import {
   ATMEGA328P_CLOCK_HZ,
   ATMEGA328P_FLASH_BYTES,
@@ -19,6 +20,7 @@ import {
   type AvrPinChange,
   type AvrPinState,
   type AvrPortName,
+  type AvrUnsupported,
 } from './avr8jsAdapter.js';
 
 export const UNO_F_CPU_HZ = ATMEGA328P_CLOCK_HZ;
@@ -41,6 +43,23 @@ export function unoPinOf(pad: PadId): { port: AvrPortName; bit: number } | null 
   if (n <= 7) return { port: 'D', bit: n };
   return n <= 13 ? { port: 'B', bit: n - 8 } : null;
 }
+
+/** What `onPwm` watches: the level an output drives; an input (with or without pull-up) is no waveform. */
+const OUTPUT_LEVEL: Record<PadDrive, 0 | 1 | null> = {
+  'output-low': 0,
+  'output-high': 1,
+  input: null,
+  'input-pullup': null,
+};
+
+/**
+ * avr8js applies a timer's pin change at the first instruction boundary at or after its true
+ * cycle (and one queued timer event per instruction), so an edge's time stamp can be a few CPU
+ * cycles late; the real chip's compare outputs are exact. Measured on the `pwm_out` fixture: 0 or
+ * 1 cycle late. 8 cycles = 500 ns is the allowance for longer instructions and interrupt entry
+ * [estimate, not a proven bound: a larger lateness shows as a withdrawn and re-reported waveform].
+ */
+const PWM_STAMP_SLACK_CYCLES = 8;
 
 const DRIVE: Record<AvrPinState, PadDrive> = {
   low: 'output-low',
@@ -69,6 +88,24 @@ export class UnoHost implements McuHost {
   private scheduled: ScheduledInput[] = [];
   private rxQueue: number[] = [];
   private rxBusy = false;
+  /** What the circuit put on A0-A5 (index = ADC channel): it outlives reset, stop and load. */
+  private readonly analog: ({ volts: number; sourceOhm: number } | undefined)[] = [];
+  /** Set by the core when the program asked for something that is not modelled. */
+  private unsupported: AvrUnsupported | null = null;
+  /** Ticks are core cycles; a new core (load) starts with no pad driven, so no state carries over. */
+  private readonly pwm = new PwmWatch(
+    (pad, wave, cycle) =>
+      this.events.onPwm?.({
+        pad,
+        wave: wave && {
+          periodNs: wave.periodTicks * NS_PER_CYCLE,
+          highNs: wave.highTicks * NS_PER_CYCLE,
+          toleranceNs: PWM_STAMP_SLACK_CYCLES * NS_PER_CYCLE,
+        },
+        timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
+      }),
+    PWM_STAMP_SLACK_CYCLES,
+  );
 
   constructor(
     private readonly events: McuHostEvents,
@@ -97,9 +134,22 @@ export class UnoHost implements McuHost {
         this.rxBusy = false;
         this.pumpSerialInput();
       },
+      onAnalogRead: (channel, cycle) => {
+        const set = this.analog[channel];
+        this.events.onAnalogRead?.({
+          pad: `A${channel}`,
+          volts: set ? set.volts : null,
+          sourceOhm: set ? set.sourceOhm : null,
+          timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
+        });
+      },
+      onUnsupported: (reason) => {
+        this.unsupported = reason;
+      },
     });
     this.cycleOrigin = this.core.cycles;
     this.stopped = false;
+    this.unsupported = null;
     this.applyLevels();
   }
 
@@ -109,8 +159,16 @@ export class UnoHost implements McuHost {
     const target = this.cycleOrigin + Math.ceil(timeNs / NS_PER_CYCLE);
     for (;;) {
       const next = this.scheduled[0];
-      const until = next && next.cycle < target ? next.cycle : target;
+      const until = Math.min(target, next ? next.cycle : target, this.pwm.deadline);
       core.runUntilCycle(until);
+      if (this.unsupported) {
+        // An explicit stop instead of a made-up conversion result (rule 5).
+        const reason = this.unsupported;
+        this.unsupported = null;
+        if (core === this.core) this.stop();
+        throw new McuHostError('mcu_unsupported_analog', reason);
+      }
+      if (core === this.core) this.pwm.expire(core.cycles);
       // Ended early: stop(), reset() or load() was called from inside a callback.
       if (core !== this.core || core.cycles < until) return;
       // Scheduled inputs apply before the first instruction that starts at or after their time.
@@ -145,8 +203,14 @@ export class UnoHost implements McuHost {
     return this.requireCore().serialBaud;
   }
 
-  setAnalog(_pad: PadId, _volts: number, _sourceOhm: number): void {
-    throw new McuHostError('mcu_unsupported_analog', 'the ADC arrives in Phase 5');
+  /** A0-A5 only. Effective at once: the next conversion the sketch starts converts `volts`. */
+  setAnalog(pad: PadId, volts: number, sourceOhm: number): void {
+    this.requireCore();
+    const pin = unoPinOf(pad);
+    if (!pin || pin.port !== 'C') throw new McuHostError('mcu_unknown_pad', pad);
+    if (!Number.isFinite(volts) || !(sourceOhm >= 0)) throw new McuHostError('mcu_bad_value', pad);
+    this.analog[pin.bit] = { volts, sourceOhm };
+    this.core!.setAnalogInput(pin.bit, volts);
   }
 
   reset(): void {
@@ -179,9 +243,12 @@ export class UnoHost implements McuHost {
     this.core?.setInput(pin.port, pin.bit, level === 1);
   }
 
-  /** A fresh or reset core reads 0 everywhere: put the circuit's levels back. */
+  /** A fresh or reset core reads 0 everywhere: put the circuit's levels and voltages back. */
   private applyLevels(): void {
     for (const [pad, level] of this.levels) this.applyInput(pad, level);
+    this.analog.forEach((set, channel) => {
+      if (set) this.core!.setAnalogInput(channel, set.volts);
+    });
   }
 
   /** One frame after another; a byte that meets a disabled receiver is lost. */
@@ -208,6 +275,7 @@ export class UnoHost implements McuHost {
     else this.driven.set(pad, drive);
     const timeNs = (change.cycle - this.cycleOrigin) * NS_PER_CYCLE;
     this.events.onPad({ pad, drive, timeNs });
+    this.pwm.edge(pad, OUTPUT_LEVEL[drive], change.cycle);
   }
 
   /** A new program replaces the old one: its driven pads are released at the current time. */
@@ -216,6 +284,7 @@ export class UnoHost implements McuHost {
     for (const pad of [...this.driven.keys()]) {
       this.driven.delete(pad);
       this.events.onPad({ pad, drive: 'input', timeNs });
+      this.pwm.edge(pad, null, this.core!.cycles);
     }
   }
 }
