@@ -16,6 +16,7 @@ import {
   resetGateForTests,
   withGateAccept,
 } from '../src/gate.js';
+import { expectLibraryFetchPinned } from './helpers/libraryFetchPin.js';
 import { BuildClient } from '../src/programs/client.js';
 import { RuntimeClient } from '../src/runtime/client.js';
 import { probeRuntime } from '../src/runtimeInfo.js';
@@ -95,10 +96,16 @@ describe('no background request bypasses the gate helper', () => {
     const offenders = files(root).filter(
       (f) =>
         !f.endsWith('/gate.ts') &&
+        !f.endsWith('/scene3d/assets/library.ts') && // checked precisely by the next test
         /(^|[^.\w])fetch\(/m.test(
           readFileSync(f, 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''),
         ),
     );
     expect(offenders).toEqual([]);
+  });
+
+  it('library.ts has exactly one fetch(, and it is the bundled-asset line', () => {
+    const f = new URL('../src/views/scene3d/assets/library.ts', import.meta.url).pathname;
+    expectLibraryFetchPinned(readFileSync(f, 'utf8'));
   });
 });

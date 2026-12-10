@@ -39,10 +39,39 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // The anonymous build has its own spec(s) and server (project below).
+      testIgnore: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 860 } },
+    },
+    {
+      // Phase 8 S1: the public (anonymous) bundle on a plain static preview; zero server requests.
+      name: 'anonymous',
+      testMatch: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1400, height: 860 },
+        baseURL: origin('anon'),
+      },
     },
   ],
   webServer: [
+    {
+      // Phase 8 S1: the anonymous (public) build, served as a static site (vite.config.ts: no proxy
+      // in this mode, so nothing behind it). Built by the real `build:public` script, which scans
+      // its output (allow-list env, no source maps, no server routes). Its own output directory.
+      command:
+        'node scripts/build-public.mjs ' +
+        outDir('anon') +
+        ' && npm run preview --workspace @tbi-lab/app -- --outDir ' +
+        outDir('anon') +
+        ' --host 127.0.0.1 --port ' +
+        TEST_PORTS.anon +
+        ' --strictPort',
+      url: origin('anon'),
+      env: { VITE_ACCESS_MODE: 'anonymous' },
+      reuseExistingServer: !process.env.CI,
+      timeout: 240_000,
+    },
     {
       // Routine CI has no QEMU: ESP32 sessions go to a fake Session Host that serves the real
       // R2 transport and the real engine with a scripted MCU (app/e2e/fixtures). Heavy real-QEMU

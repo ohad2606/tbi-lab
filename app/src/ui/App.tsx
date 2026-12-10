@@ -109,8 +109,9 @@ export function App() {
       {/* The DEV strip and the screen support note: their own row, above the top bar. */}
       <EnvironmentNotes />
       <TopBar />
-      <SignInBanner />
-      <UpdateBanner />
+      {/* Anonymous build: no sign-in banner (nothing to sign in to) and no update check (no request). */}
+      {import.meta.env.VITE_ACCESS_MODE !== 'anonymous' && <SignInBanner />}
+      {import.meta.env.VITE_ACCESS_MODE !== 'anonymous' && <UpdateBanner />}
       <NoticeBar />
       <IdleHost />
       {state.screen === 'editor' && state.doc ? <Editor /> : <Home />}
@@ -122,7 +123,7 @@ export function App() {
       <GuideHost />
       <ComponentGuideHost />
       {import.meta.env.VITE_TBI_ENV === 'dev' && <AssistHost />}
-      <AdminHost />
+      {import.meta.env.VITE_ACCESS_MODE !== 'anonymous' && <AdminHost />}
     </div>
   );
 }

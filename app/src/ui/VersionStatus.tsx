@@ -25,7 +25,9 @@ export function VersionStatus() {
   const showGpu = () => {
     if (runtime === undefined) {
       setRuntime(null);
-      void probeRuntime().then((r) => r && setRuntime(r));
+      // Anonymous build: there is no runtime to ask (and no request is allowed).
+      if (import.meta.env.VITE_ACCESS_MODE !== 'anonymous')
+        void probeRuntime().then((r) => r && setRuntime(r));
     }
     return gpu ?? setGpu(probeGpu() ?? { renderer: t('version.noWebgl'), tier: 'reduced' });
   };

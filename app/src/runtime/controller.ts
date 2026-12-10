@@ -51,7 +51,8 @@ import {
 } from './view.js';
 
 export interface McuDeps {
-  client: RuntimeClient;
+  /** Only `create` is used here; the anonymous build passes a stub that never sends anything. */
+  client: Pick<RuntimeClient, 'create'>;
   /**
    * What the board runs (Sprint 7): the current build of its program from the browser's build
    * state. Without it (tests), only reference images and Advanced prebuilt images resolve.

@@ -10,6 +10,7 @@ describe('derivePorts (TBI_TEST_PORT_BASE)', () => {
         dev: 4175,
         feedback: 4176,
         admin: 4176,
+        anon: 4177,
         site: 4391,
         adminService: 7496,
         reports: 7497,

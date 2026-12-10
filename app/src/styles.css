@@ -5705,3 +5705,29 @@ select {
   display: grid;
   gap: 0.15rem;
 }
+
+/* Phase 8 S2: the free version's note and the reasons for the blocked controls. Text colour is
+   the info banner's (accent-strong on accent-soft); the inline-start bar is the non-text marker
+   (accent-strong, >= 3:1 on the soft background). It wraps at any width (320 px reflow, 200% text). */
+.anon-note {
+  display: block;
+  border-inline-start: 4px solid var(--accent-strong);
+  overflow-wrap: anywhere;
+  /* The editor keeps a desktop minimum width (.app, 1024 px); the note never gets wider than the
+     window, so at 320 px it starts at the window's edge and its text wraps inside it. */
+  max-inline-size: 100vw;
+}
+
+.anon-note-text,
+.anon-reasons {
+  margin: 0;
+}
+
+.anon-reasons {
+  margin-block-start: 0.35rem;
+  padding-inline-start: 1.25rem;
+}
+
+.anon-reasons li + li {
+  margin-block-start: 0.2rem;
+}
