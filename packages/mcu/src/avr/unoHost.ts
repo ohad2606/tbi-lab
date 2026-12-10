@@ -6,6 +6,7 @@ import {
   McuHostError,
   type InputLevel,
   type McuHost,
+  type McuHostErrorCode,
   type McuHostEvents,
   type PadDrive,
   type PadId,
@@ -72,6 +73,16 @@ const PWM_STAMP_SLACK_CYCLES = 8;
  * Reported as the waveform's `toleranceNs` for such pads.
  */
 const CODE_STAMP_SLACK_CYCLES = 128;
+
+/** Each refusal of the core under its stable host code (McuHost rule 5). */
+const UNSUPPORTED_CODE: Record<AvrUnsupported, McuHostErrorCode> = {
+  adc_reference_external: 'mcu_unsupported_analog',
+  adc_input: 'mcu_unsupported_analog',
+  spi_no_device: 'mcu_unsupported_spi',
+  spi_peripheral_role: 'mcu_unsupported_spi',
+  timer1_input_capture: 'mcu_unsupported_input_capture',
+  twi_peripheral_role: 'mcu_unsupported_twi_peripheral',
+};
 
 const DRIVE: Record<AvrPinState, PadDrive> = {
   low: 'output-low',
@@ -204,11 +215,11 @@ export class UnoHost implements McuHost {
       // A callback may have shortened the stretch (`scheduleInput`): read it back.
       const until = this.stretchEnd;
       if (this.unsupported) {
-        // An explicit stop instead of a made-up conversion result (rule 5).
+        // An explicit stop instead of a made-up value or a silent hang (rule 5).
         const reason = this.unsupported;
         this.unsupported = null;
         if (core === this.core) this.stop();
-        throw new McuHostError('mcu_unsupported_analog', reason);
+        throw new McuHostError(UNSUPPORTED_CODE[reason], reason);
       }
       if (core === this.core) this.pwm.expire(core.cycles);
       // Ended early: stop(), reset() or load() was called from inside a callback.

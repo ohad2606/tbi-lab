@@ -119,7 +119,13 @@ export type McuHostErrorCode =
   /** A voltage or resistance that is not a number the model can use. */
   | 'mcu_bad_value'
   /** The host does not model this yet: an explicit refusal instead of a wrong result. */
-  | 'mcu_unsupported_analog';
+  | 'mcu_unsupported_analog'
+  /** SPI: no SPI device is modelled (or the MCU is an SPI peripheral). The run stops. */
+  | 'mcu_unsupported_spi'
+  /** A timer's input capture (the time of an edge on the capture pin). The run stops. */
+  | 'mcu_unsupported_input_capture'
+  /** The MCU as an I2C peripheral (it has an address of its own). The run stops. */
+  | 'mcu_unsupported_twi_peripheral';
 
 export class McuHostError extends Error {
   constructor(

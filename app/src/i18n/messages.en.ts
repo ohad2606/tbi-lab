@@ -1329,6 +1329,15 @@ export const en = {
     'Keyboard and mouse (USB HID) need a board with native USB; the Uno cannot do this.',
   'build.feature.uno.library':
     'The library {name} is not supported on the Uno board in the simulator yet.',
+  // Uno run faults (McuHostErrorCode from @tbi-lab/mcu): the run stops instead of a made-up value.
+  'uno.fault.mcu_unsupported_analog':
+    'The program reads an analog input the simulator cannot measure here (nothing connected to it, an external AREF reference, or an internal channel). The run was stopped instead of showing a made-up reading.',
+  'uno.fault.mcu_unsupported_spi':
+    'The program uses SPI (for example SPI.transfer). The simulator does not model SPI parts yet, so the run was stopped instead of inventing the byte that comes back.',
+  'uno.fault.mcu_unsupported_input_capture':
+    'The program uses input capture on Timer 1 (ICR1). The simulator does not model it yet, so the run was stopped.',
+  'uno.fault.mcu_unsupported_twi_peripheral':
+    'The program makes the Uno an I2C part with its own address (Wire.begin with an address). In the simulator the Uno can only control the I2C bus (Wire.begin() without an address), so the run was stopped.',
   'build.diagnostics.heading': 'Problems',
   'build.severity.error': 'Error',
   'build.severity.warning': 'Warning',
