@@ -15,7 +15,7 @@ import { codeOnly } from './features.js';
 import type { FeatureReport } from './protocol.js';
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 1;
+export const AVR_FEATURES_ANALYZER = 2;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -27,7 +27,8 @@ const TOKENS: [RegExp, string][] = [
   [/\b(TWCR|TWBR|TWSR|TWDR|TWAR)\b/, 'i2c'],
   [/\b(SPCR|SPSR|SPDR)\b/, 'spi'],
   [
-    /\b(attachInterrupt|detachInterrupt)\s*\(|\bISR\s*\(|\b(PCICR|PCIFR|PCMSK[0-2]|EICRA|EIMSK|EIFR)\b/,
+    // v2 (ops N2): a handler written as a raw vector name or with the old SIGNAL() macro.
+    /\b(attachInterrupt|detachInterrupt)\s*\(|\b(ISR|SIGNAL)\s*\(|\b__vector_\d+\b|\b(PCICR|PCIFR|PCMSK[0-2]|EICRA|EIMSK|EIFR)\b/,
     'interrupt',
   ],
   // Timer0 drives millis(); a program that reprograms any timer changes timing the runtime models.

@@ -26,6 +26,9 @@ repo="$(git -C "$here" rev-parse --show-toplevel)"
 ARDUINO="${TBI_S8_ARDUINO:-/home/ubuntu/tbi-r1-clean/rt/arduino}"
 # Sprint 19B: the MicroPython build home (provision.sh micropython-tools); optional.
 MICROPYTHON="${TBI_S8_MICROPYTHON:-/home/ubuntu/tbi-r1-clean/rt/micropython}"
+# PLAN-UNO Phase 3: the Uno toolchain home (provision.sh arduino-avr), next to the Arduino home by
+# default; optional (absent: the Uno profile is not offered). Only its bin/ and data/ are bound.
+ARDUINO_AVR="${TBI_S8_ARDUINO_AVR:-$(dirname "$ARDUINO")/arduino-avr}"
 NODE="${TBI_S8_NODE:-/home/ubuntu/.nvm/versions/node/v24.21.0}"
 case "$target" in
   staging)
@@ -239,7 +242,8 @@ for sha in $(python3 -c 'import json,sys; [print(a["sha256"]) for a in json.load
   echo "imported reference image $sha"
 done
 
-root "/var/lib/$N-build/sandbox-root" opt/tbi-arduino opt/tbi-micropython opt/tbi-node opt/tbi-build job
+root "/var/lib/$N-build/sandbox-root" opt/tbi-arduino opt/tbi-micropython \
+  opt/tbi-arduino-avr opt/tbi-arduino-avr/bin opt/tbi-arduino-avr/data opt/tbi-node opt/tbi-build job
 root "/var/lib/$N-runtime/sandbox-root" opt/tbi-runtime session
 
 # Service bundles (staging: from this worktree).
@@ -272,7 +276,7 @@ render() { # $1 template, $2 target
 }
 render_raw() {
   sed -e "s|@N@|$N|g" -e "s|@NRE@|${N//-/\\\\-}|g" -e "s|@STORE@|$STORE|g" -e "s|@BUNDLES@|$BUNDLES|g" \
-    -e "s|@ARDUINO@|$ARDUINO|g" -e "s|@MICROPYTHON@|$MICROPYTHON|g" -e "s|@NODE@|$NODE|g" -e "s|@RUNTIME@|$RUNTIME|g" \
+    -e "s|@ARDUINO@|$ARDUINO|g" -e "s|@MICROPYTHON@|$MICROPYTHON|g" -e "s|@ARDUINO_AVR@|$ARDUINO_AVR|g" -e "s|@NODE@|$NODE|g" -e "s|@RUNTIME@|$RUNTIME|g" \
     -e "s|@SOCK_RUNTIME_GID@|$SOCK_RUNTIME_GID|g" -e "s|@SOCK_BUILD_GID@|$SOCK_BUILD_GID|g" \
     -e "s|@ARTIFACTS_GID@|$ARTIFACTS_GID|g" -e "s|@JOB_UID@|$JOB_UID|g" -e "s|@ARTIFACT_CAP_MB@|$CAP_MB|g" \
     -e "s|@HOST_MAX_SESSIONS@|$HOST_MAX|g" -e "s|@SOCK_ADMIN_GID@|$SOCK_ADMIN_GID|g" -e "s|@U@|$U|g" -e "s|@G@|$G|g" \
