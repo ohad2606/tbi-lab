@@ -62,18 +62,21 @@ export const FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
  * PLAN-UNO stream C (Phase 3 slice 3): what the in-browser Uno runtime (stream A, packages/mcu)
  * can run, as bridge-capability names. The ONE place this list lives: stream A updates it when the
  * runtime gains a facility, and raises `version` so every Uno build is analysed again (the build
- * service folds it into the Uno profile hash). Today: digital GPIO in/out with INPUT_PULLUP,
- * millis/micros/delay, USART0 Serial, analogRead A0–A5 at the default 5 V reference, analogWrite
- * PWM (D3/5/6/9/10/11; on any other pin the core itself writes HIGH/LOW). Not yet: tone, pulseIn,
- * analogReference other than DEFAULT, interrupts, Wire/SPI/SoftwareSerial/Servo/LiquidCrystal,
- * EEPROM, sleep, watchdog.
+ * service folds it into the Uno profile hash). Today (v2, Phase 6 S1): digital GPIO in/out with
+ * INPUT_PULLUP, millis/micros/delay, USART0 Serial, analogRead A0–A5 at the default 5 V reference,
+ * analogWrite PWM (D3/5/6/9/10/11; on any other pin the core itself writes HIGH/LOW), tone/noTone
+ * (the core's Timer2 handler), pulseIn/pulseInLong, the 1024-byte data EEPROM (EEPROM library and
+ * avr-libc `eeprom_*`), and the external (INT0/INT1, attachInterrupt) and pin-change (PCINT0-2)
+ * interrupts. Not yet: analogReference other than DEFAULT, any other interrupt handler (timers,
+ * USART, SPI, TWI, ADC, analog comparator, EE_READY, SPM_READY, watchdog), direct timer
+ * programming, Wire/SPI/SoftwareSerial/Servo/LiquidCrystal, sleep, watchdog.
  */
 export const UNO_RUNTIME_CAPABILITIES: {
   readonly version: number;
   readonly capabilities: readonly string[];
 } = {
-  version: 1,
-  capabilities: ['input-pullup', 'adc', 'pwm'],
+  version: 2,
+  capabilities: ['input-pullup', 'adc', 'pwm', 'tone', 'pulse-in', 'eeprom', 'interrupt'],
 };
 
 /**
@@ -94,15 +97,19 @@ export const UNO_FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
   },
   { id: 'adc', status: 'supported', refusedByBuild: false, requiresRuntime: 'adc' },
   { id: 'pwm', status: 'supported', refusedByBuild: false, requiresRuntime: 'pwm' },
+  // Slice 4 (runtime v2): tone() on the core's Timer2 handler; pulseIn; the data EEPROM (limited:
+  // an erase-and-write takes 3.6 ms, the chip 3.4 ms); INT0/INT1 and PCINT0-2 only (limited:
+  // every other vector is refused as its peripheral, or as `interrupt_peripheral`).
+  { id: 'tone', status: 'supported', refusedByBuild: false, requiresRuntime: 'tone' },
+  { id: 'pulse_in', status: 'supported', refusedByBuild: false, requiresRuntime: 'pulse-in' },
+  { id: 'eeprom', status: 'limited', refusedByBuild: false, requiresRuntime: 'eeprom' },
+  { id: 'interrupt', status: 'limited', refusedByBuild: false, requiresRuntime: 'interrupt' },
   { id: 'adc_advanced', status: 'unsupported', refusedByBuild: true },
-  { id: 'tone', status: 'unsupported', refusedByBuild: true },
-  { id: 'pulse_in', status: 'unsupported', refusedByBuild: true },
-  { id: 'interrupt', status: 'unsupported', refusedByBuild: true },
+  { id: 'interrupt_peripheral', status: 'unsupported', refusedByBuild: true },
   { id: 'timer', status: 'unsupported', refusedByBuild: true },
   { id: 'i2c', status: 'unsupported', refusedByBuild: true },
   { id: 'spi', status: 'unsupported', refusedByBuild: true },
   { id: 'software_serial', status: 'unsupported', refusedByBuild: true },
-  { id: 'eeprom', status: 'unsupported', refusedByBuild: true },
   { id: 'watchdog', status: 'unsupported', refusedByBuild: true },
   { id: 'sleep', status: 'unsupported', refusedByBuild: true },
   { id: 'cpu_frequency', status: 'unsupported', refusedByBuild: true },

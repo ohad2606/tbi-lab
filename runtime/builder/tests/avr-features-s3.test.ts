@@ -28,7 +28,10 @@ const analyse = (
     ...(o.caps ? { capabilities: o.caps } : {}),
   });
 
-describe('Uno table: refused facilities, by token (with the runtime capabilities)', () => {
+/** Runtime v1 (slice 3): tone, pulse_in, eeprom and interrupt are granted from v2 (avr-features-s4). */
+const CAPS_V1 = ['input-pullup', 'adc', 'pwm'];
+
+describe('Uno table: refused facilities, by token (with the v1 runtime capabilities)', () => {
   it.each([
     ['analogReference(EXTERNAL);', 'adc_advanced'],
     ['analogReference(INTERNAL);', 'adc_advanced'],
@@ -49,12 +52,12 @@ describe('Uno table: refused facilities, by token (with the runtime capabilities
     ['sleep_cpu();', 'sleep'],
     ['clock_prescale_set(clock_div_2);', 'cpu_frequency'],
   ])('%s → %s', (code, facility) => {
-    const r = analyse(wrap(code), { caps: CAPS });
+    const r = analyse(wrap(code), { caps: CAPS_V1 });
     expect(r.unsupported).toContain(facility);
   });
 
   it('the watchdog also marks a restart request', () => {
-    expect(analyse(wrap('wdt_enable(WDTO_1S);'), { caps: CAPS }).restart).toBe(true);
+    expect(analyse(wrap('wdt_enable(WDTO_1S);'), { caps: CAPS_V1 }).restart).toBe(true);
   });
 });
 
@@ -68,11 +71,13 @@ describe('Uno table: refused facilities, by symbol (LTO may drop the token path,
     ['eeprom_read_byte', 'eeprom'],
     ['_ZN14SoftwareSerial5beginEl', 'software_serial'],
   ])('%s → %s', (symbol, facility) => {
-    expect(analyse(wrap(''), { symbols: [symbol], caps: CAPS }).unsupported).toEqual([facility]);
+    expect(analyse(wrap(''), { symbols: [symbol], caps: CAPS_V1 }).unsupported).toEqual([facility]);
   });
 
   it('the Timer0 and USART vectors of the core are not interrupts', () => {
-    const syms = ['__vector_16', '__vector_18', '__vector_19', '__vector_20', 'main'];
+    // v4: the USART handlers are the core's when its Serial object is linked (USART_TX, 20, is
+    // never the core's: avr-features-s4).
+    const syms = ['__vector_16', '__vector_18', '__vector_19', 'Serial', 'main'];
     expect(analyse(wrap(''), { symbols: syms, caps: CAPS }).unsupported).toEqual([]);
   });
 });
@@ -109,7 +114,7 @@ describe('Uno table: facilities the in-browser runtime runs', () => {
   const sketch =
     '#include <Arduino.h>\nvoid setup() { pinMode(2, INPUT_PULLUP); analogReference(DEFAULT); Serial.begin(9600); }\n' +
     'void loop() { int v = analogRead(A0); analogWrite(9, v / 4); Serial.println(millis()); delay(10); }\n';
-  const symbols = ['analogRead', 'analogWrite', 'main', '__vector_16', '__vector_18'];
+  const symbols = ['analogRead', 'analogWrite', 'main', '__vector_16', '__vector_18', 'Serial'];
 
   it('with the capability list: supported and required, nothing refused', () => {
     const r = analyse(sketch, { symbols, caps: CAPS });

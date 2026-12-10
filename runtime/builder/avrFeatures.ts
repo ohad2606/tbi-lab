@@ -2,10 +2,15 @@
  * PLAN-UNO Phase 3: feature analysis for Arduino/C++ on the Arduino Uno (ATmega328P).
  * Conservative on purpose: only what the in-browser Uno runtime models may run. Digital I/O, the
  * serial port (USART0) and timing (millis/delay/micros on Timer0) always pass; INPUT_PULLUP,
- * analogRead and analogWrite pass when `UNO_RUNTIME_CAPABILITIES` (domain: the one list stream A
- * updates) names their capability, and are then `requires`d. EVERY other facility the program
- * uses is reported `unsupported`, by name, and the product refuses the Run with that reason
- * instead of running unmodelled behaviour (slice 3: the full table, design note §2).
+ * analogRead, analogWrite, tone, pulseIn, EEPROM and the external / pin-change interrupts pass
+ * when `UNO_RUNTIME_CAPABILITIES` (domain: the one list stream A updates) names their capability,
+ * and are then `requires`d. EVERY other facility the program uses is reported `unsupported`, by
+ * name, and the product refuses the Run with that reason instead of running unmodelled behaviour
+ * (slice 3: the full table, design note §2).
+ *
+ * v4 (slice 4): an interrupt handler is judged by its vector, not by the `ISR(` token. Only
+ * INT0/INT1 (`__vector_1`, `__vector_2`) and PCINT0-2 (`__vector_3`-`5`) are `interrupt`; every
+ * other vector names its peripheral's still-refused facility (`VECTOR_FACILITY`).
  *
  * Evidence: tokens in the program's own files (comments and literals stripped: the core's own
  * `init()` configures Timer0 and the ADC prescaler, so the core cannot be judged by its source),
@@ -22,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 3;
+export const AVR_FEATURES_ANALYZER = 4;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -36,9 +41,10 @@ const TOKENS: [RegExp, string][] = [
   [/\b(pulseIn|pulseInLong)\s*\(/, 'pulse_in'],
   [/\b(TWCR|TWBR|TWSR|TWDR|TWAR)\b/, 'i2c'],
   [/\b(SPCR|SPSR|SPDR)\b/, 'spi'],
+  // v4: only the external and pin-change interrupt API and registers; a handler is judged by its
+  // vector (`sourceVectors`, `elfVector`), not by the ISR()/SIGNAL() token.
   [
-    // v2 (ops N2): a handler written as a raw vector name or with the old SIGNAL() macro.
-    /\b(attachInterrupt|detachInterrupt)\s*\(|\b(ISR|SIGNAL)\s*\(|\b__vector_\d+\b|\b(PCICR|PCIFR|PCMSK[0-2]|EICRA|EIMSK|EIFR)\b/,
+    /\b(attachInterrupt|detachInterrupt)\s*\(|\b(PCICR|PCIFR|PCMSK[0-2]|EICRA|EIMSK|EIFR)\b/,
     'interrupt',
   ],
   // Timer0 drives millis(); a program that reprograms any timer changes timing the runtime models.
@@ -54,14 +60,112 @@ const TOKENS: [RegExp, string][] = [
   [/\bSoftwareSerial\b/, 'software_serial'],
 ];
 
+/**
+ * v4: the facility of each ATmega328P interrupt vector (avr-libc `iom328p.h`) when the program
+ * defines its handler. Only INT0/INT1 and PCINT0-2 are modelled interrupts; every other one names
+ * its peripheral's refused facility, or `interrupt_peripheral` (USART, EE_READY, SPM_READY).
+ */
+const VECTOR_FACILITY: Readonly<Record<number, string>> = {
+  1: 'interrupt', // INT0
+  2: 'interrupt', // INT1
+  3: 'interrupt', // PCINT0
+  4: 'interrupt', // PCINT1
+  5: 'interrupt', // PCINT2
+  6: 'watchdog', // WDT
+  7: 'timer', // TIMER2_COMPA (the core's tone() handler: see elfVector)
+  8: 'timer',
+  9: 'timer',
+  10: 'timer', // TIMER1_CAPT
+  11: 'timer',
+  12: 'timer',
+  13: 'timer',
+  14: 'timer',
+  15: 'timer',
+  16: 'timer', // TIMER0_OVF: the core's millis() (see elfVector)
+  17: 'spi', // SPI_STC
+  18: 'interrupt_peripheral', // USART_RX (the core's Serial: see elfVector)
+  19: 'interrupt_peripheral', // USART_UDRE (idem)
+  20: 'interrupt_peripheral', // USART_TX
+  21: 'adc_advanced', // ADC
+  22: 'interrupt_peripheral', // EE_READY
+  23: 'adc_advanced', // ANALOG_COMP
+  24: 'i2c', // TWI
+  25: 'interrupt_peripheral', // SPM_READY
+};
+/** The vector names of `iom328p.h` (`<NAME>_vect`, `<NAME>_vect_num`), by number. */
+const VECTOR_NUMBER: Readonly<Record<string, number>> = {
+  INT0: 1,
+  INT1: 2,
+  PCINT0: 3,
+  PCINT1: 4,
+  PCINT2: 5,
+  WDT: 6,
+  TIMER2_COMPA: 7,
+  TIMER2_COMPB: 8,
+  TIMER2_OVF: 9,
+  TIMER1_CAPT: 10,
+  TIMER1_COMPA: 11,
+  TIMER1_COMPB: 12,
+  TIMER1_OVF: 13,
+  TIMER0_COMPA: 14,
+  TIMER0_COMPB: 15,
+  TIMER0_OVF: 16,
+  SPI_STC: 17,
+  USART_RX: 18,
+  USART_UDRE: 19,
+  USART_TX: 20,
+  ADC: 21,
+  EE_READY: 22,
+  ANALOG_COMP: 23,
+  TWI: 24,
+  SPM_READY: 25,
+};
+/** A vector outside the table (BADISR, `__vector_default`, a number the chip does not have). */
+const vectorFacility = (n: number | undefined): string =>
+  (n !== undefined && VECTOR_FACILITY[n]) || 'interrupt_peripheral';
+
+/**
+ * v4: vectors the program's own code names: `<NAME>_vect`, `<NAME>_vect_num`, `__vector_<n>`,
+ * `_VECTOR(<n>)`. The core's handlers are not in these sources, so each one here is the
+ * program's (a duplicate of the core's fails to link).
+ */
+function sourceVectors(code: string): string[] {
+  const found = new Set<string>();
+  for (const m of code.matchAll(/\b([A-Z][A-Z0-9_]{0,31}?)_vect(?:_num)?\b/g))
+    found.add(vectorFacility(VECTOR_NUMBER[m[1]!]));
+  for (const m of code.matchAll(/\b__vector_(\d{1,3})\b|\b_VECTOR\s*\(\s*(\d{1,3})\s*\)/g))
+    found.add(vectorFacility(Number(m[1] ?? m[2])));
+  if (/\b__vector_default\b/.test(code)) found.add('interrupt_peripheral');
+  return [...found];
+}
+
+/**
+ * v4: the facility of a strong vector symbol of the final ELF (weak ones, the toolchain's
+ * `__bad_interrupt` defaults, never reach the analysis), or null for the core's own handlers:
+ * TIMER0_OVF (millis; wiring.c is always linked, so a program's own one cannot link), the
+ * USART0 handlers when the core's `Serial` object (or HardwareSerial vtable) is linked, and TIMER2_COMPA when the core's
+ * Tone.cpp is linked (its tables `tone_pins` and `timer2_toggle_count` are present: `tone` then).
+ */
+function elfVector(name: string, symbols: ReadonlySet<string>): string | null {
+  if (name === '__vector_default') return 'interrupt_peripheral';
+  const m = /^__vector_(\d{1,3})$/.exec(name);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (n === 16) return null;
+  if ((n === 18 || n === 19) && (symbols.has('Serial') || symbols.has('_ZTV14HardwareSerial')))
+    return null;
+  if (n === 7 && symbols.has('_ZL9tone_pins') && symbols.has('timer2_toggle_count')) return 'tone';
+  return vectorFacility(n);
+}
+
 /** Linked symbols that mean a facility is used (when not inlined away). */
 const SYMBOLS: [RegExp, string][] = [
   [/^analogWrite$/, 'pwm'],
   [/^analogRead$/, 'adc'],
-  [/^(tone|noTone)$/, 'tone'],
+  // v4: tone() and noTone() are C++ (mangled names); Tone.cpp's pin table stays when they inline.
+  [/^(tone|noTone|_ZL9tone_pins)$|^_Z4tonehjm|^_Z6noToneh/, 'tone'],
   [/^(pulseIn|pulseInLong|countPulseASM)$/, 'pulse_in'],
   [/^(attachInterrupt|detachInterrupt)$/, 'interrupt'],
-  [/^__vector_(1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|17|21|22|23|24|25)$/, 'interrupt'],
   [/^twi_(init|writeTo|readFrom)$/, 'i2c'],
   // v3: avr-libc's EEPROM routines live in libc.a (never LTO-inlined); SoftwareSerial is C++.
   [/^eeprom_(read|write|update)_\w+$/, 'eeprom'],
@@ -140,6 +244,8 @@ export const AVR_FEATURE_CODES: readonly string[] = [
     ...SYMBOLS.map(([, f]) => f),
     ...Object.values(LIBRARY_FACILITY),
     ...Object.values(HEADER_FACILITY),
+    ...Object.values(VECTOR_FACILITY),
+    'interrupt_peripheral',
     'adc_advanced',
     'library',
   ]),
@@ -215,7 +321,13 @@ export function analyzeAvrFeatures(input: {
   for (const [re, f] of TOKENS) if (re.test(code)) found.add(f);
   if (changesAdcReference(code)) found.add('adc_advanced');
   for (const f of includedFacilities(input.sources, input.files)) found.add(f);
-  for (const s of input.symbols) for (const [re, f] of SYMBOLS) if (re.test(s)) found.add(f);
+  for (const f of sourceVectors(code)) found.add(f);
+  const symbols = new Set(input.symbols);
+  for (const s of symbols) {
+    for (const [re, f] of SYMBOLS) if (re.test(s)) found.add(f);
+    const v = elfVector(s, symbols);
+    if (v) found.add(v);
+  }
   for (const lib of input.libraries) found.add(LIBRARY_FACILITY[lib] ?? `library:${lib}`);
   const requires = new Set<string>();
   for (const f of RUNTIME_GATED) {
@@ -224,8 +336,8 @@ export function analyzeAvrFeatures(input: {
     requires.add(f.requiresRuntime!);
   }
   return {
-    // The runtime models the pull-up itself (PORTx set with DDRx clear) and interrupts are
-    // refused, so no pin is declared in these ESP32-shaped lists.
+    // The runtime models the pull-up (PORTx set with DDRx clear) and the INT0/INT1/PCINT
+    // interrupts from the chip's own registers, so no pin is declared in these ESP32-shaped lists.
     internalPull: [],
     gpioInterrupt: [],
     restart: found.has('watchdog'),
