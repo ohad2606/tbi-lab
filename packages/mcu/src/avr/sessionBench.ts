@@ -34,6 +34,7 @@ import {
 import { boardDef, boardPin, type BoardId, type SimulationSnapshot } from '@tbi-lab/domain';
 import type { InputLevel, PadDrive, PadId } from '../mcuHost.js';
 import { UnoServoBridge, type UnoServoState } from './servoBridge.js';
+import { UnoPiezoBridge, type UnoPiezoState } from './piezoBridge.js';
 import {
   UnoDistanceSensorBridge,
   type PadReading,
@@ -100,7 +101,8 @@ export interface SessionSolution {
   /**
    * The engine's per-component results (LED current, potentiometer wiper voltage, ...). A servo's
    * `state` is its pulse-driven motion at the solve's time (`servoBridge.ts`), not the engine's
-   * at-rest placeholder.
+   * at-rest placeholder; a passive piezo's `state` is its measured drive (`piezoBridge.ts`), not
+   * the engine's DC "silent".
    */
   readonly components: Readonly<Record<string, ComponentResult>>;
   /** Operating-condition rating rows (absolute ones end the run instead, see the file header). */
@@ -159,6 +161,7 @@ export class SessionBench {
   private readonly logic = padModelForBoard(UNO_BOARD_ID).logic;
   private readonly servos: UnoServoBridge;
   private readonly sonars: UnoDistanceSensorBridge;
+  private readonly piezos: UnoPiezoBridge;
 
   constructor(input: unknown) {
     const circuit = checkedCircuit(input);
@@ -181,6 +184,7 @@ export class SessionBench {
     this.session = new EngineSession(this.snapshot, this.mcu);
     if (this.session.timeDependent) throw new SessionBenchError('circuit_time_dependent');
     this.servos = new UnoServoBridge(this.snapshot);
+    this.piezos = new UnoPiezoBridge(this.snapshot);
     this.sonars = new UnoDistanceSensorBridge(this.snapshot, {
       session: this.session,
       checked: (outcome) => this.checked(outcome).outcome,
@@ -211,6 +215,16 @@ export class SessionBench {
   /** Every HC-SR04's state as of the last solve. */
   distanceSensorStates(): UnoDistanceSensorState[] {
     return this.sonars.states();
+  }
+
+  /** Whether the circuit has passive piezo transducers. */
+  get hasPiezos(): boolean {
+    return !this.piezos.empty;
+  }
+
+  /** Every passive piezo's drive at virtual time `timeNs` (not earlier than the last solve). */
+  piezoStates(timeNs: number): UnoPiezoState[] {
+    return this.piezos.states(timeNs);
   }
 
   /** Whether the circuit has servos (their motion continues between solves). */
@@ -275,11 +289,12 @@ export class SessionBench {
         });
     }
     this.servos.observe(timeNs, outcome.components);
+    this.piezos.observe(timeNs, outcome.components);
     const scheduled = this.sonars.observe(timeNs, outcome, readings);
     return {
       pads,
       analog,
-      components: this.servos.merge(timeNs, outcome.components),
+      components: this.piezos.merge(timeNs, this.servos.merge(timeNs, outcome.components)),
       warnings: rows.filter((w) => w.kind !== 'absolute'),
       scheduled,
     };

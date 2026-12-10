@@ -164,6 +164,8 @@ export const he: Record<MessageKey, string> = {
   'model.rgb_led.kingbright_wp154a4sureqbfzgc': 'קתודה משותפת 5 מ"מ (Kingbright WP154A4SUREQBFZGC)',
   'model.ldr.senba_gl5528': 'תא CdS 5 מ"מ (GL5528)',
   'model.buzzer.cui_cem_1205_ic': 'אקטיבי 5 V, 12 מ"מ (CUI Devices CEM-1205-IC)',
+  'component.component.piezo_passive.name': 'זמזם פיאזו פסיבי',
+  'model.piezo.same_sky_cpt_3095c_300': 'פיאזו פסיבי, 30 מ"מ (Same Sky CPT-3095C-300)',
   'model.relay.songle_srd_05vdc_sl_c': 'סליל 5 V, SPDT (Songle SRD-05VDC-SL-C)',
   'component.logic.gate_and.name': 'שער AND',
   'component.logic.gate_nand.name': 'שער NAND',
@@ -2030,6 +2032,10 @@ export const he: Record<MessageKey, string> = {
   'limitation.buzzer_curve':
     'הזרם עוקב אחר עקומת גיליון הנתונים בטווח 3–6 V; מחוץ לו התוצאה מסומנת כמחוץ למודל.',
   'limitation.buzzer_dc': 'זמזם אקטיבי ב־DC: מדומה האם הוא מזמזם, אך לא הטון ועוצמת הקול.',
+  'limitation.piezo_dc_open':
+    'זמזם פיאזו פסיבי הוא קיבול (כ־30 nF): במתח קבוע הוא אינו צורך זרם. זרם הטעינה הקצר בכל מעבר של צליל אינו מדומה.',
+  'limitation.piezo_pitch_only':
+    'הוא משמיע צליל רק כשמזינים אותו באות מתחלף (למשל tone()). גובה הצליל המוצג הוא התדר הנמדד של האות; עוצמת הקול אינה מדומה.',
   'limitation.relay_thresholds':
     'משיכה ושחרור משתמשים בגבולות המובטחים של גיליון הנתונים (3.75 V / 0.5 V), לא ברכיב מסוים.',
   'limitation.relay_no_inductance':

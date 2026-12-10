@@ -26,6 +26,7 @@ import {
   type UnoCircuit,
 } from './sessionBench.js';
 import type { UnoServoState } from './servoBridge.js';
+import type { UnoPiezoState } from './piezoBridge.js';
 import type { SessionScheduledInput, UnoDistanceSensorState } from './distanceSensorBridge.js';
 
 export type UnoWorkerRequest =
@@ -83,6 +84,11 @@ export type UnoWorkerMessage =
    * since the previous one (a horn keeps slewing after the last solve, e.g. after `detach()`).
    */
   | { readonly type: 'servos'; readonly timeNs: number; readonly servos: readonly UnoServoState[] }
+  /**
+   * Circuit runs with passive piezos: their drive at the end of a run slice, posted only when it
+   * changed since the previous one (a tone is withdrawn between solves, after noTone()).
+   */
+  | { readonly type: 'piezos'; readonly timeNs: number; readonly piezos: readonly UnoPiezoState[] }
   /**
    * Circuit runs with HC-SR04 modules: their state at the end of a run slice, posted only when it
    * changed since the previous one (the echo edges happen between solves).
@@ -201,6 +207,8 @@ export class UnoWorkerSession {
   private servosPosted = '';
   /** The HC-SR04 states last posted (JSON). */
   private sensorsPosted = '';
+  /** The piezo states last posted (JSON). */
+  private piezosPosted = '';
 
   constructor(
     private readonly post: (message: UnoWorkerMessage) => void,
@@ -228,6 +236,7 @@ export class UnoWorkerSession {
         this.flushSerial();
         this.postServos();
         this.postDistanceSensors();
+        this.postPiezos();
       },
       onError: (error) => this.fault(faultCode(error)),
     });
@@ -252,6 +261,7 @@ export class UnoWorkerSession {
         this.analogUndefined.clear();
         this.servosPosted = '';
         this.sensorsPosted = '';
+        this.piezosPosted = '';
         this.solve(this.host.timeNs); // the bench before the sketch has touched a pad
         if (!this.failed) this.run();
       } else if (!this.loaded) {
@@ -309,6 +319,20 @@ export class UnoWorkerSession {
       if (json === this.servosPosted) return;
       this.servosPosted = json;
       this.post({ type: 'servos', timeNs, servos });
+    } catch (error) {
+      this.fault(faultCode(error));
+    }
+  }
+
+  private postPiezos(): void {
+    if (!this.circuit?.hasPiezos || this.failed) return;
+    const timeNs = this.host.timeNs;
+    try {
+      const piezos = this.circuit.piezoStates(timeNs);
+      const json = JSON.stringify(piezos);
+      if (json === this.piezosPosted) return;
+      this.piezosPosted = json;
+      this.post({ type: 'piezos', timeNs, piezos });
     } catch (error) {
       this.fault(faultCode(error));
     }
