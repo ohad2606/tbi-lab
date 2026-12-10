@@ -4,7 +4,8 @@
  * Time is in integer host ticks (CPU cycles on the Uno).
  *
  * A waveform is reported when two periods in a row (rising edge to rising edge) have the same
- * length and the same high time, each within `slackTicks` (the host's edge time-stamp jitter).
+ * length and the same high time, each within the slack (the host's edge time-stamp jitter; a
+ * number, or per pad when the host knows that some pads' edges are stamped more exactly).
  * It is withdrawn (`null`) at the first period that differs from the REPORTED one by more than
  * the slack (so small differences cannot add up), when no rising edge comes within two periods of
  * the last one, or when the pad stops being an output.
@@ -31,8 +32,11 @@ export class PwmWatch {
 
   constructor(
     private readonly report: (pad: PadId, wave: TickWave | null, tick: number) => void,
-    private readonly slackTicks = 0,
-  ) {}
+    slack: number | ((pad: PadId) => number) = 0,
+  ) {
+    this.slackOf = typeof slack === 'number' ? () => slack : slack;
+  }
+  private readonly slackOf: (pad: PadId) => number;
 
   /** The tick at which `expire` has work to do (`Infinity` when no waveform is reported). */
   get deadline(): number {
@@ -67,10 +71,11 @@ export class PwmWatch {
     if (state.rise >= 0 && state.fall > state.rise) {
       const wave: TickWave = { periodTicks: tick - state.rise, highTicks: state.fall - state.rise };
       // While reported, `state.last` stays the reported wave: every period is compared with it.
+      const slack = this.slackOf(pad);
       const repeats =
         state.last !== null &&
-        Math.abs(state.last.periodTicks - wave.periodTicks) <= this.slackTicks &&
-        Math.abs(state.last.highTicks - wave.highTicks) <= this.slackTicks;
+        Math.abs(state.last.periodTicks - wave.periodTicks) <= slack &&
+        Math.abs(state.last.highTicks - wave.highTicks) <= slack;
       if (!(repeats && state.reported)) state.last = wave;
       state.rise = tick;
       if (repeats && !state.reported) {

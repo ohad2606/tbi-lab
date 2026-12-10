@@ -60,6 +60,12 @@ export interface AvrPinChange {
   readonly state: AvrPinState;
   /** CPU cycle count (monotonic across resets) at the start of the instruction that wrote the port. */
   readonly cycle: number;
+  /**
+   * The pin is a timer's compare output (OCnx with its COMnx bits set), so the edge comes from the
+   * timer and its stamp is exact to a few cycles. `false`: code wrote the port (also from an
+   * interrupt routine, as `tone` and Servo do), and the stamp carries the interrupt latency.
+   */
+  readonly timer: boolean;
 }
 
 /** Callbacks from a core. They run synchronously inside `runUntilCycle` / `reset`. */
@@ -119,6 +125,18 @@ const STATE: Record<PinState, AvrPinState> = {
   [PinState.High]: 'high',
   [PinState.Input]: 'input',
   [PinState.InputPullUp]: 'input-pullup',
+};
+/**
+ * The ATmega328P compare outputs: port bit -> TCCRnA address and the shift of its COMnx bits
+ * (datasheet "Register Description" of timers 0, 1, 2). Read from the data space, public API.
+ */
+const COMPARE_OUTPUTS: Record<string, { tccra: number; shift: number }> = {
+  D6: { tccra: 0x44, shift: 6 }, // OC0A
+  D5: { tccra: 0x44, shift: 4 }, // OC0B
+  B1: { tccra: 0x80, shift: 6 }, // OC1A
+  B2: { tccra: 0x80, shift: 4 }, // OC1B
+  B3: { tccra: 0xb0, shift: 6 }, // OC2A
+  D3: { tccra: 0xb0, shift: 4 }, // OC2B
 };
 const PORTS = [
   { name: 'B', config: portBConfig },
@@ -200,6 +218,7 @@ export class Avr8jsCore implements AvrCore {
         bit: Number(key.slice(1)),
         state: 'input',
         cycle: this.cycles,
+        timer: false,
       });
     }
   }
@@ -246,7 +265,9 @@ export class Avr8jsCore implements AvrCore {
           const key = `${name}${bit}`;
           if ((this.states.get(key) ?? 'input') === state) continue;
           this.states.set(key, state);
-          this.events.onPinChange({ port: name, bit, state, cycle: this.cycles });
+          const out = COMPARE_OUTPUTS[key];
+          const timer = !!out && ((cpu.data[out.tccra]! >> out.shift) & 3) !== 0;
+          this.events.onPinChange({ port: name, bit, state, cycle: this.cycles, timer });
         }
       });
     }
