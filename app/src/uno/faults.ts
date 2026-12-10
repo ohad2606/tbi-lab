@@ -1,9 +1,24 @@
 /**
- * Uno fault codes (stable identifiers, never user text) and their message keys. A code this
- * version does not know maps to `uno.fault.unknown`; the UI shows the code beside it, in LTR.
+ * Uno fault codes (stable identifiers, never user text) and their texts. The mapping is generic:
+ * any code with a `uno.fault.<code>` message is shown with that text; a code without one (a newer
+ * host, a typo) gets the safe generic `uno.fault.unknown` text, and the UI shows the code beside it
+ * in LTR. Latin tokens inside the sentences (register, pin and function names) are placeholders that
+ * we fill with isolated LTR text, so they keep their order inside a Hebrew sentence.
  */
-import type { MessageKey } from '../i18n/messages.en.js';
+import { isMessageKey, isolateLtr, type MessageKey, type Params } from '../i18n/i18n.js';
 
+/** Every technical token a fault text may use, already isolated (extra params are ignored). */
+export const FAULT_TOKENS: Params = {
+  aref: isolateLtr('AREF'),
+  spi: isolateLtr('SPI'),
+  spiTransfer: isolateLtr('SPI.transfer'),
+  icr1: isolateLtr('ICR1'),
+  i2c: isolateLtr('I2C'),
+  wireBegin: isolateLtr('Wire.begin'),
+  wireBeginNoAddress: isolateLtr('Wire.begin()'),
+};
+
+/** The codes the Uno host emits today (documentation and tests; the mapping below does not need it). */
 export const KNOWN_FAULTS = [
   'worker_timeout',
   'worker_crashed',
@@ -21,7 +36,11 @@ export const KNOWN_FAULTS = [
 export type UnoFaultCode = (typeof KNOWN_FAULTS)[number];
 
 export function faultKey(code: string): MessageKey {
-  return (
-    (KNOWN_FAULTS as readonly string[]).includes(code) ? `uno.fault.${code}` : 'uno.fault.unknown'
-  ) as MessageKey;
+  const key = `uno.fault.${code}`;
+  return code && isMessageKey(key) ? key : 'uno.fault.unknown';
+}
+
+/** The text of a fault, for any code (never throws, never empty). */
+export function faultText(t: (key: MessageKey, params?: Params) => string, code: string): string {
+  return t(faultKey(code), FAULT_TOKENS);
 }

@@ -7,14 +7,21 @@
  * aria-disabled (it stays focusable, so focus is never lost when a press makes it unavailable) and
  * ignores activation. The status line shows the state; ONE visually hidden polite live region speaks
  * each state change once (never per LED edge). The LED state is text ("L: on"), not colour alone.
+ * A run-stopping fault is NOT polite: it is an assertive role="alert" element that appears when the
+ * run fails (the polite region stays silent for it, so nothing is spoken twice). Reset speaks only its
+ * own message, not also the "Stopped" it causes.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useAppState, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
-import { faultKey } from './faults.js';
+import { isolateLtr } from '../i18n/i18n.js';
+import { faultText } from './faults.js';
 import { loadBlinkHex } from './devHex.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
+
+/** The board name inside the heading, isolated so the comma after it keeps its place in Hebrew. */
+const BOARD_NAME = 'Uno (ATmega328P)';
 
 /** The silkscreen name of the on-board LED (pin 13): a board marking, not a sentence. */
 const LED_PIN_LABEL = 'L';
@@ -42,16 +49,17 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
   }, [sim]);
 
   const fault = view.fault;
-  const statusText =
-    view.status === 'failed'
-      ? t(faultKey(fault ?? ''))
-      : t(`uno.status.${view.status}` as 'uno.status.stopped');
+  const failed = view.status === 'failed';
+  const statusText = failed
+    ? faultText(t, fault ?? '')
+    : t(`uno.status.${view.status}` as 'uno.status.stopped');
   // One announcement per state (or fault) change; the LED never announces.
   useEffect(() => {
     const key = `${view.status}:${fault ?? ''}`;
     if (key === last.current) return;
     last.current = key;
-    announce(statusText);
+    // A fault is spoken by its own role="alert" element, not twice.
+    if (!failed) announce(statusText);
   }, [view.status, fault]);
 
   const active = view.status === 'starting' || view.status === 'running';
@@ -61,7 +69,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
   return (
     <section class="uno-dev" aria-labelledby="uno-dev-h" data-testid="uno-dev">
       <h2 id="uno-dev-h" tabIndex={-1} data-testid="uno-dev-heading">
-        {t('uno.dev.heading')}
+        {t('uno.dev.heading', { board: isolateLtr(BOARD_NAME) })}
       </h2>
       <p class="muted small">{t('uno.dev.note')}</p>
       <div class="sim-controls uno-controls" role="group" aria-label={t('uno.controls')}>
@@ -89,6 +97,8 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           data-testid="uno-reset"
           onClick={() => {
             sim.reset();
+            // The state change Reset causes is covered by the Reset message: no second announcement.
+            last.current = 'stopped:';
             announce(t('uno.announce.reset'));
           }}
         >
@@ -98,17 +108,28 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           {t('uno.dev.close')}
         </button>
       </div>
-      <p class="uno-status" data-testid="uno-status" data-status={view.status}>
-        {statusText}
-        {view.status === 'failed' && fault && (
-          <>
-            {' '}
-            <bdi dir="ltr" class="mono">
-              ({fault})
-            </bdi>
-          </>
-        )}
-      </p>
+      {failed ? (
+        <div
+          class="uno-status uno-fault"
+          role="alert"
+          data-testid="uno-status"
+          data-status="failed"
+        >
+          {statusText}
+          {fault && (
+            <>
+              {' '}
+              <bdi dir="ltr" class="mono">
+                ({fault})
+              </bdi>
+            </>
+          )}
+        </div>
+      ) : (
+        <p class="uno-status" data-testid="uno-status" data-status={view.status}>
+          {statusText}
+        </p>
+      )}
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-announce">
         {message}
       </div>

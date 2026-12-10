@@ -5755,8 +5755,21 @@ select {
   min-width: 32px;
 }
 .uno-btn[aria-disabled='true'] {
-  opacity: 0.7;
+  /* Unavailable is shown by a dashed border and muted text, not by opacity alone (both >= 3:1). */
+  border-style: dashed;
+  border-color: var(--muted);
+  color: var(--muted);
+  background: var(--panel-alt);
   cursor: default;
+}
+.uno-btn[aria-disabled='true']:hover {
+  background: var(--panel-alt);
+}
+.uno-fault {
+  border-inline-start: 4px solid var(--danger);
+  background: var(--error-bg);
+  color: var(--text);
+  padding: 0.4rem 0.6rem;
 }
 .uno-dev h2:focus-visible,
 .uno-btn:focus-visible {
@@ -5786,5 +5799,28 @@ select {
   stroke-width: 3;
 }
 .uno-led-on {
-  fill: #ffb000;
+  /* Theme tokens: the lit LED is the accent colour against the board, the unlit one the panel
+     colour, both outlined in ink (3:1 non-text contrast); text "on/off" always repeats the state. */
+  fill: var(--accent);
+}
+@media (forced-colors: active) {
+  .uno-board-box {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .uno-led {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .uno-led-on {
+    fill: Highlight;
+  }
+  .uno-btn[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+  .uno-fault {
+    border-color: CanvasText;
+    border-inline-start-color: Mark;
+  }
 }

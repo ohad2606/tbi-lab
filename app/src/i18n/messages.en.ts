@@ -1344,9 +1344,9 @@ export const en = {
   'build.feature.uno.library':
     'The library {name} is not supported on the Uno board in the simulator yet.',
   // Uno run faults (McuHostErrorCode from @tbi-lab/mcu): the run stops instead of a made-up value.
-  'uno.dev.open': 'Open the Uno bench (dev)',
-  'uno.dev.close': 'Close the Uno bench',
-  'uno.dev.heading': 'Uno bench (ATmega328P), development build',
+  'uno.dev.open': 'Open the developer test board',
+  'uno.dev.close': 'Close the developer test board',
+  'uno.dev.heading': 'Developer test board: {board}, development build',
   'uno.dev.note':
     'Development only. Runs the blink test program on the board in this browser. Nothing is sent anywhere.',
   'uno.controls': 'Uno run',
@@ -1364,7 +1364,7 @@ export const en = {
   'uno.fault.hex_unavailable':
     'The test program could not be loaded. Reload the page and try again.',
   'uno.fault.hex_malformed_line': 'The program file has a damaged line, so it cannot run.',
-  'uno.fault.hex_bad_checksum': 'The program file failed its checksum, so it cannot run.',
+  'uno.fault.hex_bad_checksum': 'The program file failed its integrity check, so it cannot run.',
   'uno.fault.hex_unsupported_record':
     'The program file has a part this simulator does not support.',
   'uno.fault.hex_out_of_range': 'The program is larger than the board memory.',
@@ -1375,13 +1375,13 @@ export const en = {
   'uno.fault.unknown': 'The board reported a problem. Press Run to try again.',
 
   'uno.fault.mcu_unsupported_analog':
-    'The program reads an analog input the simulator cannot measure here (nothing connected to it, an external AREF reference, or an internal channel). The run was stopped instead of showing a made-up reading.',
+    'The program reads an analog input the simulator cannot measure here (nothing connected to it, an external {aref} reference, or an internal channel). The run was stopped instead of showing a made-up reading.',
   'uno.fault.mcu_unsupported_spi':
-    'The program uses SPI (for example SPI.transfer). The simulator does not model SPI parts yet, so the run was stopped instead of inventing the byte that comes back.',
+    'The program uses {spi} (for example {spiTransfer}). The simulator does not model {spi} parts yet, so the run was stopped instead of inventing the byte that comes back.',
   'uno.fault.mcu_unsupported_input_capture':
-    'The program uses input capture on Timer 1 (ICR1). The simulator does not model it yet, so the run was stopped.',
+    'The program uses input capture on Timer 1 ({icr1}). The simulator does not model it yet, so the run was stopped.',
   'uno.fault.mcu_unsupported_twi_peripheral':
-    'The program makes the Uno an I2C part with its own address (Wire.begin with an address). In the simulator the Uno can only control the I2C bus (Wire.begin() without an address), so the run was stopped.',
+    'The program makes the Uno an {i2c} part with its own address ({wireBegin} with an address). In the simulator the Uno can only control the {i2c} bus ({wireBeginNoAddress} without an address), so the run was stopped.',
   'uno.fault.mcu_unsupported_watchdog':
     'The program turns on the watchdog timer (for example wdt_enable). The simulator does not model the watchdog yet, so it could not restart the board at the right moment. The run was stopped instead.',
   'uno.fault.mcu_unsupported_analog_comparator':

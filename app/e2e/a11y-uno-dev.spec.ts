@@ -150,3 +150,48 @@ test('320 CSS px: the bench reflows without horizontal scroll', async ({ page })
   expect(fits.inner).toBeLessThanOrEqual(0);
   expect(fits.right).toBeLessThanOrEqual(320);
 });
+
+// Phase 7 S1b: a run-stopping fault is an assertive alert (not the polite region), in both languages,
+// and Reset speaks only its own message.
+const FAULT = {
+  en: { text: /damaged line/, reset: 'Reset. The board is at power-on.' },
+  he: { text: /שורה פגומה/, reset: 'בוצע איפוס. הלוח במצב הדלקה ראשוני.' },
+} as const;
+for (const lang of ['en', 'he'] as const) {
+  test(`a fault is announced as an alert, Reset speaks once, ${lang}`, async ({ page }) => {
+    await page.route('**/blink.hex*', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export default "this is not a hex file\\n";',
+      }),
+    );
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await page.evaluate(() => {
+      (window as any).__said = [];
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid=uno-announce]')?.textContent?.trim();
+        if (text) (window as any).__said.push(text);
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('uno-run').focus();
+    await page.keyboard.press('Enter');
+    const status = page.getByTestId('uno-status');
+    await expect(status).toHaveAttribute('role', 'alert', { timeout: 15_000 });
+    await expect(status).toHaveText(FAULT[lang].text);
+    expect(await focused(page)).toBe('uno-run');
+    // The polite region did not repeat the fault.
+    const said: string[] = await page.evaluate(() => (window as any).__said);
+    expect(said.filter((s) => FAULT[lang].text.test(s))).toEqual([]);
+    // Non-fault status is not an alert.
+    const before = said.length;
+    await page.getByTestId('uno-reset').focus();
+    await page.keyboard.press('Enter');
+    await expect(status).not.toHaveAttribute('role', 'alert');
+    await expect(page.getByTestId('uno-announce')).toHaveText(FAULT[lang].reset);
+    const after: string[] = await page.evaluate(() => (window as any).__said);
+    expect(after.slice(before).filter((s, i, a) => s !== a[i - 1])).toEqual([FAULT[lang].reset]);
+  });
+}
