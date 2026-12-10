@@ -266,6 +266,38 @@ const SPRINT10_TYPES = {
     aliases: ['buzzer', 'beeper', 'sounder', 'active buzzer'],
   },
   /**
+   * PLAN-UNO Phase 6 S3 (lesson EX-05, DEC-60(3)): a passive, externally driven piezo transducer,
+   * Same Sky CPT-3095C-300 (datasheet 09/11/2024: 30 nF typ., 30 Vp-p max; red and black leads).
+   * Open at DC; it sounds at the frequency the circuit drives it with (engine parts/piezo.ts).
+   * Deliberately absent from CATALOG_ORDER and the palette until the melody lesson's UI slice.
+   */
+  'component.piezo_passive': {
+    type: 'component.piezo_passive',
+    typeVersion: 1,
+    refPrefix: 'BZ',
+    nameKey: 'component.component.piezo_passive.name',
+    symbol: 'symbol.piezo',
+    terminals: [
+      { id: 'positive', offset: { x: -40, y: 0 }, labelKey: 'terminal.positive' },
+      { id: 'negative', offset: { x: 40, y: 0 }, labelKey: 'terminal.negative' },
+    ],
+    params: [
+      {
+        kind: 'enum',
+        key: 'model',
+        options: [
+          {
+            value: 'model.piezo.same_sky_cpt_3095c_300',
+            labelKey: 'model.piezo.same_sky_cpt_3095c_300',
+          },
+        ],
+        default: 'model.piezo.same_sky_cpt_3095c_300',
+        labelKey: 'param.model',
+      },
+    ],
+    aliases: ['piezo', 'passive buzzer', 'piezo buzzer', 'transducer'],
+  },
+  /**
    * Sprint POT-UNITS (v5): a three-terminal potentiometer, Bourns PTV09A, linear taper (datasheet
    * PTV09.pdf REV. 01/25 p.1: 1 kΩ … 1 MΩ, ±20 %, 0.05 W, 20 VDC; pins 1/3 track ends, 2 wiper).
    * `position` is the wiper's place along the resistive track, 0 % at end A … 100 % at end B

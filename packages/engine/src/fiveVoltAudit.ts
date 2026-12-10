@@ -20,6 +20,7 @@ import { LVC1G_CARDS } from './logic/lvc1g.js';
 import { LVC08A_CARD } from './logic/lvc08a.js';
 import { CEM_1205_IC } from './parts/buzzer.js';
 import { DHT22_DC } from './parts/dht22.js';
+import { PIEZO_CPT_3095C_300 } from './parts/piezo.js';
 import { LCD1602_DC } from './parts/lcd.js';
 import { HC_SR501 } from './parts/pir.js';
 import { SRD_05VDC_SL_C } from './parts/relay.js';
@@ -108,6 +109,17 @@ export const FIVE_VOLT_AUDIT: Readonly<Record<ComponentTypeId, FiveVoltAuditRow>
     check:
       'CEM-1205-IC sounds at 3-6 V; its 5 V curve point (27.6 mA, graph reading) is above the ' +
       'Uno pad 20 mA test condition: driven from a pin it is flagged gpio_source_current.',
+  },
+  'component.piezo_passive': {
+    status: 'passive',
+    model: 'parts/piezo.ts',
+    check:
+      `CPT-3095C-300: open at DC (a ${PIEZO_CPT_3095C_300.capacitanceF[1] * 1e9} nF ` +
+      `capacitance); a pad's 0-5 V square wave is 5 Vp-p, below its ` +
+      `${PIEZO_CPT_3095C_300.maxVpp} Vp-p operating maximum (voltage row, unrated beyond).`,
+    unverified:
+      'the edge charge current C dV/dt (not in the DC solve); loudness at 5 Vp-p (SPL given ' +
+      'only for 10 Vp-p at 2.5 kHz); no DC or absolute voltage limit is published.',
   },
   'component.relay': {
     status: 'valid-5v',

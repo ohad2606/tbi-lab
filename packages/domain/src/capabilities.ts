@@ -209,6 +209,8 @@ export const MODEL_LIMITATIONS: Readonly<Partial<Record<ComponentTypeId, readonl
     'ldr_no_dynamics',
   ],
   'component.buzzer': ['buzzer_curve', 'buzzer_dc'],
+  // PLAN-UNO Phase 6 S3: the passive piezo (open at DC; pitch from the drive, not loudness).
+  'component.piezo_passive': ['piezo_dc_open', 'piezo_pitch_only'],
   'component.relay': ['relay_thresholds', 'relay_no_inductance', 'relay_ideal_contacts'],
   'component.bjt_npn': ['bjt_dc', 'bjt_no_breakdown'],
   'sensor.pir_hc_sr501': ['pir_static'],

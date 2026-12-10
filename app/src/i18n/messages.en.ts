@@ -165,6 +165,8 @@ export const en = {
     'Common cathode 5 mm (Kingbright WP154A4SUREQBFZGC)',
   'model.ldr.senba_gl5528': 'CdS cell 5 mm (GL5528)',
   'model.buzzer.cui_cem_1205_ic': 'Active 5 V, 12 mm (CUI Devices CEM-1205-IC)',
+  'component.component.piezo_passive.name': 'Passive piezo buzzer',
+  'model.piezo.same_sky_cpt_3095c_300': 'Passive piezo, 30 mm (Same Sky CPT-3095C-300)',
   'model.relay.songle_srd_05vdc_sl_c': '5 V coil, SPDT (Songle SRD-05VDC-SL-C)',
   // Sprint 19B (Exploration Foundation L1): single logic gates, TI SN74LVC1G series.
   'component.logic.gate_and.name': 'AND gate',
@@ -2049,6 +2051,10 @@ export const en = {
     'Current follows the datasheet curve within 3–6 V; outside it the result is marked as outside the model.',
   'limitation.buzzer_dc':
     'An active buzzer on DC: whether it sounds is simulated, its tone and loudness are not.',
+  'limitation.piezo_dc_open':
+    'A passive piezo is a capacitance (about 30 nF): it draws no current on a steady voltage. The short charging current at each edge of a tone is not simulated.',
+  'limitation.piezo_pitch_only':
+    'It sounds only while driven with an alternating signal (for example tone()). The pitch shown is the measured frequency of that signal; loudness is not simulated.',
   'limitation.relay_thresholds':
     'Pull-in and drop-out use the guaranteed datasheet limits (3.75 V / 0.5 V), not a particular part.',
   'limitation.relay_no_inductance':

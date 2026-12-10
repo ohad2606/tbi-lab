@@ -142,6 +142,8 @@ export const SCHEMATIC_SYMBOLS: Record<ComponentTypeId, SchematicSymbol> = {
     valueParam: 'capacitance',
   },
   'component.buzzer': { kind: 'two-pin', key: 'buzzer', a: 'positive', b: 'negative' },
+  // PLAN-UNO Phase 6 S3: the buzzer symbol (not in the palette yet; artwork with the lesson UI).
+  'component.piezo_passive': { kind: 'two-pin', key: 'buzzer', a: 'positive', b: 'negative' },
   'component.rgb_led': {
     kind: 'module',
     key: 'module',

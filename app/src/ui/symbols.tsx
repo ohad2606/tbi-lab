@@ -266,6 +266,26 @@ function dip14(state: SymbolState | undefined) {
   );
 }
 
+const BUZZER_SYMBOL: SymbolDef = {
+  bbox: [-40, -22, 40, 6],
+  draw: (state) => (
+    <>
+      <line x1={-40} y1={0} x2={-12} y2={0} />
+      <line x1={12} y1={0} x2={40} y2={0} />
+      <path d="M -12 2 L -12 -4 A 12 12 0 0 1 12 -4 L 12 2 Z" class="symbol-body" />
+      {/* + at the positive lead, as geometry (correct at every rotation). */}
+      <line x1={-30} y1={-8} x2={-22} y2={-8} />
+      <line x1={-26} y1={-12} x2={-26} y2={-4} />
+      {state?.sounding && (
+        <g class="buzz-wave">
+          <path d="M 16 -16 A 8 8 0 0 1 16 -6" />
+          <path d="M 21 -20 A 13 13 0 0 1 21 -2" />
+        </g>
+      )}
+    </>
+  ),
+};
+
 export const SYMBOLS: Record<ComponentTypeId, SymbolDef> = {
   'logic.quad_and': {
     bbox: [-60, -74, 60, 74],
@@ -329,25 +349,9 @@ export const SYMBOLS: Record<ComponentTypeId, SymbolDef> = {
       </>
     ),
   },
-  'component.buzzer': {
-    bbox: [-40, -22, 40, 6],
-    draw: (state) => (
-      <>
-        <line x1={-40} y1={0} x2={-12} y2={0} />
-        <line x1={12} y1={0} x2={40} y2={0} />
-        <path d="M -12 2 L -12 -4 A 12 12 0 0 1 12 -4 L 12 2 Z" class="symbol-body" />
-        {/* + at the positive lead, as geometry (correct at every rotation). */}
-        <line x1={-30} y1={-8} x2={-22} y2={-8} />
-        <line x1={-26} y1={-12} x2={-26} y2={-4} />
-        {state?.sounding && (
-          <g class="buzz-wave">
-            <path d="M 16 -16 A 8 8 0 0 1 16 -6" />
-            <path d="M 21 -20 A 13 13 0 0 1 21 -2" />
-          </g>
-        )}
-      </>
-    ),
-  },
+  'component.buzzer': BUZZER_SYMBOL,
+  // PLAN-UNO Phase 6 S3: not in the palette yet; the buzzer drawing until the lesson's artwork.
+  'component.piezo_passive': BUZZER_SYMBOL,
   'component.bjt_npn': {
     bbox: [-40, -40, 26, 40],
     // NPN: base bar, collector up, emitter down with the arrow pointing out of the emitter.

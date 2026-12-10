@@ -32,6 +32,12 @@ export {
 } from './avr/sessionBench.js';
 export { UnoServoBridge, type ServoSignal, type UnoServoState } from './avr/servoBridge.js';
 export {
+  PIEZO_EDGE_SLACK_CYCLES,
+  UnoPiezoBridge,
+  type PiezoDrive,
+  type UnoPiezoState,
+} from './avr/piezoBridge.js';
+export {
   UnoDistanceSensorBridge,
   type DistanceSensorResponse,
   type SessionScheduledInput,

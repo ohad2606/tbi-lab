@@ -105,7 +105,12 @@ export type ComponentTypeId =
    * Sprint POT-UNITS (v5, additive): a three-terminal linear potentiometer (Bourns PTV09A,
    * linear taper): end A, wiper W, end B.
    */
-  | 'component.potentiometer';
+  | 'component.potentiometer'
+  /**
+   * PLAN-UNO Phase 6 S3 (lesson EX-05, DEC-60(3), additive): a passive (externally driven) piezo
+   * transducer; it sounds at the frequency the circuit drives it with. Not in the palette yet.
+   */
+  | 'component.piezo_passive';
 
 export interface ComponentInstance {
   /** Stable reference designator (`R1`, `PSU1`), unique per project, never reused. */

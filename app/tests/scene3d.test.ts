@@ -80,8 +80,10 @@ describe('3D scene description', () => {
       }
     }
     // Every catalog type has a dedicated model (none falls back to the generic box).
+    // Except the passive piezo (PLAN-UNO Phase 6 S3): not in the palette, no artwork yet.
     for (const type of Object.keys(CATALOG))
-      expect(MODEL_FOR[type as keyof typeof CATALOG]).toBeDefined();
+      if (type !== 'component.piezo_passive')
+        expect(MODEL_FOR[type as keyof typeof CATALOG]).toBeDefined();
   });
 
   it('wires follow the 2D routes, lifted above the plane and coloured by electrical node', () => {

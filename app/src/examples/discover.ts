@@ -50,6 +50,7 @@ const PART_RULES: Record<ComponentTypeId, { categories: ExampleCategory[]; basic
   'component.push_button': { categories: ['switching'], basic: true },
   'component.toggle_switch': { categories: ['switching'], basic: true },
   'component.buzzer': { categories: [], basic: false },
+  'component.piezo_passive': { categories: [], basic: false },
   'component.bjt_npn': { categories: ['switching'], basic: false },
   'component.relay': { categories: ['switching'], basic: false },
   'component.photoresistor': { categories: ['sensors'], basic: false },
