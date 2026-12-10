@@ -24,11 +24,13 @@ import {
   PROGRAM_LIMITS,
   programPathIssue,
   type BuildProfile,
+  UNO_RUNTIME_CAPABILITIES,
 } from '@tbi-lab/domain';
 import { safeList, sizesOf } from './arduino.js';
-import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER } from './avrFeatures.js';
+import { HEX_MAX_FILE_BYTES, hexIssue, HOST_PATH_PREFIXES } from './ihex.js';
+import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER, includedFacilities } from './avrFeatures.js';
 import type { Diagnostic, Severity } from './protocol.js';
-import type { BuildProvider, JobContext, ProviderOutput } from './provider.js';
+import type { ArtifactRule, BuildProvider, JobContext, ProviderOutput } from './provider.js';
 import { LocalToolRunner, type ToolRunner } from './runner.js';
 
 export interface ArduinoAvrProfileRecord {
@@ -53,7 +55,18 @@ export interface ArduinoAvrProviderOptions {
   retainedOutputBytes: number;
   /** Where the tools run; local child processes by default. */
   runner?: ToolRunner;
+  /**
+   * The home as the tools see it (slice 2: `/opt/tbi-arduino-avr` in the build sandbox, whose
+   * runner's own home is the ESP32 one). Default: the runner's home.
+   */
+  viewHome?: string;
 }
+
+/** Where the build sandbox shows the Uno toolchain (bin/ and data/ only, read-only). */
+export const AVR_SANDBOX_HOME = '/opt/tbi-arduino-avr';
+
+/** Diagnostics kept from one failed compile (ops N3); the full text stays in the log. */
+export const MAX_DIAGNOSTICS = 100;
 
 const TOOL_OUTPUT_CAP = 4 * 1024 * 1024;
 const sha256File = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -87,24 +100,54 @@ export class ArduinoAvrProvider implements BuildProvider {
   private readonly data: string;
   private readonly dataReal: string;
   private readonly runner: ToolRunner;
+  private readonly viewHome: string;
+  /**
+   * ops R1/R2: the HEX is published only if it is a well-formed program HEX that fits the
+   * board, holds exactly the reported program bytes and carries no host path (a `__FILE__`
+   * built outside the sandbox names the work root, so such a build is refused, never served).
+   */
+  readonly artifactRule: ArtifactRule;
 
   constructor(private readonly opts: ArduinoAvrProviderOptions) {
     this.runner = opts.runner ?? new LocalToolRunner(opts.home);
+    this.viewHome = opts.viewHome ?? this.runner.home;
     this.profile = opts.profile;
-    // The analysis rules are part of the cache key: a rule change rebuilds (and re-analyses).
+    // The analysis rules and the in-browser runtime's capabilities are part of the cache key: a
+    // change of either rebuilds (and re-analyses).
     this.profileHash = createHash('sha256')
-      .update(canonicalJson({ record: opts.record, analyzer: AVR_FEATURES_ANALYZER }))
+      .update(
+        canonicalJson({
+          record: opts.record,
+          analyzer: AVR_FEATURES_ANALYZER,
+          runtime: UNO_RUNTIME_CAPABILITIES,
+        }),
+      )
       .digest('hex');
     this.data = join(opts.home, 'data');
     this.dataReal = existsSync(this.data) ? realpathSync(this.data) : this.data;
+    const flashBytes = opts.record.limits.flashBytes;
+    const homes = [opts.home, this.dataReal];
+    this.artifactRule = {
+      maxBytes: HEX_MAX_FILE_BYTES,
+      accept: (bytes, out, hostPrefixes) => {
+        const issue = hexIssue(bytes, {
+          flashBytes,
+          ...(out.sizes ? { programBytes: out.sizes.program } : {}),
+          forbidden: [...HOST_PATH_PREFIXES, ...homes, ...hostPrefixes],
+        });
+        // Operator log: the reason only (never a path or the file).
+        if (issue) process.stderr.write(`Uno HEX rejected: ${issue}\n`);
+        return issue === null;
+      },
+    };
   }
 
   private view() {
-    const data = join(this.runner.home, 'data');
+    const data = join(this.viewHome, 'data');
     const gcc = this.opts.record.toolchain.gcc;
     return {
       data,
-      cli: join(this.runner.home, 'bin', 'arduino-cli'),
+      cli: join(this.viewHome, 'bin', 'arduino-cli'),
       nm: join(data, 'packages', 'arduino', 'tools', 'avr-gcc', gcc, 'bin', 'avr-nm'),
     };
   }
@@ -266,7 +309,7 @@ export class ArduinoAvrProvider implements BuildProvider {
         .join('/arduino-data')
         .split(this.dataReal)
         .join('/arduino-data')
-        .split(this.runner.home)
+        .split(this.viewHome)
         .join('/arduino')
         .split(this.opts.home)
         .join('/arduino');
@@ -307,24 +350,45 @@ export class ArduinoAvrProvider implements BuildProvider {
       const names = new Map(
         job.files.map((f) => [join(v('sketch'), ...f.name.split('/')), f.name]),
       );
-      const diagnostics: Diagnostic[] = (result.builder_result?.diagnostics ?? []).map((x) => {
-        const file = x.file ? names.get(x.file) : undefined;
-        const severity = (x.severity ?? 'ERROR').toLowerCase();
-        const where =
-          !file && x.file
-            ? `${scrub(x.file)}${typeof x.line === 'number' ? `:${x.line}` : ''}: `
-            : '';
+      const diagnostics: Diagnostic[] = (result.builder_result?.diagnostics ?? [])
+        .slice(0, MAX_DIAGNOSTICS)
+        .map((x) => {
+          const file = x.file ? names.get(x.file) : undefined;
+          const severity = (x.severity ?? 'ERROR').toLowerCase();
+          const where =
+            !file && x.file
+              ? `${scrub(x.file)}${typeof x.line === 'number' ? `:${x.line}` : ''}: `
+              : '';
+          return {
+            severity: (['error', 'warning', 'note'].includes(severity)
+              ? severity
+              : 'error') as Severity,
+            ...(file ? { file } : {}),
+            ...(file && typeof x.line === 'number' ? { line: x.line } : {}),
+            ...(file && typeof x.column === 'number' ? { column: x.column } : {}),
+            message: where + scrub(firstLine(x.message ?? '')),
+          };
+        });
+      if (diagnostics.length) {
+        // Slice 3: a library the Uno profile does not have (Servo, LiquidCrystal, ...) fails to
+        // compile; the refusal names it first, so the student sees why, not only the compiler.
+        const refused = includedFacilities(
+          job.files.map((f) => f.text),
+          job.files.map((f) => f.name),
+        );
+        const named: Diagnostic[] = refused.map((feature) => ({
+          severity: 'error',
+          code: 'feature_unsupported',
+          feature,
+          message: `Not supported on the Arduino Uno in the simulator yet: ${feature}.`,
+        }));
         return {
-          severity: (['error', 'warning', 'note'].includes(severity)
-            ? severity
-            : 'error') as Severity,
-          ...(file ? { file } : {}),
-          ...(file && typeof x.line === 'number' ? { line: x.line } : {}),
-          ...(file && typeof x.column === 'number' ? { column: x.column } : {}),
-          message: where + scrub(firstLine(x.message ?? '')),
+          ok: false,
+          failure: 'compile_error',
+          diagnostics: [...named, ...diagnostics].slice(0, MAX_DIAGNOSTICS),
+          log,
         };
-      });
-      if (diagnostics.length) return { ok: false, failure: 'compile_error', diagnostics, log };
+      }
       // The linker's own errors name a symbol; anything else unexplained is ours, never guessed.
       const linked = scrub(result.compiler_err ?? '')
         .split('\n')
@@ -364,6 +428,8 @@ export class ArduinoAvrProvider implements BuildProvider {
           .filter(([, type]) => type !== undefined && !/^[WwVv]$/.test(type))
           .map(([name]) => name ?? ''),
         libraries,
+        files: job.files.map((f) => f.name),
+        capabilities: UNO_RUNTIME_CAPABILITIES.capabilities,
       }),
       sizes,
       diagnostics: [],
@@ -396,31 +462,50 @@ function firstLine(text: string): string {
 }
 
 /**
+ * ops R5 kill switch: the Uno build profile is OFF on every host unless this variable is exactly
+ * `1`. It stays off on user-facing hosts until the LGPL question (DEC-53, class A) is answered.
+ */
+export const UNO_BUILD_FLAG = 'TBI_BUILD_UNO';
+
+/** Whether the environment turns the Uno build profile on (exactly `1`; anything else: off). */
+export function unoBuildEnabled(env: NodeJS.ProcessEnv): boolean {
+  return env[UNO_BUILD_FLAG] === '1';
+}
+
+/**
  * The Uno profile at service start: offered only where its home is provisioned and every pin
  * matches. Absent otherwise, with one log line and no path; never an error that stops the
- * service, so the ESP32 profiles are untouched by anything here. Slice 1: not offered with the
- * per-job sandbox yet (its template has no AVR toolchain bind until slice 2).
+ * service, so the ESP32 profiles are untouched by anything here. Slice 2: with the per-job
+ * sandbox, the tools run there and see the home's bin/ and data/ read-only (/opt/tbi-arduino-avr).
  */
 export async function offerArduinoAvr(opts: {
   profile: BuildProfile;
   record: ArduinoAvrProfileRecord;
   home: string;
-  sandboxed: boolean;
+  /**
+   * ops R5 kill switch: whether this host may offer the Uno profile at all (`unoBuildEnabled`).
+   * Off: not offered even where the home is provisioned (one log line).
+   */
+  enabled: boolean;
+  /** The build sandbox's runner (slice 2: the tools run in it, seeing the home read-only). */
+  sandbox?: ToolRunner;
   log?: (line: string) => void;
 }): Promise<ArduinoAvrProvider | null> {
   const log = opts.log ?? ((l: string) => void process.stderr.write(`${l}\n`));
   if (!existsSync(join(opts.home, 'bin', 'arduino-cli'))) return null;
-  if (opts.sandboxed) {
-    log('Arduino Uno profile not offered: the build sandbox has no AVR toolchain yet');
+  if (!opts.enabled) {
+    log(`Arduino Uno profile not offered: off (${UNO_BUILD_FLAG} is not 1)`);
     return null;
   }
-  const provider = new ArduinoAvrProvider({
-    profile: opts.profile,
-    record: opts.record,
-    home: opts.home,
-    retainedOutputBytes: 256 * 1024,
-  });
   try {
+    // ops N1: a constructor failure (e.g. an unreadable home) is a profile not offered too.
+    const provider = new ArduinoAvrProvider({
+      profile: opts.profile,
+      record: opts.record,
+      home: opts.home,
+      retainedOutputBytes: 256 * 1024,
+      ...(opts.sandbox ? { runner: opts.sandbox, viewHome: AVR_SANDBOX_HOME } : {}),
+    });
     await provider.verifyToolchain();
     return provider;
   } catch (e) {
