@@ -77,7 +77,14 @@ describe('Uno table: refused facilities, by symbol (LTO may drop the token path,
   it('the Timer0 and USART vectors of the core are not interrupts', () => {
     // v4: the USART handlers are the core's when its Serial object is linked (USART_TX, 20, is
     // never the core's: avr-features-s4).
-    const syms = ['__vector_16', '__vector_18', '__vector_19', 'Serial', 'main'];
+    const syms = [
+      '__vector_16',
+      '__vector_18',
+      '__vector_19',
+      'Serial',
+      '_ZTV14HardwareSerial',
+      'main',
+    ];
     expect(analyse(wrap(''), { symbols: syms, caps: CAPS }).unsupported).toEqual([]);
   });
 });
@@ -114,7 +121,15 @@ describe('Uno table: facilities the in-browser runtime runs', () => {
   const sketch =
     '#include <Arduino.h>\nvoid setup() { pinMode(2, INPUT_PULLUP); analogReference(DEFAULT); Serial.begin(9600); }\n' +
     'void loop() { int v = analogRead(A0); analogWrite(9, v / 4); Serial.println(millis()); delay(10); }\n';
-  const symbols = ['analogRead', 'analogWrite', 'main', '__vector_16', '__vector_18', 'Serial'];
+  const symbols = [
+    'analogRead',
+    'analogWrite',
+    'main',
+    '__vector_16',
+    '__vector_18',
+    'Serial',
+    '_ZTV14HardwareSerial',
+  ];
 
   it('with the capability list: supported and required, nothing refused', () => {
     const r = analyse(sketch, { symbols, caps: CAPS });
