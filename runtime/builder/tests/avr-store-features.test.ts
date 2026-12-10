@@ -19,10 +19,17 @@ const report = (src: string, symbols: string[] = [], libraries: string[] = []) =
 
 describe('Uno feature analysis (only digital I/O, serial and timing pass)', () => {
   it('blink with serial and timing passes', () => {
-    // v4: the core's USART handlers come with its Serial object (a real blink ELF has both).
-    expect(report(blink, ['__vector_16', '__vector_18', '__vector_19', 'Serial', 'main'])).toEqual(
-      [],
-    );
+    // v5: the core's USART handlers come with its Serial object and vtable (a real ELF has all).
+    expect(
+      report(blink, [
+        '__vector_16',
+        '__vector_18',
+        '__vector_19',
+        'Serial',
+        '_ZTV14HardwareSerial',
+        'main',
+      ]),
+    ).toEqual([]);
   });
 
   it.each([

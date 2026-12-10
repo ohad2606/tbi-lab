@@ -336,6 +336,35 @@ export class BuildService {
   }
 
   /**
+   * PLAN-UNO Phase 3 s5 (ops C15-C17): the bytes of a browser-run artifact (the Uno HEX) for its
+   * holder, read and checked again now. `not_found` is every case that must look like "unknown":
+   * no recorded browser profile (ESP32 builds, R1 reference images, prebuilt uploads, manifests
+   * without a profile), no grant of this principal (own or global), or a profile this process
+   * does not offer with a download check. `invalid`: the stored file failed the re-check (no-follow
+   * regular file within the size cap, recorded size, sha256 == name, the profile's HEX rule); the
+   * HTTP answer is the same 404. The caller owns the switch, the budget and the log line.
+   */
+  async downloadArtifact(
+    principal: Principal,
+    sha: string,
+  ): Promise<{ ok: true; bytes: Buffer } | { ok: false; reason: 'not_found' | 'invalid' }> {
+    const profile = this.store.profileOf(sha);
+    if (artifactUse(profile) !== 'browser') return { ok: false, reason: 'not_found' };
+    if (!this.access.grants.canUse(principal, sha)) return { ok: false, reason: 'not_found' };
+    const rule = this.providers.get(profile!)?.artifactRule;
+    if (!rule?.recheck) return { ok: false, reason: 'not_found' };
+    const bytes = await this.store.readVerified(sha, rule.maxBytes);
+    const program = this.access.grants.buildsOf(principal, sha).find((b) => b.sizes)
+      ?.sizes?.program;
+    if (!bytes || !rule.recheck(bytes, [this.workRoot], program))
+      return { ok: false, reason: 'invalid' };
+    // A download is a use: the holder's grant and the blob stay fresh for retention and LRU.
+    this.access.grants.touchFor(principal, sha);
+    this.store.used(sha);
+    return { ok: true, bytes };
+  }
+
+  /**
    * An Advanced prebuilt image: stored once, granted to its uploader only, under the same policy
    * as built firmware — capability, upload rate, storage quota, host resources.
    */

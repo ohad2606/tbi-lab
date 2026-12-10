@@ -71,4 +71,10 @@ export interface ArtifactRule {
   maxBytes: number;
   /** Whether the bytes are a publishable artifact for this build; `hostPrefixes`: paths never inside one. */
   accept(bytes: Buffer, out: ProviderOutput, hostPrefixes: readonly string[]): boolean;
+  /**
+   * PLAN-UNO Phase 3 s5 (ops C17): whether stored bytes, read again for a download, are still a
+   * valid artifact of this profile (`programBytes`: the size the build reported, when known).
+   * Absent: the profile's artifacts are never downloadable.
+   */
+  recheck?(bytes: Buffer, hostPrefixes: readonly string[], programBytes?: number): boolean;
 }

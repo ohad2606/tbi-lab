@@ -115,6 +115,24 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
     expect(all).not.toContain(HOME);
   });
 
+  // s5 (ops C20): the USART handlers pass only with the core's Serial object AND its vtable in the
+  // final ELF, so a Serial.print sketch passing proves `_ZTV14HardwareSerial` survives LTO.
+  it('C20: a Serial.print sketch still links Serial and _ZTV14HardwareSerial after LTO', async () => {
+    const { out } = await build(
+      'void setup() { Serial.begin(9600); }\nvoid loop() { Serial.print(millis()); delay(100); }\n',
+    );
+    expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
+    expect(out.features?.unsupported).toEqual([]);
+  });
+
+  it("C20: the sketch's own USART handler is refused or fails to link, never passes", async () => {
+    const { out } = await build(
+      'ISR(USART_RX_vect) { }\nvoid setup() { Serial.begin(9600); }\nvoid loop() { Serial.print(1); }\n',
+    );
+    if (out.ok) expect(out.features?.unsupported).toContain('interrupt_peripheral');
+    else expect(out.failure).toBe('compile_error');
+  });
+
   // Slice 3: the feature table on real builds (LTO may inline a call; the report must still name
   // the facility). One small sketch per facility group.
   it('slice 3: pull-up, analogRead and analogWrite run (required capabilities), nothing refused', async () => {

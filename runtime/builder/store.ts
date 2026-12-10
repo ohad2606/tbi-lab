@@ -31,6 +31,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
 import { chmod, readFile, rename, rm, stat, writeFile, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readSandboxFile } from '../harness/sandboxFile.js';
 import type { ArtifactInfo } from './protocol.js';
 
 export interface Manifest {
@@ -141,6 +142,26 @@ export class ArtifactStore {
     if (!SHA.test(sha)) return undefined;
     const m = this.manifests.get(sha);
     return m?.profile && this.exists(sha) ? m.profile : undefined;
+  }
+
+  /**
+   * PLAN-UNO Phase 3 s5 (ops C17): the bytes of a managed artifact read again for a download,
+   * or null. Every read: no-follow open of a regular file of at most `maxBytes`, the size its
+   * manifest recorded, and a sha256 equal to its name (a truncated, tampered or swapped file is
+   * null, never partial bytes).
+   */
+  async readVerified(sha: string, maxBytes: number): Promise<Buffer | null> {
+    if (!SHA.test(sha)) return null;
+    const m = this.manifests.get(sha);
+    if (!m) return null;
+    let bytes: Buffer;
+    try {
+      bytes = await readSandboxFile(this.opts.dir, `${sha}.bin`, { maxBytes });
+    } catch {
+      return null;
+    }
+    if (bytes.length !== m.bytes) return null;
+    return createHash('sha256').update(bytes).digest('hex') === sha ? bytes : null;
   }
 
   /**
