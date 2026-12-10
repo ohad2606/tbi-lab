@@ -26,6 +26,7 @@
 import type { Device, Indexer, StampOptions, StampTarget, TerminalCurrent } from './devices.js';
 import { GROUND_NAMES } from './devices.js';
 import { boardDef } from '@tbi-lab/domain';
+import { padModelForBoard, type PadModel } from './padModel.js';
 
 /**
  * PLAN-UNO Phase 2: the datasheet facts come from the board registry (packages/domain
@@ -33,6 +34,11 @@ import { boardDef } from '@tbi-lab/domain';
  * ESP32 golden suite (tests/esp32-golden.test.ts) proves the results bit-identical.
  */
 const ESP32 = boardDef('board.esp32_devkitc_wroom32');
+/**
+ * PLAN-UNO Phase 2 slice 2: the ESP32 pad model, built by the same factory as every other board
+ * (padModel.ts). The derived constants below are read from it; the golden suite proves them unchanged.
+ */
+export const ESP32_PAD: PadModel = padModelForBoard('board.esp32_devkitc_wroom32');
 
 export const VDD_V = ESP32.vddV;
 
@@ -67,7 +73,7 @@ export const V_PIN_MIN_V = ESP32.padRangeV.min;
  * it is recorded in the Sprint 0 backlog. The model is a linear approximation of a MOSFET
  * driver, valid near the operating points above and increasingly optimistic far from them.
  */
-export const R_DRIVE_HIGH_OHM = (VDD_V - 2.64) / 0.04;
+export const R_DRIVE_HIGH_OHM = ESP32_PAD.rDriveHighOhm; // (VDD_V - 2.64) / 0.04
 
 /**
  * The datasheet drive characteristics (ESP32 Series Datasheet v5.3, Table 5-3 "DC
@@ -88,7 +94,7 @@ export const typicalSourceA = (gpio: number) =>
   SDIO_DOMAIN_GPIOS.has(gpio) ? I_OH_SDIO_A : I_OH_A;
 /** Table 5-1 absolute maximum: cumulative IO output current, 1200 mA. */
 export const I_OUTPUT_CUMULATIVE_MAX_A = 1.2;
-export const R_DRIVE_LOW_OHM = 0.495 / 0.028;
+export const R_DRIVE_LOW_OHM = ESP32_PAD.rDriveLowOhm; // 0.495 / 0.028
 
 /**
  * The characterized output points (Table 5-3): HIGH holds V_OH >= 2.64 V while sourcing I_OH;
@@ -100,24 +106,28 @@ export const R_DRIVE_LOW_OHM = 0.495 / 0.028;
  * never as a measured value.
  */
 export const V_OH_CHAR_V = ESP32.logic.vohV;
-export const V_OL_CHAR_V = 0.495;
+export const V_OL_CHAR_V = ESP32_PAD.volCharV; // 0.495
 
 /** Whether a driven pad operates beyond its characterized point (P2). Inputs: never. */
-export function outsideCharacterizedRegion(mode: PinMode, voltageV: number): boolean {
-  if (mode === 'output-high') return voltageV < V_OH_CHAR_V;
-  if (mode === 'output-low') return voltageV > V_OL_CHAR_V;
+export function outsideCharacterizedRegion(
+  mode: PinMode,
+  voltageV: number,
+  pad: PadModel = ESP32_PAD,
+): boolean {
+  if (mode === 'output-high') return voltageV < pad.vohCharV;
+  if (mode === 'output-low') return voltageV > pad.volCharV;
   return false;
 }
 
 /** Internal pull-up / pull-down resistance, datasheet typical. */
-export const R_PULL_OHM = ESP32.pull.modelOhm;
+export const R_PULL_OHM = ESP32_PAD.rPullOhm;
 
 /**
  * Input leakage conductance. The datasheet bounds input current at 50 nA; modelled as a
  * linear leakage to ground so a floating input node always has a DC path and the nodal
  * matrix stays non-singular. G = 50 nA / 3.3 V = 1.515e-8 S (66 Mohm).
  */
-export const G_INPUT_LEAKAGE_S = 50e-9 / VDD_V;
+export const G_INPUT_LEAKAGE_S = ESP32_PAD.gLeakS; // 50e-9 / VDD_V
 
 export type PinMode = 'output-high' | 'output-low' | 'input' | 'input-pullup' | 'input-pulldown';
 
@@ -148,9 +158,13 @@ export function interpretDigitalInput(voltageV: number, previous: DigitalLevel):
  *   I = V_drive * G  injected into the pin node
  * Input modes present the datasheet leakage conductance, plus the internal pull resistor
  * when one is enabled.
+ *
+ * PLAN-UNO Phase 2: the pad's electrical facts come from a PadModel (default: the classic ESP32,
+ * so every existing caller is unchanged). A pull the board does not have in hardware (the
+ * ATmega328P has no pull-down) is refused with an error, never approximated.
  */
 export class GpioPin implements Device {
-  readonly kind = 'esp32-gpio-pin';
+  readonly kind: string;
   readonly hasBranch = false;
   readonly limitingActive = false;
   private ip = -1;
@@ -160,8 +174,16 @@ export class GpioPin implements Device {
     readonly id: string,
     private readonly node: string,
     mode: PinMode = 'input',
+    readonly pad: PadModel = ESP32_PAD,
   ) {
-    this.mode = mode;
+    this.kind = pad === ESP32_PAD ? 'esp32-gpio-pin' : 'mcu-gpio-pin';
+    this.mode = this.checked(mode);
+  }
+
+  private checked(mode: PinMode): PinMode {
+    if (mode === 'input-pulldown' && !this.pad.pullDown)
+      throw new Error(`${this.pad.board} has no internal pull-down (pad ${this.id})`);
+    return mode;
   }
 
   nodeNames(): string[] {
@@ -176,7 +198,7 @@ export class GpioPin implements Device {
   }
 
   setMode(mode: PinMode): void {
-    this.mode = mode;
+    this.mode = this.checked(mode);
   }
   getMode(): PinMode {
     return this.mode;
@@ -184,26 +206,27 @@ export class GpioPin implements Device {
 
   /** Norton equivalent of the pin: conductance to ground and current injected into the node. */
   private norton(): { conductanceS: number; injectedA: number } {
+    const p = this.pad;
     switch (this.mode) {
       case 'output-high': {
-        const g = 1 / R_DRIVE_HIGH_OHM;
-        return { conductanceS: g, injectedA: VDD_V * g };
+        const g = 1 / p.rDriveHighOhm;
+        return { conductanceS: g, injectedA: p.vddV * g };
       }
       case 'output-low': {
-        const g = 1 / R_DRIVE_LOW_OHM;
+        const g = 1 / p.rDriveLowOhm;
         return { conductanceS: g, injectedA: 0 };
       }
       case 'input-pullup': {
-        const g = G_INPUT_LEAKAGE_S + 1 / R_PULL_OHM;
-        return { conductanceS: g, injectedA: VDD_V / R_PULL_OHM };
+        const g = p.gLeakS + 1 / p.rPullOhm;
+        return { conductanceS: g, injectedA: p.vddV / p.rPullOhm };
       }
       case 'input-pulldown': {
-        const g = G_INPUT_LEAKAGE_S + 1 / R_PULL_OHM;
+        const g = p.gLeakS + 1 / p.rPullOhm;
         return { conductanceS: g, injectedA: 0 };
       }
       case 'input':
       default:
-        return { conductanceS: G_INPUT_LEAKAGE_S, injectedA: 0 };
+        return { conductanceS: p.gLeakS, injectedA: 0 };
     }
   }
 

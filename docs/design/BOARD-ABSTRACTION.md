@@ -1,6 +1,17 @@
 # Board abstraction and 5 V logic (PLAN-UNO Phase 2, stream B)
 
-Status: slice 1 implemented (golden suite, `BoardDef` + registry, ESP32 only). Slices 2–4 planned below.
+Status: slices 1–2 implemented (golden suite; `BoardDef` + registry; Uno BoardDef; pad-model factory). Slices 3–4 planned below.
+
+Slice 2 as built (differs from the plan below where noted):
+- Uno values read from Microchip DS40002061B (Table 30-1, TA = 85 °C rows; §30.1 absolute maxima), the Arduino
+  UNO R3 manual A000066 and the AVR core 1.8.8 `pins_arduino.h`; hashes and sections in `boardDef.ts`. The chords
+  are 40 Ω high / 45 Ω low (V_OH 4.2 V and V_OL 0.9 V at 20 mA). UNVERIFIED: pull-up model value 35 kΩ (midpoint of
+  the published 20–50 kΩ; no typical is published).
+- `BoardId` = catalog boards + `board.arduino_uno_r3`. The schema literal waits for the Uno UI (it would need catalog,
+  palette, schematic and 3D entries); `BOARDS_NOT_IN_CATALOG` lists it and the registry test enforces that.
+- `padModelFor(def)` / `padModelForBoard(id)` in `packages/engine/src/padModel.ts`; `GpioPin(id, node, mode, pad = ESP32_PAD)`;
+  a pull the board lacks (Uno pull-down) throws. `classifyPadInput(v, logic)` returns 0 / 1 / 'undefined'.
+- Not done yet (moved to slice 3/4): `McuPinAttachment.board` in `session.ts`, per-board ratings in `ratings.ts`.
 Owner: stream B. Plan: PLAN-UNO (internal plan of record) §2 row 2, "Where the bridge lives today", §5 risk 4.
 
 ## Goal and rule
