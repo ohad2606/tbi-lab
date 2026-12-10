@@ -17,7 +17,15 @@ export function parseSignOutUrl(value: unknown): string | null {
   return /^https?:\/\/[^\s]+$/i.test(url) ? url : null;
 }
 
-export const SIGN_OUT_URL = parseSignOutUrl(import.meta.env.VITE_SIGN_OUT_URL);
+/*
+ * Phase 8 S1: in the anonymous (public) build every server-backed deployment feature is off, whatever
+ * else is set (the build script also refuses any other VITE_* value): no sign-out, no problem report,
+ * no administration. Literal tests so the bundler drops what they guard.
+ */
+export const SIGN_OUT_URL =
+  import.meta.env.VITE_ACCESS_MODE === 'anonymous'
+    ? null
+    : parseSignOutUrl(import.meta.env.VITE_SIGN_OUT_URL);
 
 /**
  * A preview deployment's name (e.g. "Sprint 9"), or null for a regular deployment. A preview
@@ -86,7 +94,10 @@ export function parseEnabled(value: unknown): boolean {
   return typeof value === 'string' && value.trim() === '1';
 }
 
-export const PROBLEM_REPORTS = parseEnabled(import.meta.env.VITE_PROBLEM_REPORTS);
+export const PROBLEM_REPORTS =
+  import.meta.env.VITE_ACCESS_MODE === 'anonymous'
+    ? false
+    : parseEnabled(import.meta.env.VITE_PROBLEM_REPORTS);
 
 /**
  * 2026-10-29: the deployment environment (environment.ts). DEV-Lab builds say so on every screen;
@@ -119,4 +130,7 @@ export function parseAdminUi(value: unknown): AdminUiMode {
   return v === 'full' ? 'full' : v === 'reports' ? 'reports' : 'off';
 }
 
-export const ADMIN_UI: AdminUiMode = parseAdminUi(import.meta.env.VITE_ADMIN_UI);
+export const ADMIN_UI: AdminUiMode =
+  import.meta.env.VITE_ACCESS_MODE === 'anonymous'
+    ? 'off'
+    : parseAdminUi(import.meta.env.VITE_ADMIN_UI);

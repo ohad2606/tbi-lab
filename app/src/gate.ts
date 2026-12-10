@@ -49,13 +49,29 @@ export function onSignedOut(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
-/** fetch for background requests: never starts a login; a 401 reports "signed out". */
+/**
+ * Phase 8 S1: thrown by gateFetch in the anonymous (public) build. Nothing there talks to our
+ * servers, so every caller that reaches gateFetch is refused here, before any request exists.
+ */
+export class AnonymousBlockedError extends Error {
+  constructor() {
+    super('anonymous mode: requests to the server are not allowed');
+    this.name = 'AnonymousBlockedError';
+  }
+}
+
+/**
+ * fetch for background requests: never starts a login; a 401 reports "signed out". In the anonymous
+ * build it rejects BEFORE `fetch` is reached (fail closed: a caller missed in review sends nothing).
+ */
 export async function gateFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
   accept?: string,
   fetchFn: typeof fetch = (...a) => fetch(...a),
 ): Promise<Response> {
+  // Literal test (not an imported constant) so the bundler folds it, as for VITE_TBI_ENV.
+  if (import.meta.env.VITE_ACCESS_MODE === 'anonymous') throw new AnonymousBlockedError();
   const res = await fetchFn(input, withGateAccept(init, accept));
   if (res.status === 401) reportSignedOut();
   return res;

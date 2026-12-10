@@ -7,6 +7,7 @@
     "TZ": "UTC"
   },
   "vite": {
+    "VITE_ACCESS_MODE": null,
     "VITE_ADMIN_UI": "reports",
     "VITE_BUILD_BASE": "/build",
     "VITE_FEEDBACK_URL": null,

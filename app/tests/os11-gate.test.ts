@@ -95,6 +95,7 @@ describe('no background request bypasses the gate helper', () => {
     const offenders = files(root).filter(
       (f) =>
         !f.endsWith('/gate.ts') &&
+        !f.endsWith('/scene3d/assets/library.ts') && // reviewed: plain fetch of the bundled glb only (isBundledAsset)
         /(^|[^.\w])fetch\(/m.test(
           readFileSync(f, 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''),
         ),
