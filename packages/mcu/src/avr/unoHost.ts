@@ -58,8 +58,19 @@ const OUTPUT_LEVEL: Record<PadDrive, 0 | 1 | null> = {
  * cycles late; the real chip's compare outputs are exact. Measured on the `pwm_out` fixture: 0 or
  * 1 cycle late. 8 cycles = 500 ns is the allowance for longer instructions and interrupt entry
  * [estimate, not a proven bound: a larger lateness shows as a withdrawn and re-reported waveform].
+ * It must stay below one step of `analogWrite` on D5/D6 (one Timer 0 count = 64 cycles).
  */
 const PWM_STAMP_SLACK_CYCLES = 8;
+/**
+ * Edges that code writes from an interrupt routine (`tone` on Timer 2, Servo on Timer 1) start
+ * late by however long another interrupt (Timer 0's `millis` tick, Serial) keeps theirs waiting;
+ * on the real chip too. Measured on the `tone_out` fixture (2026-12-10, virtual time): periods
+ * within -10/+12 cycles of nominal at 440 Hz, and single periods off by -62, -40 and +40 cycles
+ * at 1000 Hz (Timer 0's overflow routine in the way). 128 cycles = 8 us is twice the largest
+ * measured lateness, so a second interrupt in a row still fits [estimate, not a proven bound].
+ * Reported as the waveform's `toleranceNs` for such pads.
+ */
+const CODE_STAMP_SLACK_CYCLES = 128;
 
 const DRIVE: Record<AvrPinState, PadDrive> = {
   low: 'output-low',
@@ -94,6 +105,10 @@ export class UnoHost implements McuHost {
   private readonly analog: ({ volts: number; sourceOhm: number } | undefined)[] = [];
   /** Set by the core when the program asked for something that is not modelled. */
   private unsupported: AvrUnsupported | null = null;
+  /** Pads whose last edge came from a timer's compare output (exact stamps). */
+  private readonly timerPads = new Set<PadId>();
+  private readonly slackOf = (pad: PadId): number =>
+    this.timerPads.has(pad) ? PWM_STAMP_SLACK_CYCLES : CODE_STAMP_SLACK_CYCLES;
   /** Ticks are core cycles; a new core (load) starts with no pad driven, so no state carries over. */
   private readonly pwm = new PwmWatch(
     (pad, wave, cycle) =>
@@ -102,11 +117,11 @@ export class UnoHost implements McuHost {
         wave: wave && {
           periodNs: wave.periodTicks * NS_PER_CYCLE,
           highNs: wave.highTicks * NS_PER_CYCLE,
-          toleranceNs: PWM_STAMP_SLACK_CYCLES * NS_PER_CYCLE,
+          toleranceNs: this.slackOf(pad) * NS_PER_CYCLE,
         },
         timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
       }),
-    PWM_STAMP_SLACK_CYCLES,
+    this.slackOf,
   );
 
   constructor(
@@ -291,6 +306,8 @@ export class UnoHost implements McuHost {
     const drive = DRIVE[change.state];
     if (drive === 'input') this.driven.delete(pad);
     else this.driven.set(pad, drive);
+    if (change.timer) this.timerPads.add(pad);
+    else this.timerPads.delete(pad);
     const timeNs = (change.cycle - this.cycleOrigin) * NS_PER_CYCLE;
     this.events.onPad({ pad, drive, timeNs });
     this.pwm.edge(pad, OUTPUT_LEVEL[drive], change.cycle);
