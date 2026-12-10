@@ -192,7 +192,8 @@ describe('C20 follow-up: vector names built from pieces', () => {
         analyzeAvrFeatures({ sources: [src], symbols: [], libraries: [] });
         const ms = performance.now() - t;
         console.log(`timing 1MB ${label}: ${ms.toFixed(1)} ms`);
-        expect(ms).toBeLessThan(1000);
+        // 3000 ms: linear scans take 0.1–0.5 s here even under load; quadratic ones take tens of seconds.
+        expect(ms).toBeLessThan(3000);
       });
     }
   });
