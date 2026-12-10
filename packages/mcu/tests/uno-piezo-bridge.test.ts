@@ -214,6 +214,53 @@ describe('passive piezo on the Uno Worker', () => {
   });
 });
 
+describe('passive piezo between two driven pads (D8 and D9, antiphase)', () => {
+  it('the pitch is the drive frequency and the swing across it is about 2 x 5 V', () => {
+    let doc: ProjectDocument = createProject({
+      projectId: 'prj_piezo2',
+      deviceId: 'd',
+      name: 'Piezo2',
+      appVersion: '0',
+    });
+    const r = addComponent(doc, 'component.piezo_passive', { x: 200, y: 400 });
+    if (!r.ok) throw new Error(r.error);
+    doc = r.doc;
+    const w = addWire(
+      doc,
+      { kind: 'terminal', component: 'PSU1', terminal: 'negative' },
+      { kind: 'terminal', component: 'GND1', terminal: 'ref' },
+    );
+    if (!w.ok) throw new Error(w.error);
+    const off = setParam(w.doc, 'PSU1', 'outputEnabled', false);
+    if (!off.ok) throw new Error(off.error);
+    const bench = new SessionBench({
+      board: UNO_BOARD_ID,
+      snapshot: createSnapshot(off.doc),
+      pins: [
+        { gpio: 8, component: r.id, terminal: 'positive' },
+        { gpio: 9, component: r.id, terminal: 'negative' },
+      ],
+    });
+    // One port write (PB0, PB1 together) is two pad events at the same cycle, solved in turn:
+    // the first leaves both pads at one level for a moment (0 V across), the second completes it.
+    const half = 142 * 128 * CYCLE_NS; // the core's 440.14 Hz
+    let t = 0;
+    for (let i = 0; i < 12; i++, t += half) {
+      const d8High = i % 2 === 0;
+      bench.setDrive('D8', d8High ? 'output-high' : 'output-low');
+      bench.solve(t);
+      bench.setDrive('D9', d8High ? 'output-low' : 'output-high');
+      bench.solve(t);
+    }
+    const st = bench.piezoStates(t - 1).find((s) => s.id === r.id)!;
+    expect(st).toMatchObject({ drive: 'tone', sounding: true });
+    expect(st.frequencyHz).toBeCloseTo(1e9 / (2 * half), 6);
+    // +V_OH to -V_OH across the piezo (no load at DC: the pads sit at the rails).
+    expect(st.amplitudeVpp!).toBeGreaterThan(2 * 4.9);
+    expect(st.amplitudeVpp!).toBeLessThanOrEqual(10 + 1e-9);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // Synthetic edges: the bridge alone, fed solved terminal potentials at chosen virtual times.
 
@@ -312,6 +359,44 @@ describe('piezo bridge with synthetic edges', () => {
     square(0, 800_000, 4); // 10 Hz
     expect(state()).toMatchObject({ drive: 'tone', sounding: false });
     expect(state().frequencyHz).toBeCloseTo(10, 9);
+  });
+
+  // Follow-ups of #268 (QA gaps).
+  it('a 25 % duty drive (440 Hz) is the same pitch: the period is rise to rise', () => {
+    const { at, state } = bridge();
+    const period = 2 * 142 * 128 * CYCLE_NS; // the core's 440.14 Hz
+    for (let i = 0; i < 6; i++) {
+      at(1 * MS + i * period, 5);
+      at(1 * MS + i * period + period / 4, 0);
+    }
+    expect(state()).toMatchObject({ drive: 'tone', sounding: true });
+    expect(state().frequencyHz).toBeCloseTo(1e9 / period, 6);
+    expect(state().toleranceHz).toBeCloseTo(((1e9 / period) * SLACK_NS) / (period - SLACK_NS), 9);
+    expect(state().amplitudeVpp).toBeCloseTo(5, 9);
+  });
+
+  it('above 20 kHz: measured, not claimed to sound; toleranceHz stays finite', () => {
+    // 25 kHz (half period 320 cycles): f d / (T - d) = 25 kHz x 8 us / 32 us = 6.25 kHz.
+    const a = bridge();
+    a.square(0, 320, 4);
+    expect(a.state()).toMatchObject({ drive: 'tone', sounding: false });
+    expect(a.state().frequencyHz).toBeCloseTo(25_000, 6);
+    expect(a.state().toleranceHz).toBeCloseTo(6250, 6);
+    // 200 kHz (half period 40 cycles, T = 5 us < d = 8 us): the allowance bounds nothing from
+    // above, so the bound is the core's: a pad changes at most once per cycle, f <= 8 MHz.
+    const b = bridge();
+    b.square(0, 40, 4);
+    expect(b.state()).toMatchObject({ drive: 'tone', sounding: false });
+    expect(b.state().frequencyHz).toBeCloseTo(200_000, 6);
+    expect(b.state().toleranceHz).toBeCloseTo(8e6 - 200_000, 6);
+    // At exactly T = d + 2 cycles (130 cycles) both bounds meet; never Infinity or negative.
+    for (const half of [64, 65, 66, 1, 2]) {
+      const c = bridge();
+      c.square(0, half, 4);
+      const tol = c.state().toleranceHz!;
+      expect(Number.isFinite(tol), `half ${half}`).toBe(true);
+      expect(tol, `half ${half}`).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('refuses time that runs backwards', () => {
