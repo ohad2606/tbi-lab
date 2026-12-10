@@ -139,6 +139,13 @@ export class ArduinoAvrProvider implements BuildProvider {
         if (issue) process.stderr.write(`Uno HEX rejected: ${issue}\n`);
         return issue === null;
       },
+      // s5 (ops C17): the same rule at every download (the caller logs; nothing here does).
+      recheck: (bytes, hostPrefixes, programBytes) =>
+        hexIssue(bytes, {
+          flashBytes,
+          ...(programBytes !== undefined ? { programBytes } : {}),
+          forbidden: [...HOST_PATH_PREFIXES, ...homes, ...hostPrefixes],
+        }) === null,
     };
   }
 
