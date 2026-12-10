@@ -262,8 +262,8 @@ export const BOARDS: Readonly<Record<BoardId, BoardDef>> = {
   'board.arduino_uno_r3': ARDUINO_UNO_R3_BOARD,
 };
 
-/** Boards defined as data before their catalog entry exists (UI in PLAN-UNO Phase 7). */
-export const BOARDS_NOT_IN_CATALOG: readonly BoardId[] = ['board.arduino_uno_r3'];
+/** Boards defined as data before their catalog entry exists (none since Phase 7 S2a: the Uno is a catalog type, only its palette entry waits). */
+export const BOARDS_NOT_IN_CATALOG: readonly BoardId[] = [];
 
 export function isBoardId(type: string): type is BoardId {
   return Object.hasOwn(BOARDS, type);

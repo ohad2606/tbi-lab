@@ -10,6 +10,7 @@
  */
 
 import {
+  ARDUINO_UNO_R3_BOARD,
   ESP32_DEVKITC_WROOM32,
   boardTerminalId,
   type ComponentInstance,
@@ -382,6 +383,21 @@ export const SCHEMATIC_SYMBOLS: Record<ComponentTypeId, SchematicSymbol> = {
     key: 'module',
     pins: ESP32_PINS,
     partName: 'ESP32-DevKitC',
+    glyph: 'mcu',
+  },
+  // S2a placeholder (no artwork yet): left = analog pins and GND, right = digital pins.
+  'board.arduino_uno_r3': {
+    kind: 'module',
+    key: 'module',
+    pins: ARDUINO_UNO_R3_BOARD.pins
+      .map((pin, i): ModulePin => ({
+        terminal: pin.terminal,
+        name: pin.label,
+        side: pin.analogIn ? 'left' : 'right',
+        order: pin.analogIn ? i - 14 : i,
+      }))
+      .concat([{ terminal: 'gnd', name: 'GND', side: 'left', order: 6 }]),
+    partName: 'Arduino Uno R3',
     glyph: 'mcu',
   },
 };

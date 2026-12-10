@@ -64,6 +64,13 @@ export const FIVE_VOLT_AUDIT: Readonly<Record<ComponentTypeId, FiveVoltAuditRow>
       'pads 3.3 V, range -0.3 ... 3.6 V (not 5 V tolerant): gpio_input_overvoltage / ' +
       'gpio_output_overvoltage (ratings.ts), unchanged.',
   },
+  'board.arduino_uno_r3': {
+    status: 'not-a-part',
+    model: 'domain boards/boardDef.ts',
+    check:
+      'pads 5 V, range -0.5 ... 5.5 V (VCC + 0.5 V): the Uno session bench takes the board out ' +
+      'of the snapshot; its pad limits are the BoardDef (ratings.ts), not a part model.',
+  },
   'component.resistor': {
     status: 'passive',
     model: 'resistorRating.ts',

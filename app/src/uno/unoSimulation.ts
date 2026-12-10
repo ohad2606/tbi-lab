@@ -12,7 +12,9 @@
  * Reset on a running board restarts it in place; on a stopped board it only clears the LED. The Worker is reused
  * (20 Run/Reset cycles = 1 Worker); it is terminated on dispose and after a crash or timeout.
  */
-import type { UnoWorkerMessage, UnoWorkerRequest } from '@tbi-lab/mcu';
+import type { ProjectDocument } from '@tbi-lab/domain';
+import type { UnoCircuit, UnoWorkerMessage, UnoWorkerRequest } from '@tbi-lab/mcu';
+import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
 export interface UnoWorkerLike {
   postMessage(message: UnoWorkerRequest): void;
@@ -134,10 +136,21 @@ export class UnoSimulation {
     }
   }
 
-  async run(): Promise<void> {
+  /**
+   * With a project document that holds an Uno board, the student's circuit is solved (S2a); without
+   * one the S1 board box runs alone. A document the circuit cannot be built from fails with
+   * `circuit_<code>` (no_board is not reachable here: the document has a board).
+   */
+  async run(doc?: ProjectDocument): Promise<void> {
     if (this.disposed || this.active) return;
     const epoch = ++this.epoch;
     this.set({ status: 'starting', ledOn: false, fault: null });
+    let circuit: UnoCircuit | undefined;
+    if (doc && hasUnoBoard(doc)) {
+      const built = toUnoCircuit(doc);
+      if (isUnoCircuitError(built)) return this.fail(`circuit_${built.error}`);
+      circuit = built;
+    }
     let hex: string;
     try {
       hex = await this.deps.loadHex();
@@ -152,7 +165,7 @@ export class UnoSimulation {
       this.killWorker();
       this.fail('worker_timeout');
     }, this.deps.startTimeoutMs ?? START_TIMEOUT_MS);
-    worker.postMessage({ type: 'start', hex });
+    worker.postMessage(circuit ? { type: 'start', hex, circuit } : { type: 'start', hex });
   }
 
   /** Stop always works: the view freezes at once, whatever the Worker is doing. */

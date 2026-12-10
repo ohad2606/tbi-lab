@@ -63,6 +63,8 @@ describe('locale bundles', () => {
       'canvas.componentLabelWithText',
       // Sprint 13: a product name, used as-is in Hebrew.
       'capabilities.facility.bluetooth.name',
+      // Phase 7 S2a: the Uno board name is a technical token, the same in every locale (DEC-56(2)).
+      'component.board.arduino_uno_r3.name',
       // 2026-10-29: the DEV environment marker, the same technical token in every locale.
       'deployment.devBadge',
       // Sprint 15: a PWM pad's waveform (only placeholders and the PWM token) and a product name.
