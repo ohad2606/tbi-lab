@@ -74,7 +74,13 @@ export {
   type PinMode,
 } from './esp32Gpio.js';
 export { ESP32_PAD } from './esp32Gpio.js';
-export { classifyPadInput, padModelFor, padModelForBoard, type PadModel } from './padModel.js';
+export {
+  classifyPadInput,
+  padInputLevel,
+  padModelFor,
+  padModelForBoard,
+  type PadModel,
+} from './padModel.js';
 // Sprint 12 (R2/R3): sensor and display protocol semantics, and the R2 part models' DC constants.
 export { HC_SR04, hcsr04Echo, speedOfSound, type Echo } from './peripherals/hcsr04.js';
 export { dht22Frame, decodeDht22, dht22Waveform } from './peripherals/dht22.js';
@@ -116,8 +122,11 @@ export { logicFeedback, unknownClosure } from './logic/topology.js';
 export {
   buildBounds,
   evaluateBounds,
+  ESP32_PAD_BOUNDS,
   ESP32_V_OL_MAX_V,
+  padBoundsFor,
   type LogicBoundSpec,
+  type PadBounds,
 } from './logic/bounds.js';
 // Exploration Foundation L3 (packaged logic) and L2 (logic state inspection).
 export {

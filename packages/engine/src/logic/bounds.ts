@@ -37,6 +37,10 @@
  *   nothing between them are refused (`parallel_outputs`).
  * - `padleak`: an ESP32 input pad's leakage, ±50 nA (Table 5-3 I_IH/I_IL), on top of the model's
  *   leakage conductance.
+ * - PLAN-UNO Phase 2 slice 4: `pad`, `padleak`, the pad input thresholds and the light-load
+ *   envelope are read from the session board's `PadBounds` (below; default the ESP32, whose
+ *   figures are the ones named above). The Arduino Uno uses the ATmega328P's own (DS40002061B
+ *   Table 30-1 at 5 V: V_OH ≥ 4.2 V, V_OL ≤ 0.9 V, V_IH 0.6 VCC, V_IL 0.3 VCC, I_IL/I_IH 1 µA).
  * - `ogap`: a gate output's voltage within its guarantee at the solved current: between the
  *   guaranteed bound of the next test point (logic/lvc1g.ts `outputGuaranteeAt`) and its own rail
  *   (Q5), the stage replaced in a corner by an ideal source at either end.
@@ -75,8 +79,8 @@ import {
   RAIL_V,
   TABULATED_VCC_TOLERANCE_V,
 } from './lvc1g.js';
-import { VDD_V, V_IH_V, V_IL_V, V_OH_CHAR_V } from '../esp32Gpio.js';
-import { boardDef } from '@tbi-lab/domain';
+import { V_IH_V, V_IL_V } from '../esp32Gpio.js';
+import { boardDef, type BoardId } from '@tbi-lab/domain';
 
 /** What a logic part exposes for the bounds (from its settled state). */
 export interface LogicBoundSpec {
@@ -138,6 +142,11 @@ export interface Perturbation {
   pin?: string;
   gpio?: number;
   padLevel?: 'high' | 'low';
+  /**
+   * PLAN-UNO Phase 2 slice 4: the cause token family of a `pad` band (`mcu_voh` / `mcu_vol`) when
+   * the pad is not the ESP32's; absent for the ESP32 (`esp32_voh` / `esp32_vol`, unchanged).
+   */
+  padCause?: 'mcu';
   /** `pad` (an output pad's level band): the pad replaced by an ideal source plus → minus at its
    *  guaranteed level (`bound`) or its rail (`rail`), volts. */
   band?: { key: string; plus: string; minus: string; bound: number; rail: number };
@@ -246,7 +255,8 @@ function causesOf(perts: readonly Perturbation[]): { causes: string[]; pads: num
     if (p.kind === 'icc') causes.add('supply_current');
     else if (p.kind === 'ii' || p.kind === 'ioff' || p.kind === 'padleak') causes.add('leakage');
     else if (p.kind === 'ogap') causes.add('output_guarantee');
-    else if (p.kind === 'pad') causes.add(p.padLevel === 'high' ? 'esp32_voh' : 'esp32_vol');
+    else if (p.kind === 'pad')
+      causes.add(`${p.padCause ?? 'esp32'}_${p.padLevel === 'high' ? 'voh' : 'vol'}`);
     if ((p.kind === 'pad' || p.kind === 'padleak') && p.gpio !== undefined) pads.add(p.gpio);
   }
   return { causes: [...causes].sort(), pads: [...pads].sort((a, b) => a - b) };
@@ -939,6 +949,56 @@ export interface BoundsAccess {
 export const ESP32_V_IH_V = V_IH_V;
 export const ESP32_V_IL_V = V_IL_V;
 
+/**
+ * PLAN-UNO Phase 2 slice 4: the facts of an MCU pad the guarantee bounds use, per board. Every
+ * figure is the board's datasheet value from its BoardDef (packages/domain boards/boardDef.ts):
+ * - `vihV` / `vilV`: the guaranteed input thresholds (`padInput` checks);
+ * - `vohMinV` / `volMaxV`: the output level bands HIGH [V_OH min, VDD], LOW [0, V_OL max] (`pad`);
+ * - `inputLeakageA`: ±I_IH / I_IL (`padleak`, and an output pad's own leakage in `padLoad`);
+ * - `lightLoadA`: the S30-L1 envelope the band is relied on up to — an ENGINEERING ASSUMPTION
+ *   (owner decision S30-L1 for the ESP32, whose V_OH / V_OL carry no test current), applied to
+ *   every board. The ATmega328P states its V_OH 4.2 V / V_OL 0.9 V AT 20 mA (DS40002061B Table
+ *   30-1, notes 3-4): relying on that band only up to 100 µA is the conservative reading (a
+ *   lighter load than the test point; the same reading of a driver as lvc1g.ts
+ *   `outputGuaranteeAt`). Widening it to the 20 mA test condition is a decision, not made here.
+ * - `causePrefix`: the language-neutral cause token family of the band (`esp32_voh` for the
+ *   ESP32, unchanged; `mcu_voh` for any other board, so no ESP32 figure is named for it).
+ * For the ESP32 every value is the very double bounds.ts used before (tests/uno-bounds.test.ts
+ * checks them with Object.is; the ESP32 golden suite proves the results bit-identical).
+ */
+export interface PadBounds {
+  board: BoardId;
+  vddV: number;
+  vihV: number;
+  vilV: number;
+  vohMinV: number;
+  volMaxV: number;
+  inputLeakageA: number;
+  lightLoadA: number;
+  causePrefix: 'esp32' | 'mcu';
+}
+
+const ESP32_BOARD: BoardId = 'board.esp32_devkitc_wroom32';
+
+/** The pad bounds of a registered board, from its BoardDef. */
+export function padBoundsFor(id: BoardId): PadBounds {
+  const def = boardDef(id);
+  return {
+    board: id,
+    vddV: def.vddV,
+    vihV: def.logic.vihV,
+    vilV: def.logic.vilV,
+    vohMinV: def.logic.vohV,
+    volMaxV: def.logic.volV,
+    inputLeakageA: def.inputLeakageA,
+    lightLoadA: ESP32_PAD_LIGHT_LOAD_A,
+    causePrefix: id === ESP32_BOARD ? 'esp32' : 'mcu',
+  };
+}
+
+/** The classic ESP32's pad bounds (the default of `buildBounds`). */
+export const ESP32_PAD_BOUNDS: PadBounds = padBoundsFor(ESP32_BOARD);
+
 export function buildBounds(
   specs: readonly LogicBoundSpec[],
   pads: readonly {
@@ -966,6 +1026,8 @@ export function buildBounds(
   ref: string,
   /** S29-D1: parts bounded on the ΔI_CC basis (re-evaluated after a strict test-condition refusal). */
   deltaBasis: ReadonlySet<string> = new Set(),
+  /** PLAN-UNO Phase 2 slice 4: the session board's pad facts (default: the classic ESP32). */
+  pb: PadBounds = ESP32_PAD_BOUNDS,
 ): {
   perts: Perturbation[];
   checks: Check[];
@@ -1086,12 +1148,13 @@ export function buildBounds(
           key: p.key,
           plus: p.node,
           minus: ref,
-          bound: high ? V_OH_CHAR_V : ESP32_V_OL_MAX_V,
-          rail: high ? VDD_V : 0,
+          bound: high ? pb.vohMinV : pb.volMaxV,
+          rail: high ? pb.vddV : 0,
         },
-        swingV: high ? VDD_V - V_OH_CHAR_V : ESP32_V_OL_MAX_V,
+        swingV: high ? pb.vddV - pb.vohMinV : pb.volMaxV,
         gpio: p.gpio,
         padLevel: high ? 'high' : 'low',
+        ...(pb.causePrefix === 'esp32' ? {} : { padCause: pb.causePrefix }),
         component: p.component,
       });
     } else {
@@ -1100,7 +1163,7 @@ export function buildBounds(
         kind: 'padleak',
         from: p.node,
         to: ref,
-        range: [-ESP32_INPUT_LEAKAGE_A, ESP32_INPUT_LEAKAGE_A],
+        range: [-pb.inputLeakageA, pb.inputLeakageA],
         gpio: p.gpio,
       });
       // Review item 4: the internal pull resistor is given ONLY as typical (Table 5-3: R_PU /
@@ -1259,7 +1322,7 @@ export function buildBounds(
   for (const p of pads) {
     if (p.mode.startsWith('output') || !p.readsLogic) continue;
     const v0 = V(x0, p.node);
-    const level = v0 >= V_IH_V ? 'high' : v0 <= V_IL_V ? 'low' : 'undefined';
+    const level = v0 >= pb.vihV ? 'high' : v0 <= pb.vilV ? 'low' : 'undefined';
     checks.push({
       id: `padInput:${p.gpio}`,
       kind: 'padInput',
@@ -1269,7 +1332,7 @@ export function buildBounds(
       code: 'logic_mcu_input_not_guaranteed',
       margin: (x) => {
         const v = V(x, p.node);
-        return level === 'high' ? v - V_IH_V : level === 'low' ? V_IL_V - v : -1;
+        return level === 'high' ? v - pb.vihV : level === 'low' ? pb.vilV - v : -1;
       },
       value: (x) => V(x, p.node),
       detail: {
@@ -1277,10 +1340,10 @@ export function buildBounds(
         level,
         value: v0,
         ...(level === 'low'
-          ? { vil: V_IL_V }
+          ? { vil: pb.vilV }
           : level === 'high'
-            ? { vih: V_IH_V }
-            : { vil: V_IL_V, vih: V_IH_V }),
+            ? { vih: pb.vihV }
+            : { vil: pb.vilV, vih: pb.vihV }),
       },
     });
   }
@@ -1304,11 +1367,11 @@ export function buildBounds(
       sum += Math.max(Math.abs(p.range[0]), Math.abs(p.range[1]));
     }
     // An output pad's own input leakage (Table 5-3 I_IH/I_IL).
-    return sum + ESP32_INPUT_LEAKAGE_A;
+    return sum + pb.inputLeakageA;
   };
   // S30-L1: the pad's level is relied on up to the light-load envelope (never below the node's own
   // guaranteed leakage, which a pad always carries).
-  const padLimit = (node: string) => Math.max(ESP32_PAD_LIGHT_LOAD_A, leakageAt(node));
+  const padLimit = (node: string) => Math.max(pb.lightLoadA, leakageAt(node));
   // Sprint 30 review B1: two ONE-SIDED checks (+I and −I), never |I|: |I| has a kink at I = 0, so a
   // pad whose nominal current is zero (its node pulled to the pad's own level by something else)
   // gave the corner search no adverse direction and its band end (2.64 V / 0.33 V) — where it may

@@ -20,7 +20,13 @@ import { PwlLoad } from './pwl.js';
 import { ConstantSink, RegulatedOutput } from './sources.js';
 import { ESP32_PAD, GpioPin, outsideCharacterizedRegion } from './esp32Gpio.js';
 import { padModelForBoard, type PadModel } from './padModel.js';
-import { buildBounds, evaluateBounds, type Injection } from './logic/bounds.js';
+import {
+  buildBounds,
+  ESP32_PAD_BOUNDS,
+  evaluateBounds,
+  padBoundsFor,
+  type Injection,
+} from './logic/bounds.js';
 import { quiescentAt } from './logic/lvc1g.js';
 import { Npn } from './bjt.js';
 
@@ -477,6 +483,13 @@ export class EngineSession {
   /** PLAN-UNO Phase 2 slice 3: the session's board and the pad model its pads are built from. */
   readonly board: BoardId;
   private readonly pad: PadModel;
+  /**
+   * PLAN-UNO Phase 2 slice 4: the session board's pad model, so a host reads an input with the
+   * board's own thresholds (padModel.ts `padInputLevel`). The ESP32 session returns `ESP32_PAD`.
+   */
+  get padModel(): PadModel {
+    return this.pad;
+  }
   /** A requested board that contradicts the snapshot's board component (refused at solve). */
   private readonly boardConflict: BoardId | null;
   /**
@@ -1572,12 +1585,10 @@ export class EngineSession {
                 readsLogic: outputRoots.has(signalUf.find(node)),
                 key: padDevice.get(pin.gpio)!.id,
               }));
-            // PLAN-UNO Phase 2 slice 3: the guarantee bounds (logic/bounds.ts) are written for the
-            // ESP32 pad (Table 5-3 no-load levels, its leakage and light-load envelope). A pad of
-            // another board next to a logic part is refused by name until the bounds take a pad
-            // model (slice 4), never checked against the ESP32's levels.
-            if (pads.length && this.pad !== ESP32_PAD)
-              return refused('board_not_bounded', pads[0]!.component);
+            // PLAN-UNO Phase 2 slice 4: the pads are bounded with the session board's own levels,
+            // thresholds and leakage (logic/bounds.ts `padBoundsFor`; the ESP32's are unchanged).
+            const padBounds =
+              this.board === DEFAULT_BOARD ? ESP32_PAD_BOUNDS : padBoundsFor(this.board);
             const evaluateWith = (
               deltaBasis: ReadonlySet<string>,
               skipLimits = false,
@@ -1590,6 +1601,7 @@ export class EngineSession {
                 xSolution,
                 REF,
                 deltaBasis,
+                padBounds,
               );
               const live = perts.filter((p) => has(p.from) && has(p.to));
               let n = 0;
