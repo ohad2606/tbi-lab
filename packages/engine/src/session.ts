@@ -1169,10 +1169,56 @@ export class EngineSession {
     if (!hasGround)
       return this.fail({ code: 'no_ground', components: elements.map((e) => e.component.id) });
 
+    // ---- Unsupplied modules (BACKLOG day2202) ------------------------------------------------
+    // A module's supply current is a current source (ConstantSink: its quiescent current; the
+    // input side of a RegulatedOutput), not a DC path. A module left in its powered state by the
+    // previous solve whose supply pins now reach no voltage reference except through its own
+    // elements (a bench supply switched off live) cannot draw that current: only a current
+    // source would fix the node, a singular system. Such a module is unsupplied: none of its
+    // elements is solved in this pass, so its nextState sees no supply and settles unpowered,
+    // exactly as a fresh solve with that supply off. Modules fed by unsupplied modules follow.
+    const made = new Map<string, Device>();
+    for (const e of elements) if (e.kind === 'part') made.set(e.key, e.make!());
+    const supplyPins = (d: Device | undefined): string[] => {
+      if (d instanceof ConstantSink) return d.nodeNames();
+      if (d instanceof RegulatedOutput) return [d.nodeNames()[0]!, d.nodeNames()[2]!];
+      return [];
+    };
+    const joins = (e: Element): string[] => {
+      const d = made.get(e.key);
+      if (d instanceof ConstantSink) return [];
+      if (d instanceof RegulatedOutput) return d.nodeNames().slice(1); // out and ref only
+      return e.nodes;
+    };
+    const unsupplied = new Set<string>();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const p of parts) {
+        if (unsupplied.has(p.c.id)) continue;
+        const needs = elements
+          .filter((e) => e.active && e.component === p.c)
+          .flatMap((e) => supplyPins(made.get(e.key)));
+        if (!needs.length) continue;
+        const uf = new UnionFind();
+        for (const e of elements) {
+          if (!e.active || e.component === p.c || unsupplied.has(e.component.id)) continue;
+          const ns = joins(e);
+          for (const n of ns.slice(1)) uf.union(ns[0]!, n);
+        }
+        for (const { node } of pinNodes) uf.union(node, REF);
+        if (needs.some((n) => n !== REF && uf.find(n) !== uf.find(REF))) {
+          unsupplied.add(p.c.id);
+          grew = true;
+        }
+      }
+    }
+
     // ---- Reference analysis: every island of the solved topology must reach GND ------------
     const islandsWithout = (useInactive: boolean) => {
       const uf = new UnionFind();
-      const used = elements.filter((e) => e.active || useInactive);
+      const used = elements.filter(
+        (e) => (e.active || useInactive) && !unsupplied.has(e.component.id),
+      );
       for (const e of used) for (const n of e.nodes.slice(1)) uf.union(e.nodes[0], n);
       // An attached pad is referenced to GND through the MCU (its driver or input leakage).
       for (const { node } of pinNodes) uf.union(node, REF);
@@ -1183,9 +1229,10 @@ export class EngineSession {
     const { floating: islandless } = islandsWithout(false);
     // Sprint 19B: an island that floats only because the level driving it is unknown is not a
     // wiring error: it is left out of the solve, and everything on it is reported unknown.
-    const excluded = new Set(
-      islandless.filter((e) => e.nodes.some((n) => unknown.nodes.has(n))).map((e) => e.key),
-    );
+    const excluded = new Set([
+      ...islandless.filter((e) => e.nodes.some((n) => unknown.nodes.has(n))).map((e) => e.key),
+      ...elements.filter((e) => unsupplied.has(e.component.id)).map((e) => e.key),
+    ]);
     const floating = islandless.filter((e) => !excluded.has(e.key));
     if (floating.length) {
       const ids = floating.map((e) => e.component.id);
@@ -1220,7 +1267,7 @@ export class EngineSession {
         }
         forest.union(n0, n1);
         d = new VoltageSource(e.key, n0, n1, 0);
-      } else if (e.kind === 'part') d = e.make!();
+      } else if (e.kind === 'part') d = made.get(e.key)!;
       else if (c.type === 'component.resistor')
         d = new Resistor(c.id, n0, n1, quantity(c.params, 'resistance')!);
       else if (c.type === 'component.led' || c.type === 'component.diode')
