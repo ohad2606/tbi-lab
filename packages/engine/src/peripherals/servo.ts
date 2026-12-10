@@ -28,6 +28,19 @@ export const SG90: ServoSpec = {
   slewDegPerS: 600,
 };
 
+/**
+ * PLAN-UNO Phase 6 S3, owner decision DEC-61(1): the same SG90 as driven by the Arduino Servo
+ * library (1.3.0), whose `write(angle)` maps 0-180 degrees to 544-2400 us (measured on the
+ * in-browser Uno: write(0) 543.5-543.9 us, write(90) 1471.5-1472.2 us, write(180) 2399.4-2400.25 us).
+ * The library range is one of the vendor ranges cited above (500-2400 us); with it `write(90)`
+ * shows 90 degrees instead of the 85 degrees of the 1.0-2.0 ms map. Only the range differs.
+ *
+ * This is a choice of the host that runs the library (the Uno session), NOT a different servo:
+ * the ESP32 runtime keeps `SG90` (its golden and runtime tests assert the 1.0-2.0 ms map), so the
+ * same pulse width shows a different angle on the two boards until the sources are settled.
+ */
+export const SG90_SERVO_LIBRARY: ServoSpec = { ...SG90, minPulseUs: 544, maxPulseUs: 2400 };
+
 export class Servo {
   private level: 0 | 1 = 0;
   private riseNs: bigint | null = null;

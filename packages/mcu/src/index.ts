@@ -11,3 +11,14 @@ export {
   type UnoWorkerMessage,
   type UnoWorkerRequest,
 } from './avr/unoWorkerSession.js';
+export {
+  SessionBench,
+  SessionBenchError,
+  UNO_BOARD_ID,
+  type SessionAnalog,
+  type SessionBenchErrorCode,
+  type SessionPad,
+  type SessionSolution,
+  type UnoCircuit,
+} from './avr/sessionBench.js';
+export { UnoServoBridge, type ServoSignal, type UnoServoState } from './avr/servoBridge.js';
