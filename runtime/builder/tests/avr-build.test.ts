@@ -151,9 +151,8 @@ describe('ArduinoAvrProvider with recorded arduino-cli output', () => {
     const blink = ['main T 0 0', '__vector_16 T 00000226 00000094', ...weak];
     expect((await build(setup('ok', blink).provider)).out.features?.unsupported).toEqual([]);
     const isr = ['main T 0 0', '__vector_11 T 00000300 00000020', ...weak.slice(1)];
-    expect((await build(setup('ok', isr).provider)).out.features?.unsupported).toEqual([
-      'interrupt',
-    ]);
+    // v4 (slice 4): Timer1 compare A is judged by its vector: a timer, still refused.
+    expect((await build(setup('ok', isr).provider)).out.features?.unsupported).toEqual(['timer']);
   });
 
   it('unreadable toolchain output is internal, bounded and scrubbed of server paths', async () => {

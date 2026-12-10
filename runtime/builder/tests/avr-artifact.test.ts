@@ -7,14 +7,17 @@ import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  canonicalJson,
   ESP32_ARDUINO_PROFILE,
   ESP32_MICROPYTHON_PROFILE,
   UNO_AVR_PROFILE,
+  UNO_RUNTIME_CAPABILITIES,
   type BuildProfile,
 } from '@tbi-lab/domain';
 import { openAccessPolicy } from '../../policy/testing.js';
 import { principalFor, TEST_TICKET_KEY } from '../../identity/test-gate.js';
 import { ArduinoAvrProvider, type ArduinoAvrProfileRecord } from '../arduinoAvr.js';
+import { AVR_FEATURES_ANALYZER } from '../avrFeatures.js';
 import { Grants } from '../grants.js';
 import { HEX_MAX_FILE_BYTES, hexIssue } from '../ihex.js';
 import type { ArtifactRule, BuildProvider, JobContext, ProviderOutput } from '../provider.js';
@@ -144,6 +147,7 @@ class FakeUno implements BuildProvider {
   readonly profileHash = 'a'.repeat(64);
   readonly artifactRule: ArtifactRule;
   next: { hex?: string; link?: string; program: number } = { program: 0 };
+  builds = 0;
   constructor() {
     this.artifactRule = new ArduinoAvrProvider({
       profile: UNO_AVR_PROFILE,
@@ -154,6 +158,7 @@ class FakeUno implements BuildProvider {
   }
   async verifyToolchain() {}
   async build(job: JobContext): Promise<ProviderOutput> {
+    this.builds++;
     const image = join(job.dir, 'sketch.ino.hex');
     if (this.next.link) symlinkSync(this.next.link, image);
     else writeFileSync(image, this.next.hex ?? '');
@@ -214,6 +219,37 @@ describe('profile-specific artifact at publish (ops R2) and no QEMU run of a HEX
     expect(r.artifact?.bytes).toBe(4 * 1024 * 1024);
     expect(store.profileOf(r.artifact!.sha256)).toBe(ESP32_ARDUINO_PROFILE.id);
     expect(service.lease(A, r.artifact!.sha256, 60_000)).not.toBeNull();
+  });
+
+  it('slice 4: a Uno build stored under runtime v1 / analyser v3 is built again, not reused', async () => {
+    const { uno, build } = setup();
+    uno.next = { hex: hexOf(prog(924)), program: 924 };
+    const rec = record as ArduinoAvrProfileRecord;
+    const v1 = createHash('sha256')
+      .update(
+        canonicalJson({
+          record: rec,
+          analyzer: 3,
+          runtime: { version: 1, capabilities: ['input-pullup', 'adc', 'pwm'] },
+        }),
+      )
+      .digest('hex');
+    const v2 = new ArduinoAvrProvider({
+      profile: UNO_AVR_PROFILE,
+      record: rec,
+      home: '/nonexistent/avr-home',
+      retainedOutputBytes: 1024,
+    }).profileHash;
+    expect(UNO_RUNTIME_CAPABILITIES.version).toBe(2);
+    expect(AVR_FEATURES_ANALYZER).toBe(4);
+    const text = 'void setup(){ tone(8, 440); }\nvoid loop(){}\n';
+    Object.assign(uno, { profileHash: v1 });
+    expect((await build(UNO_AVR_PROFILE.id, text)).profileHash).toBe(v1);
+    await build(UNO_AVR_PROFILE.id, text);
+    expect(uno.builds).toBe(1);
+    Object.assign(uno, { profileHash: v2 });
+    expect((await build(UNO_AVR_PROFILE.id, text)).profileHash).toBe(v2);
+    expect(uno.builds).toBe(2);
   });
 
   it('the ESP32 rule is the merged-image check, unchanged', () => {
