@@ -26,6 +26,7 @@ import {
   type UnoCircuit,
 } from './sessionBench.js';
 import type { UnoServoState } from './servoBridge.js';
+import type { SessionScheduledInput, UnoDistanceSensorState } from './distanceSensorBridge.js';
 
 export type UnoWorkerRequest =
   /**
@@ -83,6 +84,15 @@ export type UnoWorkerMessage =
    */
   | { readonly type: 'servos'; readonly timeNs: number; readonly servos: readonly UnoServoState[] }
   /**
+   * Circuit runs with HC-SR04 modules: their state at the end of a run slice, posted only when it
+   * changed since the previous one (the echo edges happen between solves).
+   */
+  | {
+      readonly type: 'distanceSensors';
+      readonly timeNs: number;
+      readonly sensors: readonly UnoDistanceSensorState[];
+    }
+  /**
    * Bytes the sketch sent since the previous message (at most one run slice). `timeNs` is the start
    * of the first byte's frame; `baud` is the real rate from the chip's registers (9600 -> 9615).
    */
@@ -130,6 +140,8 @@ interface Solved {
   readonly message: UnoWorkerMessage;
   readonly inputs: readonly (readonly [PadId, InputLevel])[];
   readonly analog: readonly SessionAnalog[];
+  /** Later inputs the circuit gives by itself (an HC-SR04 echo). */
+  readonly scheduled: readonly SessionScheduledInput[];
 }
 
 /** The two benches behind one shape: the fixed Phase-4 bench and the student's circuit. */
@@ -149,6 +161,7 @@ function fixedDriver(bench: Bench): BenchDriver {
         message: { type: 'circuit', timeNs, ...solution },
         inputs: [[BUTTON_PAD, solution.buttonLevel]],
         analog: [],
+        scheduled: [],
       };
     },
   };
@@ -159,12 +172,13 @@ function circuitDriver(bench: SessionBench): BenchDriver {
     has: (pad) => bench.has(pad),
     setDrive: (pad, drive) => bench.setDrive(pad, drive),
     solve: (timeNs) => {
-      const s = bench.solve(timeNs);
+      const { scheduled, ...s } = bench.solve(timeNs);
       return {
         message: { type: 'solved', timeNs, ...s },
         // Every wired pad: the AVR's PINx reads the pad through its input buffer in any mode.
         inputs: s.pads.map((p) => [p.pad, p.level] as const),
         analog: s.analog,
+        scheduled,
       };
     },
   };
@@ -185,6 +199,8 @@ export class UnoWorkerSession {
   private readonly analogUndefined = new Set<PadId>();
   /** The servo states last posted (JSON), so an unchanged state is not posted again. */
   private servosPosted = '';
+  /** The HC-SR04 states last posted (JSON). */
+  private sensorsPosted = '';
 
   constructor(
     private readonly post: (message: UnoWorkerMessage) => void,
@@ -211,6 +227,7 @@ export class UnoWorkerSession {
       onYield: () => {
         this.flushSerial();
         this.postServos();
+        this.postDistanceSensors();
       },
       onError: (error) => this.fault(faultCode(error)),
     });
@@ -234,6 +251,7 @@ export class UnoWorkerSession {
         this.driver = circuit ? circuitDriver(circuit) : fixedDriver(this.bench);
         this.analogUndefined.clear();
         this.servosPosted = '';
+        this.sensorsPosted = '';
         this.solve(this.host.timeNs); // the bench before the sketch has touched a pad
         if (!this.failed) this.run();
       } else if (!this.loaded) {
@@ -296,6 +314,15 @@ export class UnoWorkerSession {
     }
   }
 
+  private postDistanceSensors(): void {
+    if (!this.circuit?.hasDistanceSensors || this.failed) return;
+    const sensors = this.circuit.distanceSensorStates();
+    const json = JSON.stringify(sensors);
+    if (json === this.sensorsPosted) return;
+    this.sensorsPosted = json;
+    this.post({ type: 'distanceSensors', timeNs: this.host.timeNs, sensors });
+  }
+
   private flushSerial(): void {
     if (this.serialOut.length === 0) return;
     const bytes = Uint8Array.from(this.serialOut);
@@ -333,6 +360,8 @@ export class UnoWorkerSession {
       const solved = this.driver.solve(timeNs);
       this.post(solved.message);
       for (const [pad, level] of solved.inputs) this.host.scheduleInput(pad, level, timeNs);
+      // After the present levels: for one cycle the host applies inputs in scheduling order.
+      for (const x of solved.scheduled) this.host.scheduleInput(x.pad, x.level, x.atNs);
       for (const { pad, reading } of solved.analog) {
         if (reading) {
           this.host.setAnalog(pad, reading.volts, reading.sourceOhm);

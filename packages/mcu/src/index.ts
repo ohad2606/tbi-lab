@@ -31,3 +31,9 @@ export {
   type UnoCircuit,
 } from './avr/sessionBench.js';
 export { UnoServoBridge, type ServoSignal, type UnoServoState } from './avr/servoBridge.js';
+export {
+  UnoDistanceSensorBridge,
+  type DistanceSensorResponse,
+  type SessionScheduledInput,
+  type UnoDistanceSensorState,
+} from './avr/distanceSensorBridge.js';
