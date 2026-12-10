@@ -1266,6 +1266,8 @@ export const he: Record<MessageKey, string> = {
   'build.feature.uno.pulse_in': 'מדידת פולסים עם pulseIn() עוד לא נתמכת בלוח Uno בסימולטור.',
   'build.feature.uno.interrupt':
     'פסיקות (attachInterrupt, ISR) עוד לא נתמכות בלוח Uno בסימולטור. קראו את הפין בתוך loop() במקום זה.',
+  'build.feature.uno.interrupt_peripheral':
+    'פונקציית הפסיקה (ISR) הזאת עוד לא נתמכת בלוח Uno בסימולטור. רק הפסיקות בפינים 2 ו-3 (attachInterrupt, INT0/INT1) ופסיקות שינוי פין (PCINT) רצות.',
   'build.feature.uno.timer':
     'תכנות ישיר של הטיימרים (רגיסטרי TCCR, OCR, TIMSK) עוד לא נתמך בלוח Uno בסימולטור. השתמשו ב-millis() וב-delay().',
   'build.feature.uno.i2c': 'אפיק I2C (הספרייה Wire) עוד לא נתמך בלוח Uno בסימולטור.',

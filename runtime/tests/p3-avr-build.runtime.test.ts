@@ -132,12 +132,12 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
       'void setup() { analogReference(INTERNAL); }\nvoid loop() { analogRead(A0); }',
       'adc_advanced',
     ],
-    ['void setup() { tone(8, 440); }\nvoid loop() {}', 'tone'],
-    ['void setup() {}\nvoid loop() { volatile unsigned long d = pulseIn(7, HIGH); }', 'pulse_in'],
-    ['void f() {}\nvoid setup() { attachInterrupt(0, f, RISING); }\nvoid loop() {}', 'interrupt'],
     ['#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}', 'i2c'],
     ['#include <SPI.h>\nvoid setup() { SPI.begin(); }\nvoid loop() {}', 'spi'],
-    ['#include <EEPROM.h>\nvoid setup() { EEPROM.write(0, 1); }\nvoid loop() {}', 'eeprom'],
+    // Slice 4: a handler is judged by its vector; only INT0/INT1/PCINT are modelled.
+    ['ISR(TIMER1_COMPA_vect) {}\nvoid setup() {}\nvoid loop() {}', 'timer'],
+    ['ISR(EE_READY_vect) {}\nvoid setup() {}\nvoid loop() {}', 'interrupt_peripheral'],
+    ['void setup() { tone(8, 440); TCCR2B = (TCCR2B & 0xF8) | 1; }\nvoid loop() {}', 'timer'],
     [
       '#include <SoftwareSerial.h>\nSoftwareSerial s(10, 11);\nvoid setup() { s.begin(9600); }\nvoid loop() {}',
       'software_serial',
@@ -148,6 +148,25 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
     expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
     expect(out.features?.unsupported).toContain(facility);
   });
+
+  it.each([
+    ['void setup() { tone(8, 440); }\nvoid loop() {}', 'tone'],
+    ['void setup() {}\nvoid loop() { volatile unsigned long d = pulseIn(7, HIGH); }', 'pulse-in'],
+    ['void f() {}\nvoid setup() { attachInterrupt(0, f, RISING); }\nvoid loop() {}', 'interrupt'],
+    [
+      'ISR(PCINT2_vect) {}\nvoid setup() { PCICR |= 4; PCMSK2 |= 16; }\nvoid loop() {}',
+      'interrupt',
+    ],
+    ['#include <EEPROM.h>\nvoid setup() { EEPROM.write(0, 1); }\nvoid loop() {}', 'eeprom'],
+  ] as const)(
+    'slice 4: real build %# runs on runtime v2, requiring only its capability',
+    async (text, cap) => {
+      const { out } = await build(text);
+      expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
+      expect(out.features?.unsupported).toEqual([]);
+      expect(out.features?.requires).toEqual([cap]);
+    },
+  );
 
   it('slice 3: Servo (no such library in the profile) fails to compile, named first', async () => {
     const { out } = await build(

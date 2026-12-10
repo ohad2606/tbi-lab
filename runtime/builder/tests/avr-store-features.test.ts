@@ -19,7 +19,10 @@ const report = (src: string, symbols: string[] = [], libraries: string[] = []) =
 
 describe('Uno feature analysis (only digital I/O, serial and timing pass)', () => {
   it('blink with serial and timing passes', () => {
-    expect(report(blink, ['__vector_16', '__vector_18', '__vector_19', 'main'])).toEqual([]);
+    // v4: the core's USART handlers come with its Serial object (a real blink ELF has both).
+    expect(report(blink, ['__vector_16', '__vector_18', '__vector_19', 'Serial', 'main'])).toEqual(
+      [],
+    );
   });
 
   it.each([
@@ -29,9 +32,10 @@ describe('Uno feature analysis (only digital I/O, serial and timing pass)', () =
     ['tone(8, 440);', 'tone'],
     ['pulseIn(7, HIGH);', 'pulse_in'],
     ['attachInterrupt(0, f, RISING);', 'interrupt'],
-    ['ISR(TIMER1_COMPA_vect) {}', 'interrupt'],
+    // v4 (slice 4): a handler is judged by its vector; Timer1 compare A is a timer.
+    ['ISR(TIMER1_COMPA_vect) {}', 'timer'],
     // ops N2 (analyzer v2): a raw vector name and the old SIGNAL() macro.
-    ['extern "C" void __vector_11(void) __attribute__((signal));', 'interrupt'],
+    ['extern "C" void __vector_11(void) __attribute__((signal));', 'timer'],
     ['SIGNAL(INT0_vect) {}', 'interrupt'],
     ['TCCR1A = 0;', 'timer'],
     ['SPCR = 0;', 'spi'],

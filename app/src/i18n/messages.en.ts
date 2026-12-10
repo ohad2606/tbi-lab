@@ -1309,6 +1309,8 @@ export const en = {
     'Measuring pulses with pulseIn() is not supported on the Uno board in the simulator yet.',
   'build.feature.uno.interrupt':
     'Interrupts (attachInterrupt, ISR) are not supported on the Uno board in the simulator yet. Read the pin in loop() instead.',
+  'build.feature.uno.interrupt_peripheral':
+    'This interrupt handler (ISR) is not supported on the Uno board in the simulator yet. Only the interrupts on pins 2 and 3 (attachInterrupt, INT0/INT1) and pin-change interrupts (PCINT) run.',
   'build.feature.uno.timer':
     'Programming the timers directly (TCCR, OCR, TIMSK registers) is not supported on the Uno board in the simulator yet. Use millis() and delay().',
   'build.feature.uno.i2c':
