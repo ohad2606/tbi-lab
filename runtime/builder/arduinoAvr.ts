@@ -24,10 +24,11 @@ import {
   PROGRAM_LIMITS,
   programPathIssue,
   type BuildProfile,
+  UNO_RUNTIME_CAPABILITIES,
 } from '@tbi-lab/domain';
 import { safeList, sizesOf } from './arduino.js';
 import { HEX_MAX_FILE_BYTES, hexIssue, HOST_PATH_PREFIXES } from './ihex.js';
-import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER } from './avrFeatures.js';
+import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER, includedFacilities } from './avrFeatures.js';
 import type { Diagnostic, Severity } from './protocol.js';
 import type { ArtifactRule, BuildProvider, JobContext, ProviderOutput } from './provider.js';
 import { LocalToolRunner, type ToolRunner } from './runner.js';
@@ -111,9 +112,16 @@ export class ArduinoAvrProvider implements BuildProvider {
     this.runner = opts.runner ?? new LocalToolRunner(opts.home);
     this.viewHome = opts.viewHome ?? this.runner.home;
     this.profile = opts.profile;
-    // The analysis rules are part of the cache key: a rule change rebuilds (and re-analyses).
+    // The analysis rules and the in-browser runtime's capabilities are part of the cache key: a
+    // change of either rebuilds (and re-analyses).
     this.profileHash = createHash('sha256')
-      .update(canonicalJson({ record: opts.record, analyzer: AVR_FEATURES_ANALYZER }))
+      .update(
+        canonicalJson({
+          record: opts.record,
+          analyzer: AVR_FEATURES_ANALYZER,
+          runtime: UNO_RUNTIME_CAPABILITIES,
+        }),
+      )
       .digest('hex');
     this.data = join(opts.home, 'data');
     this.dataReal = existsSync(this.data) ? realpathSync(this.data) : this.data;
@@ -361,7 +369,26 @@ export class ArduinoAvrProvider implements BuildProvider {
             message: where + scrub(firstLine(x.message ?? '')),
           };
         });
-      if (diagnostics.length) return { ok: false, failure: 'compile_error', diagnostics, log };
+      if (diagnostics.length) {
+        // Slice 3: a library the Uno profile does not have (Servo, LiquidCrystal, ...) fails to
+        // compile; the refusal names it first, so the student sees why, not only the compiler.
+        const refused = includedFacilities(
+          job.files.map((f) => f.text),
+          job.files.map((f) => f.name),
+        );
+        const named: Diagnostic[] = refused.map((feature) => ({
+          severity: 'error',
+          code: 'feature_unsupported',
+          feature,
+          message: `Not supported on the Arduino Uno in the simulator yet: ${feature}.`,
+        }));
+        return {
+          ok: false,
+          failure: 'compile_error',
+          diagnostics: [...named, ...diagnostics].slice(0, MAX_DIAGNOSTICS),
+          log,
+        };
+      }
       // The linker's own errors name a symbol; anything else unexplained is ours, never guessed.
       const linked = scrub(result.compiler_err ?? '')
         .split('\n')
@@ -401,6 +428,8 @@ export class ArduinoAvrProvider implements BuildProvider {
           .filter(([, type]) => type !== undefined && !/^[WwVv]$/.test(type))
           .map(([name]) => name ?? ''),
         libraries,
+        files: job.files.map((f) => f.name),
+        capabilities: UNO_RUNTIME_CAPABILITIES.capabilities,
       }),
       sizes,
       diagnostics: [],

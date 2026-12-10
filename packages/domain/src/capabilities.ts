@@ -58,6 +58,64 @@ export const FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
   { id: 'library', status: 'unsupported', refusedByBuild: true },
 ];
 
+/**
+ * PLAN-UNO stream C (Phase 3 slice 3): what the in-browser Uno runtime (stream A, packages/mcu)
+ * can run, as bridge-capability names. The ONE place this list lives: stream A updates it when the
+ * runtime gains a facility, and raises `version` so every Uno build is analysed again (the build
+ * service folds it into the Uno profile hash). Today: digital GPIO in/out with INPUT_PULLUP,
+ * millis/micros/delay, USART0 Serial, analogRead A0–A5 at the default 5 V reference, analogWrite
+ * PWM (D3/5/6/9/10/11; on any other pin the core itself writes HIGH/LOW). Not yet: tone, pulseIn,
+ * analogReference other than DEFAULT, interrupts, Wire/SPI/SoftwareSerial/Servo/LiquidCrystal,
+ * EEPROM, sleep, watchdog.
+ */
+export const UNO_RUNTIME_CAPABILITIES: {
+  readonly version: number;
+  readonly capabilities: readonly string[];
+} = {
+  version: 1,
+  capabilities: ['input-pullup', 'adc', 'pwm'],
+};
+
+/**
+ * PLAN-UNO stream C (Phase 3 slice 3): the Uno's firmware facilities (codes of
+ * `runtime/builder/avrFeatures.ts`; a test keeps the two in sync). A facility with
+ * `requiresRuntime` runs only when `UNO_RUNTIME_CAPABILITIES` names it; every other facility the
+ * analysis can report is refused at Build (text: `build.feature.uno.<id>`).
+ */
+export const UNO_FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
+  { id: 'digital_io', status: 'supported', refusedByBuild: false },
+  { id: 'serial', status: 'supported', refusedByBuild: false },
+  { id: 'timing', status: 'supported', refusedByBuild: false },
+  {
+    id: 'internal_pull',
+    status: 'supported',
+    refusedByBuild: false,
+    requiresRuntime: 'input-pullup',
+  },
+  { id: 'adc', status: 'supported', refusedByBuild: false, requiresRuntime: 'adc' },
+  { id: 'pwm', status: 'supported', refusedByBuild: false, requiresRuntime: 'pwm' },
+  { id: 'adc_advanced', status: 'unsupported', refusedByBuild: true },
+  { id: 'tone', status: 'unsupported', refusedByBuild: true },
+  { id: 'pulse_in', status: 'unsupported', refusedByBuild: true },
+  { id: 'interrupt', status: 'unsupported', refusedByBuild: true },
+  { id: 'timer', status: 'unsupported', refusedByBuild: true },
+  { id: 'i2c', status: 'unsupported', refusedByBuild: true },
+  { id: 'spi', status: 'unsupported', refusedByBuild: true },
+  { id: 'software_serial', status: 'unsupported', refusedByBuild: true },
+  { id: 'eeprom', status: 'unsupported', refusedByBuild: true },
+  { id: 'watchdog', status: 'unsupported', refusedByBuild: true },
+  { id: 'sleep', status: 'unsupported', refusedByBuild: true },
+  { id: 'cpu_frequency', status: 'unsupported', refusedByBuild: true },
+  { id: 'hid', status: 'unsupported', refusedByBuild: true },
+  { id: 'library', status: 'unsupported', refusedByBuild: true },
+];
+
+/** Firmware facilities per board type; a board not listed has none (nothing runs). */
+export const FIRMWARE_FACILITIES_BY_BOARD: Readonly<Record<string, readonly FirmwareFacility[]>> = {
+  'board.esp32_devkitc_wroom32': FIRMWARE_FACILITIES,
+  'board.arduino_uno_r3': UNO_FIRMWARE_FACILITIES,
+};
+
 /** The V1 timing contract, item by item (accepted 2026-10-11). */
 export const TIMING_CONTRACT: readonly string[] = [
   'electrical_exact',
@@ -99,10 +157,16 @@ export function partCapabilities(): PartCapability[] {
   });
 }
 
-/** The panel entry a build feature code belongs to (`library:Name` → `library`). */
-export function facilityForFeature(code: string): FirmwareFacility | undefined {
+/**
+ * The panel entry a build feature code belongs to (`library:Name` → `library`), on `board`
+ * (default: the Classic ESP32, as before PLAN-UNO).
+ */
+export function facilityForFeature(
+  code: string,
+  board = 'board.esp32_devkitc_wroom32',
+): FirmwareFacility | undefined {
   const id = code.startsWith('library:') ? 'library' : code;
-  return FIRMWARE_FACILITIES.find((f) => f.id === id);
+  return FIRMWARE_FACILITIES_BY_BOARD[board]?.find((f) => f.id === id);
 }
 
 /**

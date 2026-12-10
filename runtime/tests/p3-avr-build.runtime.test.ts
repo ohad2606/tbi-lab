@@ -114,4 +114,49 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
     expect(all).not.toContain(job);
     expect(all).not.toContain(HOME);
   });
+
+  // Slice 3: the feature table on real builds (LTO may inline a call; the report must still name
+  // the facility). One small sketch per facility group.
+  it('slice 3: pull-up, analogRead and analogWrite run (required capabilities), nothing refused', async () => {
+    const { out } = await build(
+      'void setup() { pinMode(2, INPUT_PULLUP); analogReference(DEFAULT); }\n' +
+        'void loop() { analogWrite(9, analogRead(A0) / 4); delay(10); }\n',
+    );
+    expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
+    expect(out.features?.unsupported).toEqual([]);
+    expect(out.features?.requires).toEqual(['adc', 'input-pullup', 'pwm']);
+  });
+
+  it.each([
+    [
+      'void setup() { analogReference(INTERNAL); }\nvoid loop() { analogRead(A0); }',
+      'adc_advanced',
+    ],
+    ['void setup() { tone(8, 440); }\nvoid loop() {}', 'tone'],
+    ['void setup() {}\nvoid loop() { volatile unsigned long d = pulseIn(7, HIGH); }', 'pulse_in'],
+    ['void f() {}\nvoid setup() { attachInterrupt(0, f, RISING); }\nvoid loop() {}', 'interrupt'],
+    ['#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}', 'i2c'],
+    ['#include <SPI.h>\nvoid setup() { SPI.begin(); }\nvoid loop() {}', 'spi'],
+    ['#include <EEPROM.h>\nvoid setup() { EEPROM.write(0, 1); }\nvoid loop() {}', 'eeprom'],
+    [
+      '#include <SoftwareSerial.h>\nSoftwareSerial s(10, 11);\nvoid setup() { s.begin(9600); }\nvoid loop() {}',
+      'software_serial',
+    ],
+    ['#include <avr/wdt.h>\nvoid setup() { wdt_enable(WDTO_1S); }\nvoid loop() {}', 'watchdog'],
+  ] as const)('slice 3: real build %# names its facility', async (text, facility) => {
+    const { out } = await build(text);
+    expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
+    expect(out.features?.unsupported).toContain(facility);
+  });
+
+  it('slice 3: Servo (no such library in the profile) fails to compile, named first', async () => {
+    const { out } = await build(
+      '#include <Servo.h>\nServo s;\nvoid setup() { s.attach(9); }\nvoid loop() {}',
+    );
+    expect(out.failure).toBe('compile_error');
+    expect(out.diagnostics[0]).toMatchObject({
+      code: 'feature_unsupported',
+      feature: 'library:Servo',
+    });
+  });
 });

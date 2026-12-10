@@ -95,3 +95,18 @@ describe('model limitations (H2)', () => {
     }
   });
 });
+
+describe('Uno refusal texts (PLAN-UNO Phase 3 slice 3)', () => {
+  it('every Uno facility a build can refuse has a full sentence in English and Hebrew', async () => {
+    const { UNO_FIRMWARE_FACILITIES } = await import('@tbi-lab/domain');
+    const refusable = UNO_FIRMWARE_FACILITIES.filter((f) => f.refusedByBuild || f.requiresRuntime);
+    expect(refusable.length).toBeGreaterThan(10);
+    for (const f of refusable) {
+      const k = `build.feature.uno.${f.id}`;
+      expect((en as Record<string, string>)[k], `en ${k}`).toMatch(/Uno/);
+      expect((he as Record<string, string>)[k], `he ${k}`).toMatch(/Uno/);
+    }
+    expect(en['build.feature.uno.library']).toContain('{name}');
+    expect(he['build.feature.uno.library']).toContain('{name}');
+  });
+});
