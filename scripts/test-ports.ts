@@ -14,6 +14,7 @@ const DEFAULTS = {
   dev: 4175, // VITE_TBI_ENV=dev build
   feedback: 4176, // feedback-only build (app suite); the admin app preview (admin suite)
   admin: 4176,
+  anon: 4177, // anonymous (public) build, preview with no proxy (app suite)
   site: 4391, // public static site
   adminService: 7496,
   reports: 7497,

@@ -18,3 +18,4 @@ venv/
 dist-browser/
 test-results/
 playwright-report/
+dist-public/

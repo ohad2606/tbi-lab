@@ -98,13 +98,26 @@ export default defineConfig(({ mode }) => {
     loadEnv(mode, fileURLToPath(appRoot), 'VITE_').VITE_TBI_ENV || undefined,
     'VITE_TBI_ENV',
   );
+  // Phase 8 S1: the anonymous (public) build (`npm run build:public`) has no source maps (D2), no
+  // /version.json (nothing checks for updates), and a preview that is a plain static server: no
+  // proxy to any backend, so a stray request ends in a 404 instead of reaching a service (D5).
+  const anonymous = loadEnv(mode, fileURLToPath(appRoot), 'VITE_').VITE_ACCESS_MODE === 'anonymous';
   return {
     define: { __TBI_BUILD__: JSON.stringify(buildInfo) },
-    plugins: [versionFile, deterministicSourceMaps, brandPlugin(appRoot, tbiEnv)],
+    plugins: [
+      ...(anonymous ? [] : [versionFile]),
+      deterministicSourceMaps,
+      brandPlugin(appRoot, tbiEnv),
+    ],
     // Preact via the automatic JSX runtime; no framework preset or Babel needed.
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
-    build: { target: 'es2022', sourcemap: true },
-    preview: { port: TEST_PORTS.app, strictPort: true, proxy: runtimeProxy },
-    server: { port: 5173, proxy: runtimeProxy },
+    build: { target: 'es2022', sourcemap: !anonymous },
+    preview: {
+      port: anonymous ? TEST_PORTS.anon : TEST_PORTS.app,
+      strictPort: true,
+      // An explicit empty proxy: an unset preview.proxy would inherit server.proxy.
+      proxy: anonymous ? {} : runtimeProxy,
+    },
+    server: { port: 5173, proxy: anonymous ? {} : runtimeProxy },
   };
 });
