@@ -1270,7 +1270,7 @@ export const en = {
   'anon.note':
     'This is the free version, without sign-in. Your projects stay only in this browser, on this computer. Download a file to keep a copy.',
   'anon.esp32Blocked':
-    'Not available in the free version, needs sign-in: {esp32} programs run on our server. The DC simulation and the {uno} examples work without sign-in.',
+    'Not available in the free version, needs sign-in: {esp32} programs run on our server. The DC circuit simulation works without sign-in.',
   'anon.buildBlocked':
     'Not available in the free version, needs sign-in: compiling your own code. You can still edit the code.',
   'anon.unoEdited':
