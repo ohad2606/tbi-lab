@@ -347,16 +347,30 @@ export class BuildService {
   async downloadArtifact(
     principal: Principal,
     sha: string,
-  ): Promise<{ ok: true; bytes: Buffer } | { ok: false; reason: 'not_found' | 'invalid' }> {
+  ): Promise<
+    { ok: true; bytes: Buffer } | { ok: false; reason: 'not_found' | 'stale' | 'invalid' }
+  > {
+    // ops L2: decided from the grant store alone, before any file access. A build record this
+    // principal may use (own or shared) of a browser-run profile offered here with a download
+    // check; then one of the CURRENT analysis vouches for the image (`stale` otherwise: the same
+    // 404, named only in the log). The shared record counts too: one sha is one set of bytes.
+    const records = this.access.grants
+      .readableBuildsOf(principal, sha)
+      .filter(
+        (b) =>
+          typeof b.profile === 'string' &&
+          artifactUse(b.profile) === 'browser' &&
+          !!this.providers.get(b.profile)?.artifactRule?.recheck,
+      );
+    if (records.length === 0) return { ok: false, reason: 'not_found' };
+    const current = records.find((b) => this.isDownloadable(b, sha));
+    if (!current) return { ok: false, reason: 'stale' };
     const profile = this.store.profileOf(sha);
-    if (artifactUse(profile) !== 'browser') return { ok: false, reason: 'not_found' };
-    if (!this.access.grants.canUse(principal, sha)) return { ok: false, reason: 'not_found' };
-    const rule = this.providers.get(profile!)?.artifactRule;
-    if (!rule?.recheck) return { ok: false, reason: 'not_found' };
+    if (profile !== current.profile) return { ok: false, reason: 'not_found' };
+    const rule = this.providers.get(profile)!.artifactRule!;
     const bytes = await this.store.readVerified(sha, rule.maxBytes);
-    const program = this.access.grants.buildsOf(principal, sha).find((b) => b.sizes)
-      ?.sizes?.program;
-    if (!bytes || !rule.recheck(bytes, [this.workRoot], program))
+    // The program size of the record that vouches for the image, never another one's.
+    if (!bytes || !rule.recheck!(bytes, [this.workRoot], current.sizes?.program))
       return { ok: false, reason: 'invalid' };
     // A download is a use: the holder's grant and the blob stay fresh for retention and LRU.
     this.access.grants.touchFor(principal, sha);
@@ -538,10 +552,28 @@ export class BuildService {
     const provider = this.providers.get(b.profile);
     if (!provider) return true;
     if (b.profileHash !== provider.profileHash) return false;
+    // ops L2: the profile's own analysis version, recorded since L2 (absent: built again).
+    if (provider.avrAnalyzer !== undefined && b.avrAnalyzer !== provider.avrAnalyzer) return false;
     // Sprint 25 closure: analysed for this runtime's capabilities (a record from before the field,
     // or for another runtime, is built again: its `requires` belongs to that runtime).
     const caps = provider.analysisCapabilities;
     return !caps || b.capabilities?.join(',') === caps.join(',');
+  }
+
+  /**
+   * ops L2: a record that may vouch for a download: of this image, with both analyser versions
+   * and the profile hash recorded and all current (a missing field is never current).
+   */
+  private isDownloadable(b: StoredBuild, sha: string): boolean {
+    const provider = this.providers.get(b.profile);
+    return (
+      provider?.avrAnalyzer !== undefined &&
+      b.artifact?.sha256 === sha &&
+      typeof b.analyzer === 'number' &&
+      typeof b.avrAnalyzer === 'number' &&
+      typeof b.profileHash === 'string' &&
+      this.isCurrent(b)
+    );
   }
 
   private cachedResult(principal: Owner, key: string): BuildResult | null {
@@ -556,7 +588,12 @@ export class BuildService {
       return null;
     }
     this.store.used(found.artifact.sha256);
-    const { analyzer: _analyzer, capabilities: _capabilities, ...result } = found;
+    const {
+      analyzer: _analyzer,
+      avrAnalyzer: _avrAnalyzer,
+      capabilities: _capabilities,
+      ...result
+    } = found;
     return { ...result, timings: { queuedMs: 0, buildMs: 0 } };
   }
 
@@ -821,6 +858,7 @@ export class BuildService {
           ...base,
           artifact,
           analyzer: FEATURES_ANALYZER,
+          ...(r.provider.avrAnalyzer !== undefined ? { avrAnalyzer: r.provider.avrAnalyzer } : {}),
           ...(r.provider.analysisCapabilities
             ? { capabilities: [...r.provider.analysisCapabilities] }
             : {}),

@@ -97,6 +97,8 @@ const EXTERNAL_LINK = /\s*;?\s*see https?:\/\/\S+(?: for tips[^.\n]*\.?)?/g;
 export class ArduinoAvrProvider implements BuildProvider {
   readonly profile: BuildProfile;
   readonly profileHash: string;
+  /** ops L2: recorded in each build record; a download needs the current one. */
+  readonly avrAnalyzer = AVR_FEATURES_ANALYZER;
   private readonly data: string;
   private readonly dataReal: string;
   private readonly runner: ToolRunner;

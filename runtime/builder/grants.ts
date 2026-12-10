@@ -29,6 +29,8 @@ export type Owner = Principal | typeof GLOBAL;
  */
 export type StoredBuild = Omit<BuildResult, 'timings'> & {
   analyzer?: number;
+  /** ops L2: the profile's own analysis version (`BuildProvider.avrAnalyzer`); absent before L2. */
+  avrAnalyzer?: number;
   capabilities?: string[];
 };
 
@@ -245,6 +247,30 @@ export class Grants {
       )
       .all(sha, principal) as { record: string }[];
     return rows.map((r) => JSON.parse(r.record) as StoredBuild);
+  }
+
+  /**
+   * ops L2: like `buildsOf`, for the download gate: a record that does not parse as a JSON object
+   * is skipped instead of throwing (it can never vouch for an artifact).
+   */
+  readableBuildsOf(principal: Principal, sha: string): StoredBuild[] {
+    const rows = this.db
+      .prepare(
+        `SELECT record FROM artifact_grant
+         WHERE sha256 = ? AND owner IN (?, 'global') AND origin = 'build'
+         ORDER BY owner = 'global', last_used_at DESC`,
+      )
+      .all(sha, principal) as { record: string | null }[];
+    const out: StoredBuild[] = [];
+    for (const r of rows) {
+      try {
+        const b: unknown = JSON.parse(r.record ?? '');
+        if (b && typeof b === 'object' && !Array.isArray(b)) out.push(b as StoredBuild);
+      } catch {
+        // unreadable: skipped
+      }
+    }
+    return out;
   }
 
   touch(owner: Owner, sha: string): void {

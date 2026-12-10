@@ -232,7 +232,8 @@ async function route(
  * Uno HEX, for the in-browser runtime). Order (ops C1/C13): identity (401) and the request rate
  * (handle), then the switch, the sha syntax (malformed: 404) and the download budget, all before any
  * store, grant or file access. Switch off: the same 404 as an unknown path. Not yours, not a browser-run
- * profile, missing, or failing the re-check: one 404. Range is ignored (the whole file, read and
+ * profile, missing, built by an older analyser (ops L2: `stale`, decided before any file access,
+ * the attempt stays spent), or failing the re-check: one 404. Range is ignored (the whole file, read and
  * checked before the first byte is sent); no CORS headers. One log line per attempt past the
  * switch: a short opaque principal reference, a sha prefix and the result (C19).
  */

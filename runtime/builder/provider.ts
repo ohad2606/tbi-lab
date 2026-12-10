@@ -50,6 +50,12 @@ export interface BuildProvider {
    * belongs to that runtime. Absent: the analysis does not depend on the runtime.
    */
   readonly analysisCapabilities?: readonly string[];
+  /**
+   * ops L2: the version of this profile's own feature analysis (Uno: AVR_FEATURES_ANALYZER),
+   * recorded in each build record next to the generic one. A record without it, or of another
+   * version, is not reused and its artifact is never downloaded. Absent: no own analysis.
+   */
+  readonly avrAnalyzer?: number;
   /** Refuse to serve when the installed toolchain does not match the pins. */
   verifyToolchain(): Promise<void>;
   build(job: JobContext): Promise<ProviderOutput>;

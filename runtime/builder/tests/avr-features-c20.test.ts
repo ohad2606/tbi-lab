@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UNO_RUNTIME_CAPABILITIES } from '@tbi-lab/domain';
-import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER } from '../avrFeatures.js';
+import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER, rawAsPlain } from '../avrFeatures.js';
 
 const CAPS = UNO_RUNTIME_CAPABILITIES.capabilities;
 const wrap = (code: string) => `void setup() { ${code} }\nvoid loop() {}\n`;
@@ -150,8 +150,8 @@ describe('C20 follow-up: vector names built from pieces', () => {
     expect(withSerial('int vect = 1;')).toEqual([]);
   });
 
-  it('the rule change is analyser v6', () => {
-    expect(AVR_FEATURES_ANALYZER).toBe(6);
+  it('the rule change is analyser v7 (v6: pieces; v7: raw strings as the compiler reads them)', () => {
+    expect(AVR_FEATURES_ANALYZER).toBe(7);
   });
 
   describe('linear time on 1 MB adversarial input', () => {
@@ -162,6 +162,9 @@ describe('C20 follow-up: vector names built from pieces', () => {
       'hex escape digits': `"\\x${'f'.repeat(MB)}"`,
       'raw string unterminated': `R"${'('.repeat(MB)}`,
       'raw delimiter search': `R"d(${')d'.repeat(MB / 2)}`,
+      'closed raw strings': 'R"(x)" '.repeat(MB / 7),
+      'raw strings across splices': 'R"d(\\\n)d" '.repeat(MB / 10),
+      'digit separators': "1'1".repeat(MB / 3),
       'invalid raw openings, no paren': 'R"'.repeat(MB / 2),
       'invalid raw openings, paren at end': `${'R"'.repeat(MB / 2)}(`,
       'line splices': '\\\n'.repeat(MB / 2),
@@ -179,5 +182,81 @@ describe('C20 follow-up: vector names built from pieces', () => {
         expect(ms).toBeLessThan(1000);
       });
     }
+  });
+});
+
+/**
+ * ops JOB 1 LOW note (day2248), L2 slice: a raw string literal as the compiler reads it. Splices
+ * are applied before `R"` is recognised but reverted between its quotes, so `)d\<NL>"` does NOT
+ * close `R"d(`; a raw string may hold `"` and newlines. Before v7 the code view (codeOnly) did not
+ * know raw strings and took code after such a literal for string text: a register write there was
+ * not refused, and the ELF cannot see register writes (only vectors).
+ */
+describe('v7: raw string literals as the compiler reads them', () => {
+  const timer = (src: string) =>
+    analyse([`${src}\n${wrap('')}`], ['main', '__vector_16']).unsupported;
+
+  it.each([
+    // the LOW note: the splice before the quote does not close; the real close is the second `)d"`
+    [
+      'splice before the closing quote',
+      'const char *s = R"d(x)d\\\n" )d"; void f(){ TCCR1A = 1; }',
+    ],
+    [
+      'CRLF splice before the closing quote',
+      'const char *s = R"d(x)d\\\r\n" )d"; void f(){ TCCR1A = 1; }',
+    ],
+    ['a raw string over several lines', 'const char *s = R"(\nhello\n)"; void f(){ TCCR1A = 1; }'],
+    ['a quote inside a raw string', 'const char *s = R"(a"b)"; void f(){ TCCR1A = 1; }'],
+    ['a prefixed raw string', 'const char *s = u8R"x(a"\nb)x"; void f(){ TCCR1A = 1; }'],
+  ])('code after the literal is analysed: %s', (_n, src) => {
+    expect(timer(src)).toEqual(['timer']);
+  });
+
+  it('the LOW note with a vector: refused by the source and, independently, by the ELF', () => {
+    const src =
+      'const char *s = R"d(x)d\\\n" )d"; extern "C" void rx(void) __asm__("__vector_11") __attribute__((signal, used));';
+    expect(timer(src)).toEqual(['timer']);
+    // The ELF strong-vector check alone (no source hint) refuses the linked handler too.
+    expect(analyse([wrap('')], ['main', '__vector_16', '__vector_11']).unsupported).toEqual([
+      'timer',
+    ]);
+  });
+
+  it('text inside a raw string is not code; the spliced view still counts (stricter, never weaker)', () => {
+    expect(timer('const char *s = R"(TCCR1A)";')).toEqual([]);
+    // The compiler reads string text here; the spliced view (v6) reads code: refused, as before.
+    expect(timer('const char *s = R"d(x)d\\\n" TCCR1A = 1; )d";')).toEqual(['timer']);
+  });
+
+  it('the rewritten view: splices reverted inside, applied outside; comments, literals, separators skipped', () => {
+    expect(rawAsPlain('a\\\nb R"d(x)d\\\n" )d" c')).toBe('ab "x)d\\\\\\n\\" " c');
+    expect(rawAsPlain('R\\\n"(q)"')).toBe('"q"');
+    expect(rawAsPlain('// R"(\nx')).toBe('// R"(\nx');
+    expect(rawAsPlain('"R\\"(" x')).toBe('"R\\"(" x');
+    expect(rawAsPlain('int n = 1\'000; char c = \'"\'; R"(z)"')).toBe(
+      'int n = 1\'000; char c = \'"\'; "z"',
+    );
+    expect(rawAsPlain('LR"(a)" uR"(b)"')).toBe('L"a" u"b"');
+    expect(rawAsPlain('fooR"(a)"')).toBe('fooR"(a)"'); // not a prefix: an identifier
+  });
+
+  it('an asm label in a raw string is still read (literal view)', () => {
+    const SER = [
+      'main',
+      '__vector_16',
+      '__vector_18',
+      '__vector_19',
+      'Serial',
+      '_ZTV14HardwareSerial',
+    ];
+    expect(
+      analyse(
+        [
+          `extern "C" void rx(void) __asm__(R"(__vector_18)") __attribute__((signal, used));\n${wrap('Serial.begin(9600);')}`,
+        ],
+        SER,
+      ).unsupported,
+    ).toContain('interrupt_peripheral');
   });
 });
