@@ -48,7 +48,7 @@ export default defineConfig({
       // R2 transport and the real engine with a scripted MCU (app/e2e/fixtures). Heavy real-QEMU
       // acceptance points the preview at a real Session Host instead (TBI_RUNTIME_PROXY).
       command: 'npx vite-node app/e2e/fixtures/fake-session-host.ts',
-      url: 'http://127.0.0.1:7499/health',
+      url: origin('fake') + '/health',
       env: { PORT: String(TEST_PORTS.fake) },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
