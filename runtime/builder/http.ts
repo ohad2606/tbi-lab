@@ -236,6 +236,10 @@ async function route(
  * the attempt stays spent), or failing the re-check: one 404. Range is ignored (the whole file, read and
  * checked before the first byte is sent); no CORS headers. One log line per attempt past the
  * switch: a short opaque principal reference, a sha prefix and the result (C19).
+ * Only a BUILD grant (origin 'build', own or shared) can vouch for an image, since only a build
+ * record carries the analyser versions the L2 gate checks: a principal who holds the same bytes
+ * only as an Advanced prebuilt upload gets the unknown-sha 404 (`not_found` in the log), even
+ * when someone else's current build of them exists (ops POST bfe7417 item 3).
  */
 async function downloadHex(
   service: BuildService,

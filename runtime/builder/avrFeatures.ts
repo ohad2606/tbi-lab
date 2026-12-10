@@ -27,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 7;
+export const AVR_FEATURES_ANALYZER = 8;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -170,9 +170,20 @@ const HANDLER_ATTRIBUTE = /\b__attribute__\s*\(\s*\([^()]*\b(?:signal|interrupt)
 /**
  * v6 (ops C20 follow-up): translation phase 2. A backslash-newline joins two lines (inside an
  * identifier, a literal or a `//` comment), so the analysis reads the spliced text.
+ * v8 (ops POST bfe7417 item 6): as in GCC, horizontal blanks may stand between the backslash and
+ * the newline (GCC warns, but splices). Linear: the blank runs after distinct backslashes are disjoint.
  */
 export function spliceLines(source: string): string {
-  return source.replace(/\\\r?\n/g, '');
+  return source.replace(SPLICE, '');
+}
+const SPLICE = /\\[ \t\f\v]*\r?\n/g;
+
+/** v8: the index of the newline that ends a splice starting at `source[k] === '\\'`, or -1. */
+function spliceEnd(source: string, k: number): number {
+  let j = k + 1;
+  while (j < source.length && ' \t\f\v'.includes(source[j]!)) j++;
+  if (source[j] === '\r' && source[j + 1] === '\n') j++;
+  return source[j] === '\n' ? j : -1;
 }
 
 /**
@@ -293,8 +304,8 @@ export function rawAsPlain(source: string): string {
   const keep: number[] = []; // keep[j]: index in `source` of spliced char j
   for (let k = 0; k < source.length; k++) {
     if (source[k] === '\\') {
-      const nl = source[k + 1] === '\r' && source[k + 2] === '\n' ? k + 2 : k + 1;
-      if (source[nl] === '\n') {
+      const nl = spliceEnd(source, k);
+      if (nl >= 0) {
         k = nl;
         continue;
       }

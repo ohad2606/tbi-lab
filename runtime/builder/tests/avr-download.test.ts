@@ -653,6 +653,22 @@ describe('L2: only artifacts of the current analyser are served', () => {
     expect(JSON.parse(w.logs.at(-1)!).result).toBe('stale');
   });
 
+  it('only a build grant vouches: the same bytes held only as a prebuilt upload are the unknown 404', async () => {
+    // ops POST bfe7417 item 3: a prebuilt grant carries no build record (no analyser versions),
+    // so it never passes the gate, even beside another principal's current build of the bytes.
+    const w = await world();
+    const sha = (await build(w, A)).result.artifact!.sha256;
+    w.grants.recordPrebuilt(B, sha, stored(w, A, sha).artifact!.bytes);
+    const unknown = await shape(await w.b(`/v1/artifacts/${'e'.repeat(64)}`));
+    w.logs.length = 0;
+    const spies = fileSpies(w);
+    expect(await shape(await w.b(`/v1/artifacts/${sha}`))).toEqual(unknown);
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+    expect(w.logs.map((l) => JSON.parse(l).result)).toEqual(['not_found']);
+    // the builder itself is served
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+  });
+
   it("(e) another principal's current private record does not make a stale one servable", async () => {
     const w = await world();
     const text = 'void setup(){}\nvoid loop(){} // same for both';

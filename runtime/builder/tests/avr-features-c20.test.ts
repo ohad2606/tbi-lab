@@ -150,8 +150,8 @@ describe('C20 follow-up: vector names built from pieces', () => {
     expect(withSerial('int vect = 1;')).toEqual([]);
   });
 
-  it('the rule change is analyser v7 (v6: pieces; v7: raw strings as the compiler reads them)', () => {
-    expect(AVR_FEATURES_ANALYZER).toBe(7);
+  it('the rule change is analyser v8 (v6: pieces; v7: raw strings as the compiler reads them; v8: blank splices)', () => {
+    expect(AVR_FEATURES_ANALYZER).toBe(8);
   });
 
   describe('linear time on 1 MB adversarial input', () => {
@@ -168,6 +168,11 @@ describe('C20 follow-up: vector names built from pieces', () => {
       'invalid raw openings, no paren': 'R"'.repeat(MB / 2),
       'invalid raw openings, paren at end': `${'R"'.repeat(MB / 2)}(`,
       'line splices': '\\\n'.repeat(MB / 2),
+      // v8: a splice may have blanks between the backslash and the newline
+      'blank splices': '\\ \t\f\v\r\n'.repeat(MB / 6),
+      'backslash and blanks, no newline': `\\${' '.repeat(MB)}`,
+      'backslash-blank pairs': '\\ '.repeat(MB / 2),
+      'raw strings across blank splices': 'R"d(\\ \n)d\\\t\n" '.repeat(MB / 14),
       'ISR openings': 'ISR( '.repeat(MB / 5),
       'vector fragments': '__vector_ '.repeat(MB / 10),
       'token pastes': 'a ## '.repeat(MB / 5),
@@ -258,5 +263,67 @@ describe('v7: raw string literals as the compiler reads them', () => {
         SER,
       ).unsupported,
     ).toContain('interrupt_peripheral');
+  });
+});
+
+/**
+ * ops POST bfe7417 item 6 (MEDIUM, pre-existing): GCC also splices a backslash followed by
+ * horizontal blanks (space, tab, form feed, vertical tab) and then a newline (it warns
+ * "backslash and newline separated by space"). Before v8 only `\<NL>` was spliced, so
+ * a comment closed by `*`, backslash, space, newline, `/` ran on in the analyser's view and hid
+ * the register write after it (`/* *\ <NL>/ TCCR1A = 1;` and a later comment).
+ */
+describe('v8: backslash, blanks, newline is a splice', () => {
+  const timer = (src: string) =>
+    analyse([`${src}\n${wrap('')}`], ['main', '__vector_16']).unsupported;
+
+  it.each([
+    ['space', '/* *\\ \n/ TCCR1A = 1; /* */'],
+    ['tab', '/* *\\\t\n/ TCCR1A = 1; /* */'],
+    ['space CRLF', '/* *\\ \r\n/ TCCR1A = 1; /* */'],
+    ['form feed, vertical tab, spaces', '/* *\\\f\v  \n/ TCCR1A = 1; /* */'],
+    ['inside an identifier', 'void f(){ TCC\\  \nR1A = 1; }'],
+    // a `//` comment continued by the splice swallows the `/*` that would hide the next line
+    ['a line comment continued', '// note \\ \n/*\nvoid f(){ TCCR1A = 1; } // */'],
+  ])('a register write behind a blank splice is refused: %s', (_n, src) => {
+    expect(timer(src)).toEqual(['timer']);
+  });
+
+  it('a blank splice inside a handler name is read', () => {
+    expect(
+      analyse([`ISR(USART_RX_\\ \t\nvect) {}\n${wrap('Serial.begin(9600);')}`], SERIAL).unsupported,
+    ).toContain('interrupt_peripheral');
+  });
+
+  it('a backslash and blanks without a newline is not a splice', () => {
+    // the code stays code: nothing joins, nothing is hidden
+    expect(timer('int a; // x \\ y\nvoid f(){ TCCR1A = 1; }')).toEqual(['timer']);
+    expect(rawAsPlain('a\\ b')).toBe('a\\ b');
+  });
+
+  it('the rewritten view: blank splices applied outside raw strings, reverted inside', () => {
+    expect(rawAsPlain('a\\ \t\nb R"d(x)d\\ \n" )d" c')).toBe('ab "x)d\\\\ \\n\\" " c');
+    expect(rawAsPlain('R\\ \n"(q)"')).toBe('"q"');
+  });
+
+  // ops JOB 1 LOW note (day2248): a splice before the closing quote, `)d\<NL>"` or with blanks.
+  // The compiler reverts it inside the raw string, so the literal does not close there; the
+  // analyser reads both views (spliced and compiler) and a facility in either counts, so it is
+  // never weaker than the compiler. A vector hidden that way is also refused by the ELF check.
+  it.each([
+    ['no blank', '\\\n'],
+    ['space', '\\ \n'],
+    ['tab CRLF', '\\\t\r\n'],
+  ])('a splice before the closing raw quote (%s): not weaker than the compiler', (_n, sp) => {
+    // code after the real close
+    expect(timer(`const char *s = R"d(x)d${sp}" )d"; void f(){ TCCR1A = 1; }`)).toEqual(['timer']);
+    // text the compiler reads as string, the spliced view as code: refused (stricter)
+    expect(timer(`const char *s = R"d(x)d${sp}" TCCR1A = 1; )d";`)).toEqual(['timer']);
+    // a handler named after the real close: refused by the source and by the ELF alone
+    const src = `const char *s = R"d(x)d${sp}" )d"; extern "C" void rx(void) __asm__("__vector_11") __attribute__((signal, used));`;
+    expect(timer(src)).toEqual(['timer']);
+    expect(
+      analyse([`${src}\n${wrap('')}`], ['main', '__vector_16', '__vector_11']).unsupported,
+    ).toEqual(['timer']);
   });
 });
