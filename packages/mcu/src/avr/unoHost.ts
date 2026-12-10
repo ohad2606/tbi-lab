@@ -6,6 +6,7 @@ import {
   McuHostError,
   type InputLevel,
   type McuHost,
+  type McuHostErrorCode,
   type McuHostEvents,
   type PadDrive,
   type PadId,
@@ -13,6 +14,7 @@ import {
 import { PwmWatch } from '../pwmWatch.js';
 import {
   ATMEGA328P_CLOCK_HZ,
+  ATMEGA328P_EEPROM_BYTES,
   ATMEGA328P_FLASH_BYTES,
   Avr8jsCore,
   type AvrCore,
@@ -58,8 +60,29 @@ const OUTPUT_LEVEL: Record<PadDrive, 0 | 1 | null> = {
  * cycles late; the real chip's compare outputs are exact. Measured on the `pwm_out` fixture: 0 or
  * 1 cycle late. 8 cycles = 500 ns is the allowance for longer instructions and interrupt entry
  * [estimate, not a proven bound: a larger lateness shows as a withdrawn and re-reported waveform].
+ * It must stay below one step of `analogWrite` on D5/D6 (one Timer 0 count = 64 cycles).
  */
 const PWM_STAMP_SLACK_CYCLES = 8;
+/**
+ * Edges that code writes from an interrupt routine (`tone` on Timer 2, Servo on Timer 1) start
+ * late by however long another interrupt (Timer 0's `millis` tick, Serial) keeps theirs waiting;
+ * on the real chip too. Measured on the `tone_out` fixture (2026-12-10, virtual time): periods
+ * within -10/+12 cycles of nominal at 440 Hz, and single periods off by -62, -40 and +40 cycles
+ * at 1000 Hz (Timer 0's overflow routine in the way). 128 cycles = 8 us is twice the largest
+ * measured lateness, so a second interrupt in a row still fits [estimate, not a proven bound].
+ * Reported as the waveform's `toleranceNs` for such pads.
+ */
+const CODE_STAMP_SLACK_CYCLES = 128;
+
+/** Each refusal of the core under its stable host code (McuHost rule 5). */
+const UNSUPPORTED_CODE: Record<AvrUnsupported, McuHostErrorCode> = {
+  adc_reference_external: 'mcu_unsupported_analog',
+  adc_input: 'mcu_unsupported_analog',
+  spi_no_device: 'mcu_unsupported_spi',
+  spi_peripheral_role: 'mcu_unsupported_spi',
+  timer1_input_capture: 'mcu_unsupported_input_capture',
+  twi_peripheral_role: 'mcu_unsupported_twi_peripheral',
+};
 
 const DRIVE: Record<AvrPinState, PadDrive> = {
   low: 'output-low',
@@ -68,8 +91,13 @@ const DRIVE: Record<AvrPinState, PadDrive> = {
   'input-pullup': 'input-pullup',
 };
 
-export type AvrCoreFactory = (flash: Uint8Array, events: AvrCoreEvents) => AvrCore;
-const defaultCore: AvrCoreFactory = (flash, events) => new Avr8jsCore(flash, events);
+export type AvrCoreFactory = (
+  flash: Uint8Array,
+  events: AvrCoreEvents,
+  eeprom: Uint8Array,
+) => AvrCore;
+const defaultCore: AvrCoreFactory = (flash, events, eeprom) =>
+  new Avr8jsCore(flash, events, eeprom);
 
 interface ScheduledInput {
   readonly pad: PadId;
@@ -84,14 +112,25 @@ export class UnoHost implements McuHost {
   private readonly driven = new Map<PadId, PadDrive>();
   /** The last defined level the circuit put on each pad: it outlives reset, stop and load. */
   private readonly levels = new Map<PadId, 0 | 1>();
+  /** The cycle the current `runUntilCycle` stretch ends at; `null` outside `runUntil`. */
+  private stretchEnd: number | null = null;
   /** Inputs that are due later, in the order they apply. */
   private scheduled: ScheduledInput[] = [];
   private rxQueue: number[] = [];
   private rxBusy = false;
   /** What the circuit put on A0-A5 (index = ADC channel): it outlives reset, stop and load. */
   private readonly analog: ({ volts: number; sourceOhm: number } | undefined)[] = [];
+  /**
+   * The chip's data EEPROM, erased (0xFF) when the host is created. It outlives reset, stop and
+   * load: for the Worker that owns this host that is until the page is reloaded (DEC-61 item 4).
+   */
+  private readonly eeprom = new Uint8Array(ATMEGA328P_EEPROM_BYTES).fill(0xff);
   /** Set by the core when the program asked for something that is not modelled. */
   private unsupported: AvrUnsupported | null = null;
+  /** Pads whose last edge came from a timer's compare output (exact stamps). */
+  private readonly timerPads = new Set<PadId>();
+  private readonly slackOf = (pad: PadId): number =>
+    this.timerPads.has(pad) ? PWM_STAMP_SLACK_CYCLES : CODE_STAMP_SLACK_CYCLES;
   /** Ticks are core cycles; a new core (load) starts with no pad driven, so no state carries over. */
   private readonly pwm = new PwmWatch(
     (pad, wave, cycle) =>
@@ -100,11 +139,11 @@ export class UnoHost implements McuHost {
         wave: wave && {
           periodNs: wave.periodTicks * NS_PER_CYCLE,
           highNs: wave.highTicks * NS_PER_CYCLE,
-          toleranceNs: PWM_STAMP_SLACK_CYCLES * NS_PER_CYCLE,
+          toleranceNs: this.slackOf(pad) * NS_PER_CYCLE,
         },
         timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
       }),
-    PWM_STAMP_SLACK_CYCLES,
+    this.slackOf,
   );
 
   constructor(
@@ -126,27 +165,31 @@ export class UnoHost implements McuHost {
     // Time restarts at 0, so what was scheduled on the old time line takes effect now.
     for (const input of this.scheduled.splice(0)) this.applyInput(input.pad, input.level);
     this.dropSerialInput();
-    this.core = this.createCore(flash, {
-      onPinChange: (change) => this.pinChanged(change),
-      onSerialByte: (byte, cycle) =>
-        this.events.onSerial?.(Uint8Array.of(byte), (cycle - this.cycleOrigin) * NS_PER_CYCLE),
-      onSerialReceived: () => {
-        this.rxBusy = false;
-        this.pumpSerialInput();
+    this.core = this.createCore(
+      flash,
+      {
+        onPinChange: (change) => this.pinChanged(change),
+        onSerialByte: (byte, cycle) =>
+          this.events.onSerial?.(Uint8Array.of(byte), (cycle - this.cycleOrigin) * NS_PER_CYCLE),
+        onSerialReceived: () => {
+          this.rxBusy = false;
+          this.pumpSerialInput();
+        },
+        onAnalogRead: (channel, cycle) => {
+          const set = this.analog[channel];
+          this.events.onAnalogRead?.({
+            pad: `A${channel}`,
+            volts: set ? set.volts : null,
+            sourceOhm: set ? set.sourceOhm : null,
+            timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
+          });
+        },
+        onUnsupported: (reason) => {
+          this.unsupported = reason;
+        },
       },
-      onAnalogRead: (channel, cycle) => {
-        const set = this.analog[channel];
-        this.events.onAnalogRead?.({
-          pad: `A${channel}`,
-          volts: set ? set.volts : null,
-          sourceOhm: set ? set.sourceOhm : null,
-          timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
-        });
-      },
-      onUnsupported: (reason) => {
-        this.unsupported = reason;
-      },
-    });
+      this.eeprom,
+    );
     this.cycleOrigin = this.core.cycles;
     this.stopped = false;
     this.unsupported = null;
@@ -157,16 +200,26 @@ export class UnoHost implements McuHost {
     const core = this.requireCore();
     if (this.stopped) throw new McuHostError('mcu_stopped');
     const target = this.cycleOrigin + Math.ceil(timeNs / NS_PER_CYCLE);
+    try {
+      this.runStretches(core, target);
+    } finally {
+      this.stretchEnd = null;
+    }
+  }
+
+  private runStretches(core: AvrCore, target: number): void {
     for (;;) {
       const next = this.scheduled[0];
-      const until = Math.min(target, next ? next.cycle : target, this.pwm.deadline);
-      core.runUntilCycle(until);
+      this.stretchEnd = Math.min(target, next ? next.cycle : target, this.pwm.deadline);
+      core.runUntilCycle(this.stretchEnd);
+      // A callback may have shortened the stretch (`scheduleInput`): read it back.
+      const until = this.stretchEnd;
       if (this.unsupported) {
-        // An explicit stop instead of a made-up conversion result (rule 5).
+        // An explicit stop instead of a made-up value or a silent hang (rule 5).
         const reason = this.unsupported;
         this.unsupported = null;
         if (core === this.core) this.stop();
-        throw new McuHostError('mcu_unsupported_analog', reason);
+        throw new McuHostError(UNSUPPORTED_CODE[reason], reason);
       }
       if (core === this.core) this.pwm.expire(core.cycles);
       // Ended early: stop(), reset() or load() was called from inside a callback.
@@ -189,6 +242,12 @@ export class UnoHost implements McuHost {
     let i = this.scheduled.length;
     while (i > 0 && this.scheduled[i - 1]!.cycle > cycle) i--;
     this.scheduled.splice(i, 0, { pad, level, cycle });
+    // Called from inside a callback with a time inside the running stretch (e.g. a sensor model
+    // answering a trigger edge): end the stretch there, so the loop applies it on time.
+    if (this.stretchEnd !== null && cycle < this.stretchEnd) {
+      this.stretchEnd = cycle;
+      core.shortenRun(cycle);
+    }
   }
 
   writeSerial(bytes: Uint8Array): void {
@@ -273,6 +332,8 @@ export class UnoHost implements McuHost {
     const drive = DRIVE[change.state];
     if (drive === 'input') this.driven.delete(pad);
     else this.driven.set(pad, drive);
+    if (change.timer) this.timerPads.add(pad);
+    else this.timerPads.delete(pad);
     const timeNs = (change.cycle - this.cycleOrigin) * NS_PER_CYCLE;
     this.events.onPad({ pad, drive, timeNs });
     this.pwm.edge(pad, OUTPUT_LEVEL[drive], change.cycle);

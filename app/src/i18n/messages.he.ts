@@ -1280,6 +1280,15 @@ export const he: Record<MessageKey, string> = {
   'build.feature.uno.hid':
     'מקלדת ועכבר (USB HID) דורשים לוח עם USB מובנה; ה-Uno לא יכול לעשות את זה.',
   'build.feature.uno.library': 'הספרייה {name} עוד לא נתמכת בלוח Uno בסימולטור.',
+  // Uno run faults (McuHostErrorCode from @tbi-lab/mcu): the run stops instead of a made-up value.
+  'uno.fault.mcu_unsupported_analog':
+    'התוכנית קוראת כניסה אנלוגית שהסימולטור לא יכול למדוד כאן (שום דבר לא מחובר אליה, מתח ייחוס חיצוני ב-AREF, או ערוץ פנימי). ההרצה נעצרה כדי לא להציג קריאה מומצאת.',
+  'uno.fault.mcu_unsupported_spi':
+    'התוכנית משתמשת ב-SPI (למשל SPI.transfer). הסימולטור עדיין לא מדמה רכיבי SPI, ולכן ההרצה נעצרה כדי לא להמציא את הנתון שחוזר מהרכיב.',
+  'uno.fault.mcu_unsupported_input_capture':
+    'התוכנית משתמשת בלכידת קלט (Input Capture) של טיימר 1 (ICR1). הסימולטור עדיין לא מדמה אותה, ולכן ההרצה נעצרה.',
+  'uno.fault.mcu_unsupported_twi_peripheral':
+    'התוכנית הופכת את ה-Uno לרכיב I2C עם כתובת משלו (Wire.begin עם כתובת). בסימולטור ה-Uno יכול רק לנהל את קו ה-I2C (Wire.begin() בלי כתובת), ולכן ההרצה נעצרה.',
   'build.diagnostics.heading': 'בעיות',
   'build.severity.error': 'שגיאה',
   'build.severity.warning': 'אזהרה',
