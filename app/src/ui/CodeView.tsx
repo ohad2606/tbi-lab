@@ -20,6 +20,7 @@ import {
 } from '@tbi-lab/domain';
 import { formatBytes } from './bytes.js';
 import { useAppState, useStore, useT } from './context.js';
+import { announceAnon, isAnonymousBuild } from '../anon.js';
 import { featureName } from '../sim/format.js';
 import type { BuildView } from '../programs/state.js';
 import { BuildElapsed } from './buildElapsed.js';
@@ -193,6 +194,7 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
     failed: 'build.phase.failed',
   };
   const phase = view?.phase ?? 'required';
+  const anonBlocked = isAnonymousBuild() && !store.builds?.available;
   const f = view?.phase === 'current' ? view.result?.features : undefined;
   const unsupported = f
     ? [
@@ -274,13 +276,17 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
           type="button"
           class="button build-button"
           data-testid="build-button"
+          // The free version (no build service): aria-disabled, so it stays focusable and the
+          // reason is announced on activation (Phase 8 S2); every other blocked state is unchanged.
           disabled={
-            !store.builds?.available ||
-            !!readOnly ||
-            active ||
-            phase === 'building' ||
-            !!view?.olderBuildRunning
+            !anonBlocked &&
+            (!store.builds?.available ||
+              !!readOnly ||
+              active ||
+              phase === 'building' ||
+              !!view?.olderBuildRunning)
           }
+          aria-disabled={anonBlocked ? 'true' : undefined}
           aria-describedby={
             !store.builds?.available
               ? 'build-unavailable-note'
@@ -290,7 +296,10 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
                   ? 'build-older-note'
                   : undefined
           }
-          onClick={() => void store.buildProgram(boardId)}
+          onClick={() => {
+            if (anonBlocked) return announceAnon('anon.buildBlocked');
+            void store.buildProgram(boardId);
+          }}
         >
           {t('build.button')}
         </button>
@@ -304,7 +313,7 @@ export function CodeView({ boardId, focusBuild }: { boardId: string; focusBuild:
       <div class="code-notes">
         {!store.builds?.available && (
           <p class="small" id="build-unavailable-note">
-            {t('build.unavailable')}
+            {anonBlocked ? t('anon.buildBlocked') : t('build.unavailable')}
           </p>
         )}
         {active && (

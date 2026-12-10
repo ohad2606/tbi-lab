@@ -102,7 +102,10 @@ test('a fresh visit: edit, run (module Worker), examples, save, 3D, details: zer
   await goToProjects(page);
   await page.getByTestId('open-example-esp32-distance-alarm').click();
   await expect(page.getByTestId('canvas')).toBeVisible();
-  await page.getByTestId('sim-run').click();
+  // Run is aria-disabled here (S2): Playwright only clicks enabled elements, so force the click; the
+  // reason is announced (a status, no request).
+  await page.getByTestId('sim-run').click({ force: true });
+  await expect(page.getByTestId('anon-status')).toContainText('free version');
   await sleep(page, 500);
   await expect(page.getByTestId('sim-status')).not.toHaveAttribute('data-status', 'running');
   await page.clock.fastForward(11 * 60 * 1000);

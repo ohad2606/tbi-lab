@@ -102,6 +102,26 @@ describe('public dist scan (D2, D3)', () => {
     }
   });
 
+  it('refuses an oversized or too-long extra-pattern file with a clear error', () => {
+    const base = mkdtempSync(join(tmpdir(), 'scan-extra-'));
+    const big = join(base, 'big.txt');
+    writeFileSync(big, 'a'.repeat(65 * 1024));
+    const long = join(base, 'long.txt');
+    writeFileSync(long, 'ab\n'.repeat(201));
+    const ok = join(base, 'ok.txt');
+    writeFileSync(ok, 'ab\n'.repeat(200));
+    try {
+      process.env.TBI_PUBLIC_SCAN_EXTRA = big;
+      expect(() => scanPublicDist(dist({ 'assets/a.js': 'x' }))).toThrow(/limit is 65536/);
+      process.env.TBI_PUBLIC_SCAN_EXTRA = long;
+      expect(() => scanPublicDist(dist({ 'assets/a.js': 'x' }))).toThrow(/limit is 200/);
+      process.env.TBI_PUBLIC_SCAN_EXTRA = ok;
+      expect(() => scanPublicDist(dist({ 'assets/a.js': 'x' }))).not.toThrow();
+    } finally {
+      delete process.env.TBI_PUBLIC_SCAN_EXTRA;
+    }
+  });
+
   it('flags a source map file and a version.json', () => {
     const found = scanPublicDist(dist({ 'assets/a.js.map': '{}', 'version.json': '{}' }));
     expect(found.map((f) => f.file).sort()).toEqual(['assets/a.js.map', 'version.json']);

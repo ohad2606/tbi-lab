@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { announceAnon, anonParams } from '../anon.js';
 import { useAppState, useStore, useT } from './context.js';
 import { TOOLBAR_BUILD_ID, buildBlocker, programBoardOf, requestCodeView } from './buildAction.js';
 import type { MessageKey } from '../i18n/messages.en.js';
@@ -54,9 +55,13 @@ export function BuildControl() {
         aria-disabled={unavailable ? 'true' : undefined}
         aria-busy={building ? 'true' : undefined}
         aria-describedby={`toolbar-build-state${blocker ? ' toolbar-build-blocked' : ''}`}
-        title={blocker ? t(blocker) : undefined}
+        title={blocker ? t(blocker, anonParams()) : undefined}
         onClick={() => {
-          if (unavailable) return; // also prevents a duplicate submission while building
+          if (unavailable) {
+            // The free version: say why, once (polite status); nothing else happens.
+            if (blocker === 'anon.buildBlocked') announceAnon(blocker);
+            return; // also prevents a duplicate submission while building
+          }
           // A "build first" notice from an earlier Run is answered by this Build.
           if (notice?.key.startsWith('run.blocked.build')) store.dismissNotice();
           void store.buildProgram(boardId);
@@ -114,7 +119,7 @@ export function BuildControl() {
           class="visually-hidden"
           data-testid="toolbar-build-blocked"
         >
-          {t(blocker)}
+          {t(blocker, anonParams())}
         </span>
       )}
       {failed && (
