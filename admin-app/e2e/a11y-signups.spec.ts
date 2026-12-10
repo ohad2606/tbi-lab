@@ -8,6 +8,7 @@
  * dependency of this repository, so structure (headings, names, landmarks) is asserted directly.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
 const as = (context: BrowserContext, subject: string, url: string) =>
   context.addCookies([{ name: 'tbi_test_user', value: subject, url }]);
@@ -1018,7 +1019,7 @@ for (const lang of ['he', 'en'] as const)
 
 // ---------------------------------------------------------------- the real admin service
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const rowOf = (page: Page, kind: string) =>
   page.locator(`[data-testid="signup-row"][data-kind="${kind}"]`);
 const kinds = (page: Page) =>

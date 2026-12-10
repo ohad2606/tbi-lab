@@ -9,8 +9,9 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { buildProgram, goToProjects, storedProject, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const status = (page: Page) => page.getByTestId('sim-status');
 const banner = (page: Page) => page.getByTestId('session-expiring');
 

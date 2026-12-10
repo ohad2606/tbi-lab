@@ -19,8 +19,9 @@ import {
   waitSaved,
   wire,
 } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 /** The example sketches' exact source (the examples embed these files). */
 const EXAMPLE_SOURCE: Record<string, string> = {
   'esp32-blink': readFileSync(

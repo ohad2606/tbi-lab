@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { TEST_PORTS, origin, portBaseSuffix } from './scripts/test-ports';
 
 /**
  * Browser acceptance of the TBI Lab Admin app (admin app design §3), on a desktop and on a phone
@@ -17,7 +18,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   timeout: 60_000,
-  use: { baseURL: 'http://127.0.0.1:4176' },
+  use: { baseURL: origin('feedback') },
   projects: [
     {
       name: 'desktop',
@@ -28,19 +29,23 @@ export default defineConfig({
   webServer: [
     {
       command: 'npx vite-node app/e2e/fixtures/fake-session-host.ts',
-      url: 'http://127.0.0.1:7499/health',
-      env: { PORT: '7499' },
+      url: origin('fake') + '/health',
+      env: { PORT: String(TEST_PORTS.fake) },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
     },
     {
       command:
-        'npm run build --workspace @tbi-lab/admin-app -- --outDir .tmp/dist-e2e && npm run preview --workspace @tbi-lab/admin-app -- --outDir .tmp/dist-e2e --host 127.0.0.1',
-      url: 'http://127.0.0.1:4176',
+        'npm run build --workspace @tbi-lab/admin-app -- --outDir .tmp/dist-e2e' +
+        portBaseSuffix +
+        ' && npm run preview --workspace @tbi-lab/admin-app -- --outDir .tmp/dist-e2e' +
+        portBaseSuffix +
+        ' --host 127.0.0.1',
+      url: origin('feedback'),
       env: {
-        TBI_ADMIN_PROXY: 'http://127.0.0.1:7496',
-        TBI_RUNTIME_PROXY: 'http://127.0.0.1:7499',
+        TBI_ADMIN_PROXY: origin('adminService'),
+        TBI_RUNTIME_PROXY: origin('fake'),
         TBI_TEST_GATE: '1',
       },
       reuseExistingServer: !process.env.CI,

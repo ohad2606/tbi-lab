@@ -25,9 +25,10 @@ import { createPackage, serializePackage, type ProjectDocument } from '@tbi-lab/
 import { EXPLAIN_CONTRACT, diagnose, type EngineeringContext } from '@tbi-lab/assist';
 import { ledLoop } from '../../packages/assist/eval/bench.js';
 import { goToProjects, reopenFromLibrary, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
 // The DEV-Lab preview (playwright.app.config.ts); overridable when that port is taken.
-const DEV = process.env.TBI_E2E_DEV_URL ?? 'http://127.0.0.1:4175';
+const DEV = process.env.TBI_E2E_DEV_URL ?? origin('dev');
 const LRI = '⁦';
 
 interface MockOptions {

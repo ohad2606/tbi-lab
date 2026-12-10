@@ -8,9 +8,10 @@
  * calls an account endpoint. Screenshots: set TBI_SHOTS to a directory.
  */
 import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const FEEDBACK = 'http://127.0.0.1:4176';
-const FAKE = 'http://127.0.0.1:7499';
+const FEEDBACK = origin('feedback');
+const FAKE = origin('fake');
 const ID_RE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 
 const asOwner = (context: BrowserContext) =>

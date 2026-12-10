@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { buildProgram, goToProjects, openAppMenu, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
@@ -94,7 +95,7 @@ for (const locale of ['en', 'he'] as const) {
     });
 
     test('Editor with a simulation running', async ({ page, request }) => {
-      await request.post('http://127.0.0.1:7499/__test/end-all?reason=terminated');
+      await request.post(origin('fake') + '/__test/end-all?reason=terminated');
       await toHome(page, locale);
       await page.getByTestId('open-example-esp32-blink').click();
       await expect(page.getByTestId('canvas')).toBeVisible();

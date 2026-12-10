@@ -82,8 +82,9 @@ import { ownedTempDir } from './temp-dirs.js';
 import { OWNER_SUBJECT, startFakeAdmin } from './fake-admin.js';
 import { OwnerReference } from '../../../runtime/host/owner.js';
 import { derivePrincipal } from '../../../runtime/identity/principal.js';
+import { TEST_PORTS } from '../../../scripts/test-ports.js';
 
-const PORT = Number(process.env.PORT ?? 7499);
+const PORT = Number(process.env.PORT ?? TEST_PORTS.fake);
 const STEP_NS = 10_000_000n;
 const REF_GPIO_PROOF = FIRMWARE_ARTIFACTS.find((f) => f.id === 'tbi-gpio-proof')!.sha256;
 const REF_BANKS = FIRMWARE_ARTIFACTS.find((f) => f.id === 'tbi-banks')!.sha256;
@@ -666,12 +667,12 @@ const server = createServer((req: IncomingMessage, res: ServerResponse) => {
 });
 server.listen(PORT, '127.0.0.1', () => process.stdout.write(`fake session host on ${PORT}\n`));
 // Sprint 23C: the dedicated admin service (its gate route /admin-api/*, prefix stripped).
-const ADMIN_PORT = Number(process.env.ADMIN_PORT ?? 7496);
+const ADMIN_PORT = Number(process.env.ADMIN_PORT ?? TEST_PORTS.adminService);
 createServer((req, res) => fakeAdmin.handle(req, res)).listen(ADMIN_PORT, '127.0.0.1', () =>
   process.stdout.write(`fake admin service on ${ADMIN_PORT}\n`),
 );
 // Sprint 23C: the feedback-only release's Session Host (its `/admin` in reports mode).
-const REPORTS_PORT = Number(process.env.REPORTS_PORT ?? 7497);
+const REPORTS_PORT = Number(process.env.REPORTS_PORT ?? TEST_PORTS.reports);
 createServer((req, res) => {
   const path = new URL(req.url ?? '/', 'http://fake.invalid').pathname;
   if (path === '/admin' || path.startsWith('/admin/'))
@@ -681,7 +682,7 @@ createServer((req, res) => {
   process.stdout.write(`fake session host (reports mode) on ${REPORTS_PORT}\n`),
 );
 // Sprint 7: the fake build service beside it (the preview proxies /build there).
-const BUILD_PORT = Number(process.env.BUILD_PORT ?? 7498);
+const BUILD_PORT = Number(process.env.BUILD_PORT ?? TEST_PORTS.build);
 void startFakeBuildService(BUILD_PORT).then(() =>
   process.stdout.write(`fake build service on ${BUILD_PORT}\n`),
 );

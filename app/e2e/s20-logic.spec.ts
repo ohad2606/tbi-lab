@@ -32,8 +32,9 @@ import {
   reopenFromLibrary,
   waitSaved,
 } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const SHOTS = process.env.TBI_S20L_SHOTS;
 
 test.beforeEach(async ({ page }) => {

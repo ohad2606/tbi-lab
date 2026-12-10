@@ -6,9 +6,10 @@
  */
 import { writeFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const ENABLED = 'http://127.0.0.1:4174';
-const FAKE = 'http://127.0.0.1:7499';
+const ENABLED = origin('signout');
+const FAKE = origin('fake');
 const PHONE = { width: 360, height: 740 };
 const DESKTOP = { width: 1400, height: 860 };
 

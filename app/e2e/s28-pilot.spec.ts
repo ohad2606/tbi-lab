@@ -19,8 +19,9 @@ import { EXPLAIN_CONTRACT, diagnose, renderPrompt, type EngineeringContext } fro
 import { createPackage, serializePackage, type ProjectDocument } from '@tbi-lab/domain';
 import { ledLoop } from '../../packages/assist/eval/bench.js';
 import { goToProjects, storedProjects, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const DEV = process.env.TBI_E2E_DEV_URL ?? 'http://127.0.0.1:4175';
+const DEV = process.env.TBI_E2E_DEV_URL ?? origin('dev');
 const OUT = 'test-results/s28-pilot';
 mkdirSync(OUT, { recursive: true });
 

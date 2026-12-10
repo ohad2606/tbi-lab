@@ -5,9 +5,10 @@
  * Screenshots: set TBI_SHOTS to a directory.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const ENABLED = 'http://127.0.0.1:4174';
-const FAKE = 'http://127.0.0.1:7499';
+const ENABLED = origin('signout');
+const FAKE = origin('fake');
 const ID_RE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const SIZES = {
   desktop: { width: 1400, height: 860 },
