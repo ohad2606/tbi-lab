@@ -13,6 +13,7 @@ export {
   type PwmComponentFigures,
   type PwmPadFigures,
   type RuntimePinMode,
+  isInputMode,
   type PsuControl,
   type SolveFailure,
   type SolveOutcome,

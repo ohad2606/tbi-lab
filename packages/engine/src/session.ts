@@ -84,6 +84,12 @@ export const DEFAULT_BOARD: BoardId = 'board.esp32_devkitc_wroom32';
 export interface McuOptions {
   pins: readonly McuPinAttachment[];
   board?: BoardId;
+  /**
+   * PLAN-UNO stream B (Uno session bench): the pins an ADC reads. For each of them in `input`
+   * mode on a driven net, the outcome's PinResult carries `sourceOhm` (see there). Without it the
+   * outcome is unchanged.
+   */
+  analogPins?: readonly number[];
 }
 
 /** The board of a session: the caller's, else the snapshot's board component, else the ESP32. */
@@ -93,8 +99,17 @@ export function sessionBoard(snapshot: SimulationSnapshot, requested?: BoardId):
   return requested ?? inSnapshot ?? DEFAULT_BOARD;
 }
 
-/** The drive modes a running firmware can put a pad in (internal pulls are not supported). */
-export type RuntimePinMode = 'input' | 'output-high' | 'output-low';
+/**
+ * The drive modes a running firmware can put a pad in. `input-pullup` is the board pad model's
+ * internal pull-up to VDD (PLAN-UNO stream B: the Uno's INPUT_PULLUP). The ESP32 host does not
+ * publish it yet (its QEMU half is a separate slice); the logic bounds refuse an ESP32 pull by name.
+ * Internal pull-downs are not a runtime mode.
+ */
+export type RuntimePinMode = 'input' | 'input-pullup' | 'output-high' | 'output-low';
+
+/** A pad that does not drive its net (an input, with or without the internal pull-up). */
+export const isInputMode = (mode: RuntimePinMode): boolean =>
+  mode === 'input' || mode === 'input-pullup';
 
 export interface PinResult {
   gpio: number;
@@ -128,6 +143,15 @@ export interface PinResult {
    * Such a pad has no defensible digital level.
    */
   levelUndefined?: 'floating' | 'unknown';
+  /**
+   * PLAN-UNO stream B: only for a pin listed in `McuOptions.analogPins` whose net has a defined
+   * potential. The small-signal (Thevenin) resistance an ADC on this pad sees at this operating
+   * point, ohms: dV/dI of the node for a current injected into it, from the solver's Jacobian at
+   * the solution (exact for a linear network such as a potentiometer; the incremental resistance
+   * for a nonlinear one). It includes the pad's own driver or pull-up when one is on, and excludes
+   * the input leakage (inside the chip, modelled only as the floating node's numerical reference).
+   */
+  sourceOhm?: number;
 }
 
 /** R4: a PWM pad's waveform (ns, exact to float precision) and its high/low pad currents (A). */
@@ -480,6 +504,7 @@ export class EngineSession {
   /** TRANSIENT runtime state: each attached pad's drive mode, set by the running firmware. */
   private readonly pinModes = new Map<number, RuntimePinMode>();
   private readonly pins: readonly McuPinAttachment[];
+  private readonly analogPins: ReadonlySet<number>;
   /** PLAN-UNO Phase 2 slice 3: the session's board and the pad model its pads are built from. */
   readonly board: BoardId;
   private readonly pad: PadModel;
@@ -538,6 +563,7 @@ export class EngineSession {
     // The ESP32 keeps the very instance esp32Gpio.ts exports (padModelForBoard caches it).
     this.pad = this.board === DEFAULT_BOARD ? ESP32_PAD : padModelForBoard(this.board);
     this.pins = [...(mcu?.pins ?? [])].sort((a, b) => a.gpio - b.gpio);
+    this.analogPins = new Set(mcu?.analogPins ?? []);
     for (const p of this.pins) this.pinModes.set(p.gpio, 'input');
   }
 
@@ -1747,6 +1773,24 @@ export class EngineSession {
     };
     const unknownNets = snap.nets.filter((n) => unknown.nodes.has(n.id)).map((n) => n.id);
     if (unknownNets.length) outcome.unknownNets = unknownNets;
+    /** The small-signal resistance at `node`, without the given input leakage (PinResult.sourceOhm). */
+    const sourceResistance = (node: string, gLeakS: number): number | undefined => {
+      if (node === REF) return 0;
+      if (!xSolution.length) return undefined;
+      let sens: ReturnType<Circuit['sensitivity']>;
+      try {
+        sens = circuit.sensitivity(xSolution, [{ from: REF, to: node }], {}, step);
+      } catch {
+        return undefined; // a singular linearisation: no value is claimed
+      }
+      const { dx, nodeIndex } = sens;
+      const k = nodeIndex.get(node);
+      const total = k === undefined ? undefined : dx[0]![k];
+      if (total === undefined || !(total >= 0) || !Number.isFinite(total)) return undefined;
+      // dV/dI with an input pad's leakage G_leak in parallel: remove it (R / (1 - R G_leak)).
+      const ext = total / (1 - total * gLeakS);
+      return ext >= 0 && Number.isFinite(ext) ? ext : undefined;
+    };
     if (pinDevices.length) {
       outcome.pins = pinDevices.map(({ pin, node, device }) => {
         const mode = this.pinModes.get(pin.gpio)!;
@@ -1756,9 +1800,13 @@ export class EngineSession {
         const current = clean(currents.get(device.id) ?? device.current(xSolution));
         const result: PinResult = { gpio: pin.gpio, mode, voltage, current };
         if (outsideCharacterizedRegion(mode, voltage, this.pad)) result.outsideModelRange = true;
-        if (mode === 'input') {
+        if (isInputMode(mode)) {
           if (unknown.nodes.has(node)) result.levelUndefined = 'unknown';
           else if (undriven(node)) result.levelUndefined = 'floating';
+        }
+        if (this.analogPins.has(pin.gpio) && !result.levelUndefined) {
+          const ohm = sourceResistance(node, isInputMode(mode) ? this.pad.gLeakS : 0);
+          if (ohm !== undefined) result.sourceOhm = ohm;
         }
         return result;
       });
