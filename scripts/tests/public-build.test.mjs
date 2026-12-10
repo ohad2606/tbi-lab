@@ -1,0 +1,77 @@
+/**
+ * Phase 8 S1 (ops PRE-BUILD D1, D2, D3): the public build's environment allow-list and the dist scan,
+ * proven on planted fixtures (a clean one and one with each forbidden thing).
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { assertPublicEnv } from '../build-public.mjs';
+import { scanPublicDist } from '../check-public-dist.mjs';
+
+describe('build:public environment allow-list (D1)', () => {
+  it('accepts no VITE_* value, or only VITE_ACCESS_MODE=anonymous', () => {
+    expect(() => assertPublicEnv({ PATH: '/bin', TBI_BUILD_ENV: 'x' })).not.toThrow();
+    expect(() => assertPublicEnv({ VITE_ACCESS_MODE: 'anonymous' })).not.toThrow();
+  });
+
+  it.each([
+    ['another VITE_ variable', { VITE_TBI_ENV: 'dev' }],
+    ['a feedback form', { VITE_FEEDBACK_URL: 'https://forms.example.com/x' }],
+    ['a sign-out URL', { VITE_SIGN_OUT_URL: '/oauth2/sign_out' }],
+    ['another access mode', { VITE_ACCESS_MODE: 'signed-in' }],
+    ['an allowed one next to a bad one', { VITE_ACCESS_MODE: 'anonymous', VITE_ADMIN_UI: 'full' }],
+  ])('refuses %s', (_name, env) => {
+    expect(() => assertPublicEnv(env)).toThrow(/build:public refuses to run/);
+  });
+
+  it('refuses a VITE_ line in an .env file', () => {
+    expect(() => assertPublicEnv({}, ['# c\nVITE_BUILD_BASE=/b\n'])).toThrow(/VITE_BUILD_BASE/);
+    expect(() => assertPublicEnv({}, ['export VITE_PREVIEW_NAME=x'])).toThrow(/VITE_PREVIEW_NAME/);
+    expect(() => assertPublicEnv({}, ['TBI_X=1\n# VITE_NOTHING=1'])).not.toThrow();
+  });
+});
+
+describe('public dist scan (D2, D3)', () => {
+  const dirs = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  const dist = (files) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tbi-public-dist-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'assets'));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    return dir;
+  };
+
+  it('passes a clean bundle, including a doc path and a dotted-hex table', () => {
+    const dir = dist({
+      'index.html': '<!doctype html><script type="module" src="/assets/a.js"></script>',
+      'assets/a.js': 'const n="docs/runtime/R1-REPORT.md";const t=".0e.0f.10.11.12.13";',
+    });
+    expect(scanPublicDist(dir)).toEqual([]);
+  });
+
+  it.each([
+    ['/build/v1', "fetch('/build/v1/build')"],
+    ['/runtime/', 'const u=`/runtime/health`'],
+    ['/oauth2', '"/oauth2/sign_out"'],
+    ['/admin-api', 'x("/admin-api/me")'],
+    ['/assist', '"/assist/v1/chat"'],
+    ['sourceMappingURL', '//# sourceMappingURL=a.js.map'],
+    ['__TBI_BUILD__', 'typeof __TBI_BUILD__'],
+    ['private IPv4', 'host="http://192.168.1.20:7400"'],
+    ['mail address', 'const m="someone@gmail.com"'],
+    ['home path', 'p="/home/someone/x"'],
+  ])('flags %s', (what, code) => {
+    const found = scanPublicDist(dist({ 'assets/a.js': code }));
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.some((f) => f.problem.includes(what))).toBe(true);
+  });
+
+  it('flags a source map file and a version.json', () => {
+    const found = scanPublicDist(dist({ 'assets/a.js.map': '{}', 'version.json': '{}' }));
+    expect(found.map((f) => f.file).sort()).toEqual(['assets/a.js.map', 'version.json']);
+  });
+});

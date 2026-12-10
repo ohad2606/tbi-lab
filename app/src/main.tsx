@@ -5,7 +5,7 @@ import { DB_NAME, ProjectStore } from './persistence/store.js';
 import { installVersionChangeLatch } from './ui/storageNotices.js';
 import { requestPersistentStorage } from './persistence/persist.js';
 import { McuSimulation } from './runtime/controller.js';
-import { RuntimeClient } from './runtime/client.js';
+import { RuntimeClient, RuntimeTransportError } from './runtime/client.js';
 import { resolveFirmware } from './runtime/snapshot.js';
 import { BuildClient } from './programs/client.js';
 import { ProgramBuilds } from './programs/state.js';
@@ -60,14 +60,23 @@ async function main() {
   // ESP32 projects run on the R2 Session Host, reached same-origin through the deployment's
   // authenticating proxy (Sprint 6). Ordinary DC projects never use it.
   // Sprint 7: programs are built by the build service (same origin, same authentication).
-  const buildClient = new BuildClient({ base: import.meta.env.VITE_BUILD_BASE ?? '/build' });
+  // Anonymous (public) build: no build client and no runtime client at all (Phase 8 S1).
+  const buildClient =
+    import.meta.env.VITE_ACCESS_MODE === 'anonymous'
+      ? null
+      : new BuildClient({ base: import.meta.env.VITE_BUILD_BASE ?? '/build' });
   let simulation: SimulationDispatcher | null = null;
   const builds = new ProgramBuilds({
     client: buildClient,
     sessionActive: () => simulation?.engine === 'mcu' && simulation.active,
   });
   const mcu = new McuSimulation({
-    client: new RuntimeClient({ base: import.meta.env.VITE_RUNTIME_BASE ?? '/runtime' }),
+    client:
+      import.meta.env.VITE_ACCESS_MODE === 'anonymous'
+        ? {
+            create: () => Promise.reject(new RuntimeTransportError('unreachable')),
+          }
+        : new RuntimeClient({ base: import.meta.env.VITE_RUNTIME_BASE ?? '/runtime' }),
     // What the board runs: the CURRENT build of its program (never a stale one), a reference
     // image, or an Advanced prebuilt image for this Run.
     resolve: (doc, board, options) => {
@@ -80,6 +89,7 @@ async function main() {
     // Pin the artifact until the Session Host has its private copy (D-S7-8). An evicted build
     // is forgotten: the program shows "Build required" again; its source is untouched.
     lease: async (firmware, board) => {
+      if (buildClient === null) return null;
       const ticket = await buildClient.lease(firmware.sha256);
       if (ticket === null && firmware.origin === 'program') {
         const doc = store.state.doc;
@@ -94,7 +104,7 @@ async function main() {
   const store: AppStore = new AppStore({
     simulation,
     builds,
-    buildClient,
+    ...(buildClient ? { buildClient } : {}),
     storage,
     prefs,
     languages: navigator.languages,

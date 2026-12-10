@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @tbi-lab/app",
     "build": "npm run build --workspace @tbi-lab/app",
+    "build:public": "node scripts/build-public.mjs",
     "site:build": "node site/build.mjs",
     "site:test:e2e": "playwright test -c playwright.site.config.ts",
     "admin-app:dev": "npm run dev --workspace @tbi-lab/admin-app",
