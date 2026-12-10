@@ -37,7 +37,7 @@ export interface ProviderOutput {
   coreSeed?: 'seeded' | 'cold';
   /** Raw toolchain output, already bounded by the provider's output cap. */
   log: { text: string; truncated: boolean };
-  failure?: 'compile_error' | 'unsupported_input' | 'internal';
+  failure?: 'compile_error' | 'unsupported_input' | 'internal' | 'size_limit';
 }
 
 export interface BuildProvider {

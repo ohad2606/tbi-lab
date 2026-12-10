@@ -17,6 +17,8 @@
  *   TBI_BUILD_JOB_UNIT     template unit prefix of the per-job sandbox (e.g. tbi-build-job);
  *                          unset: tools run as child processes (development only)
  *   TBI_ARDUINO_HOME       provisioned Arduino home (bin/arduino-cli, data/), read-only
+ *   TBI_ARDUINO_AVR_HOME   PLAN-UNO Phase 3: the Arduino Uno build home (provision.sh arduino-avr);
+ *                          the Uno profile is offered only where it exists and matches its pins
  *   TBI_ARTIFACT_STORE     shared content-addressed store (<sha>.bin), read by the Session Host
  *   TBI_BUILD_WORK         private root for per-build job directories
  *   TBI_ARTIFACT_CAP_MB    managed artifact cache size (default 256)
@@ -31,7 +33,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ESP32_ARDUINO_PROFILE, ESP32_MICROPYTHON_PROFILE } from '@tbi-lab/domain';
+import { ESP32_ARDUINO_PROFILE, ESP32_MICROPYTHON_PROFILE, UNO_AVR_PROFILE } from '@tbi-lab/domain';
 import { describeListen, listen, parseListen, socketGidFromEnv } from '../identity/listen.js';
 import { identityFromEnv } from '../identity/principal.js';
 import { accessViewFromEnv } from '../identity/access.js';
@@ -44,6 +46,8 @@ import { SandboxToolRunner } from './runner.js';
 import { systemBuildRequests, systemSourceKeys } from './system-sources.js';
 import { pruneCoreSeedsAtStart } from './coreSeed.js';
 import { ArduinoEsp32Provider, type ArduinoProfileRecord } from './arduino.js';
+import { offerArduinoAvr, type ArduinoAvrProfileRecord } from './arduinoAvr.js';
+import unoAvrRecord from './profiles/uno-avr-1.8.8.json' with { type: 'json' };
 import {
   MICROPYTHON_REQUIRES,
   MicroPythonProvider,
@@ -139,6 +143,14 @@ async function micropythonProvider(): Promise<MicroPythonProvider | null> {
   }
 }
 const micropython = await micropythonProvider();
+// PLAN-UNO Phase 3: the Uno profile, offered only where its own home is provisioned and matches
+// its pins; absent otherwise (one log line). Nothing here can stop or change the ESP32 profiles.
+const unoAvr = await offerArduinoAvr({
+  profile: UNO_AVR_PROFILE,
+  record: unoAvrRecord as ArduinoAvrProfileRecord,
+  home: process.env.TBI_ARDUINO_AVR_HOME ?? join(RUNTIME_HOME, 'arduino-avr'),
+  sandboxed: Boolean(jobUnit),
+});
 // Jobs of a previous process never outlive it (they would write into swept directories).
 if (jobUnit) new SandboxToolRunner({ unit: jobUnit }).stopAll();
 await provider.verifyToolchain();
@@ -162,7 +174,7 @@ grants.backfillBytes(
   (sha) => store.manifest(sha)?.bytes ?? (store.isReference(sha) ? 4 * 1024 * 1024 : undefined),
 );
 const service = new BuildService(
-  micropython ? [provider, micropython] : [provider],
+  [provider, ...(micropython ? [micropython] : []), ...(unoAvr ? [unoAvr] : [])],
   store,
   workRoot,
   DEFAULT_LIMITS,

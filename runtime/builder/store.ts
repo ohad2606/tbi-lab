@@ -10,7 +10,11 @@
  * The service always computes the sha256 itself; a client-supplied hash is never trusted.
  * Publishing writes a temporary file and renames it into place, so R2 never sees a partial file,
  * and an existing `<sha>.bin` is never rewritten. Files without a manifest (the R1-provisioned
- * reference images) are not managed here, are never evicted, and are usable by everyone.
+ * reference images) are not managed here, are never evicted, and are usable by everyone for an
+ * ESP32 Run (Session Host). PLAN-UNO Phase 3 (ops C0): the manifest records, server-side at
+ * publish, the build profile that produced the artifact; `profileOf` answers only from such a
+ * manifest, so a file without one (a reference image, a prebuilt upload, a manifest from before)
+ * is never treated as any profile's artifact by a delivery path.
  *
  * Eviction (LRU over managed artifacts, above the byte cap) skips pinned artifacts (`isPinned`:
  * current curated builds; they still count toward the cap), artifacts whose pin check failed
@@ -34,6 +38,8 @@ export interface Manifest {
   bytes: number;
   origin: ArtifactInfo['origin'];
   createdAt: string;
+  /** PLAN-UNO Phase 3 (C0): the profile id of the build that produced it (builds only). */
+  profile?: string;
 }
 
 export interface StoreOptions {
@@ -55,6 +61,8 @@ export interface StoreOptions {
 }
 
 const SHA = /^[0-9a-f]{64}$/;
+/** A build profile id (the protocol's profile syntax). */
+const PROFILE_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
 export class ArtifactStore {
   private readonly manifests = new Map<string, Manifest>();
@@ -91,6 +99,9 @@ export class ArtifactStore {
           bytes: raw.bytes,
           origin: raw.origin,
           createdAt: raw.createdAt,
+          ...(typeof raw.profile === 'string' && PROFILE_ID.test(raw.profile)
+            ? { profile: raw.profile }
+            : {}),
         });
         this.lastUsed.set(raw.sha256, statSync(this.binPath(raw.sha256)).mtimeMs);
       } catch {
@@ -121,8 +132,27 @@ export class ArtifactStore {
     return this.manifests.get(sha);
   }
 
-  /** Publish bytes. The identity is computed here, never taken from a client. */
-  async publish(bytes: Buffer, origin: ArtifactInfo['origin']): Promise<ArtifactInfo> {
+  /**
+   * PLAN-UNO Phase 3 (ops C0): the build profile recorded at publish, or undefined (not found)
+   * for anything else: a missing file, a reference image or any other file without a manifest,
+   * a manifest without a profile, or a malformed sha. What a delivery route may ever serve.
+   */
+  profileOf(sha: string): string | undefined {
+    if (!SHA.test(sha)) return undefined;
+    const m = this.manifests.get(sha);
+    return m?.profile && this.exists(sha) ? m.profile : undefined;
+  }
+
+  /**
+   * Publish bytes. The identity is computed here, never taken from a client. `profile` (builds):
+   * recorded in a NEW manifest only; an existing manifest is never rewritten.
+   */
+  async publish(
+    bytes: Buffer,
+    origin: ArtifactInfo['origin'],
+    profile?: string,
+  ): Promise<ArtifactInfo> {
+    if (profile !== undefined && !PROFILE_ID.test(profile)) throw new Error('bad profile id');
     const sha = createHash('sha256').update(bytes).digest('hex');
     const bin = this.binPath(sha);
     if (!this.exists(sha)) {
@@ -138,6 +168,7 @@ export class ArtifactStore {
         bytes: bytes.length,
         origin,
         createdAt: new Date(this.now()).toISOString(),
+        ...(profile ? { profile } : {}),
       };
       const tmp = join(this.opts.dir, `.tmp-${randomBytes(8).toString('hex')}`);
       await writeFile(tmp, JSON.stringify(manifest), { mode: 0o444 });

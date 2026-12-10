@@ -515,7 +515,7 @@ export function safeList(base: string, parts: string[]): string[] | null {
   return names;
 }
 
-function sizesOf(out: string): Pick<ProviderOutput, 'sizes'> {
+export function sizesOf(out: string): Pick<ProviderOutput, 'sizes'> {
   const prog = /Sketch uses (\d+) bytes .*?Maximum is (\d+) bytes/.exec(out);
   const data = /Global variables use (\d+) bytes .*?Maximum is (\d+) bytes/.exec(out);
   if (!prog || !data) return {};

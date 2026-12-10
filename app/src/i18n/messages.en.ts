@@ -1287,6 +1287,11 @@ export const en = {
     'The build waited too long for the build service and did not start. Try again.',
   'build.failure.account_disabled':
     'The build was stopped because access to TBI Lab was ended for this account.',
+  'build.failure.size_limit': "The program does not fit in the board's memory.",
+  'build.size.flash_too_large':
+    'The program is too big for the Uno board. It needs {used} bytes of program memory (flash), and the Uno has {max} bytes for programs. Remove code or large constant tables.',
+  'build.size.ram_too_large':
+    'The program\'s variables need {used} bytes of RAM, but the Uno has only {max} bytes. Use smaller arrays, or keep fixed text in flash with F("...").',
   'build.diagnostics.heading': 'Problems',
   'build.severity.error': 'Error',
   'build.severity.warning': 'Warning',

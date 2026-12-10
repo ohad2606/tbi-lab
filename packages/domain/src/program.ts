@@ -58,9 +58,24 @@ export const ESP32_MICROPYTHON_PROFILE: BuildProfile = {
   toolchain: 'MicroPython v1.29.0 (ESP32_GENERIC)',
 };
 
+/**
+ * PLAN-UNO Phase 3: Arduino Uno (ATmega328P) + Arduino/C++ with the pinned ArduinoCore-avr 1.8.8
+ * (runtime/builder/profiles/uno-avr-1.8.8.json). The build service offers it only where its own
+ * toolchain home is provisioned and matches its pins; the artifact is an Intel HEX file.
+ */
+export const UNO_AVR_PROFILE: BuildProfile = {
+  id: 'uno-avr-1.8.8',
+  board: 'board.arduino_uno_r3',
+  language: 'arduino-cpp',
+  fileName: 'sketch.ino',
+  maxSourceBytes: 64 * 1024,
+  toolchain: 'ArduinoCore-avr 1.8.8 · arduino-cli 1.5.1',
+};
+
 export const BUILD_PROFILES: readonly BuildProfile[] = [
   ESP32_ARDUINO_PROFILE,
   ESP32_MICROPYTHON_PROFILE,
+  UNO_AVR_PROFILE,
 ];
 
 export function profileById(id: string): BuildProfile | undefined {

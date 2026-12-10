@@ -8,6 +8,7 @@
 #   runtime/provision/provision.sh check        # host prerequisites only
 #   runtime/provision/provision.sh qemu         # fetch pinned Espressif QEMU, apply patches, build, install
 #   runtime/provision/provision.sh arduino      # pinned arduino-cli + arduino-esp32 core
+#   runtime/provision/provision.sh arduino-avr  # the Arduino Uno build home (arduino-cli + arduino:avr core)
 #   runtime/provision/provision.sh micropython  # pinned MicroPython image
 #   runtime/provision/provision.sh mpy-cross    # the interpreter's compiler (Build syntax check)
 #   runtime/provision/provision.sh micropython-tools  # the MicroPython build home (tbi-mklfs, mpy-cross, image)
@@ -176,6 +177,110 @@ YAML
       die "core install failed: $RT/logs/arduino-core.log"
   fi
   log "arduino ready: $(arduino_cli version) / esp32:esp32@$ARDUINO_ESP32_VERSION"
+}
+
+# PLAN-UNO Phase 3: the Arduino Uno build home $RT/arduino-avr (bin/arduino-cli, data/, downloads/),
+# separate from the ESP32 home, so nothing of the ESP32 profile can change. Built in a staging
+# directory and moved into place only when every check passed: the arduino-cli tarball, EVERY
+# downloaded archive (exactly the pinned set of versions.env, each with its pinned sha256) and every
+# installed file the profile record pins. The archives stay in downloads/, so a later run needs no
+# network; a failed run leaves the previous home (or none) and the ESP32 home untouched.
+avr_pins() {
+  local v="ARDUINO_AVR_ARCHIVES_$1"
+  [[ -n "${!v:-}" ]] || die "no archive pins for host $1 in versions.env"
+  # shellcheck disable=SC2086
+  printf '%s\n' $ARDUINO_AVR_ARCHIVES_ANY ${!v}
+}
+
+avr_check_archives() {
+  local pins="$1" dir="$2" f name want
+  for f in "$dir"/*; do
+    name="$(basename "$f")"
+    [[ -f "$f" && ! -L "$f" ]] || die "unexpected entry $name among the downloaded archives"
+    want="$(awk -F= -v n="$name" '$1 == n { print $2 }' <<<"$pins")"
+    [[ -n "$want" ]] || die "archive $name has no sha256 pin in versions.env"
+    [[ "$(sha256 "$f")" == "$want" ]] || die "archive $name does not match its pin"
+  done
+  while IFS='=' read -r name want; do
+    [[ -n "$name" ]] || continue
+    [[ -f "$dir/$name" ]] || die "pinned archive $name was not downloaded"
+  done <<<"$pins"
+}
+
+# The record's installed-file pins for this host (files + trees), checked with the same rules as
+# the build service's verifyToolchain (runtime/builder/arduinoAvr.ts).
+avr_check_files() {
+  local home="$1" key="$2"
+  python3 -I - "$home" "$key" "$REPO/runtime/builder/profiles/uno-avr-$ARDUINO_AVR_VERSION.json" <<'PY' || die "installed AVR toolchain does not match the profile record"
+import hashlib, json, os, stat, sys
+home, key, path = sys.argv[1:4]
+rec = json.load(open(path))
+def sha(p):
+    return hashlib.sha256(open(p, 'rb').read()).hexdigest()
+def tree(root):
+    lines = []
+    for d, dirs, files in os.walk(root):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            m = os.lstat(p).st_mode
+            if stat.S_ISDIR(m):
+                continue
+            if not stat.S_ISREG(m):
+                sys.exit(f'not a regular file: {os.path.relpath(p, home)}')
+            lines.append(f'{sha(p)}  {os.path.relpath(p, root)}\n')
+    return hashlib.sha256(''.join(sorted(lines)).encode()).hexdigest()
+bad = [r for r, w in rec['files'].get(key, {}).items() if sha(os.path.join(home, r)) != w]
+bad += [r for r, w in rec['trees'].get(key, {}).items() if tree(os.path.join(home, r)) != w]
+if not rec['files'].get(key):
+    sys.exit(f'no pins for {key}')
+if bad:
+    sys.exit('mismatch: ' + ', '.join(bad))
+PY
+}
+
+cmd_arduino_avr() {
+  local arch key
+  case "$(uname -m)" in aarch64 | arm64) arch=ARM64 key=arm64 ;; x86_64) arch=64bit key=x64 ;; *) die "unsupported host $(uname -m)" ;; esac
+  local pins; pins="$(avr_pins "$arch")"
+  local home="$RT/arduino-avr" stage="$RT/arduino-avr.new"
+  rm -rf "$stage"
+  mkdir -p "$stage"/{bin,data,downloads/packages,user}
+  # Offline cache: the kept archives of an earlier run (each checked again below).
+  if [[ -d "$home/downloads" ]]; then cp -a "$home/downloads/." "$stage/downloads/"; fi
+  for f in package_index.json package_index.json.sig; do
+    if [[ -f "$home/data/$f" ]]; then cp -a "$home/data/$f" "$stage/data/"; fi
+  done
+  local tarball="arduino-cli_${ARDUINO_CLI_VERSION}_Linux_${arch}.tar.gz"
+  local pin="ARDUINO_CLI_SHA256_Linux_${arch}"
+  local want="${!pin:-}"
+  [[ -n "$want" ]] || die "no arduino-cli pin for $arch"
+  if [[ ! -f "$stage/downloads/$tarball" || "$(sha256 "$stage/downloads/$tarball")" != "$want" ]]; then
+    log "downloading arduino-cli $ARDUINO_CLI_VERSION"
+    curl -fsSL -o "$stage/downloads/$tarball" "https://downloads.arduino.cc/arduino-cli/$tarball"
+  fi
+  [[ "$(sha256 "$stage/downloads/$tarball")" == "$want" ]] || die "arduino-cli checksum mismatch"
+  tar -xzf "$stage/downloads/$tarball" -C "$stage/bin" arduino-cli
+  # No extra board manager URLs: the default, signed Arduino index only.
+  cat >"$stage/arduino-cli.yaml" <<YAML
+directories:
+  data: $stage/data
+  downloads: $stage/downloads
+  user: $stage/user
+YAML
+  local cli=("$stage/bin/arduino-cli" --config-file "$stage/arduino-cli.yaml")
+  if [[ ! -f "$stage/data/package_index.json" ]]; then
+    "${cli[@]}" core update-index >"$RT/logs/arduino-avr-index.log" 2>&1 || die "index update failed: $RT/logs/arduino-avr-index.log"
+  fi
+  log "installing $ARDUINO_AVR_CORE@$ARDUINO_AVR_VERSION"
+  "${cli[@]}" core install "$ARDUINO_AVR_CORE@$ARDUINO_AVR_VERSION" >"$RT/logs/arduino-avr-core.log" 2>&1 ||
+    die "core install failed: $RT/logs/arduino-avr-core.log"
+  avr_check_archives "$pins" "$stage/downloads/packages"
+  # The build service brings its own configuration per job; this file served provisioning only.
+  rm -f "$stage/arduino-cli.yaml"
+  avr_check_files "$stage" "$key"
+  rm -rf "$home"
+  mv "$stage" "$home"
+  log "arduino-avr ready: $home ($("$home/bin/arduino-cli" version) / $ARDUINO_AVR_CORE@$ARDUINO_AVR_VERSION)"
 }
 
 cmd_micropython() {
@@ -356,11 +461,12 @@ case "${1:-}" in
   check) cmd_check ;;
   qemu) cmd_qemu ;;
   arduino) cmd_arduino ;;
+  arduino-avr) cmd_arduino_avr ;;
   micropython) cmd_micropython ;;
   mpy-cross) cmd_mpy_cross ;;
   micropython-tools) cmd_micropython_tools ;;
   firmware) shift; cmd_firmware "$@" ;;
   all) cmd_qemu && cmd_arduino && cmd_micropython && cmd_mpy_cross && cmd_micropython_tools && cmd_firmware ;;
   env) cmd_env ;;
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac

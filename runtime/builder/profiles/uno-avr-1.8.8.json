@@ -1,0 +1,44 @@
+{
+  "id": "uno-avr-1.8.8",
+  "board": "board.arduino_uno_r3",
+  "language": "arduino-cpp",
+  "fileName": "sketch.ino",
+  "toolchain": {
+    "arduinoCli": "1.5.1",
+    "arduinoAvr": "1.8.8",
+    "gcc": "7.3.0-atmel3.6.1-arduino7"
+  },
+  "fqbn": "arduino:avr:uno",
+  "sourceDateEpoch": 1767225600,
+  "prefixMaps": ["<data>=/arduino-data", "<job>/sketch=/sketch", "<job>=/build"],
+  "limits": { "flashBytes": 32256, "ramBytes": 2048 },
+  "artifact": { "format": "ihex", "file": "sketch.ino.hex" },
+  "files": {
+    "x64": {
+      "bin/arduino-cli": "cbb47ec4742ee49854031728a0eaeb678a2b36d7a797ef833a1a5b02062149c6",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-gcc": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-nm": "f9543d7711464389af3096cc5ed883ebf152460d95dd0b66a9030158f83876d0",
+      "data/packages/arduino/hardware/avr/1.8.8/platform.txt": "afc8745a57fcb6e88a818aebfdee241bf758c2f665cfd6541f00472809c5522a",
+      "data/packages/arduino/hardware/avr/1.8.8/boards.txt": "e49283dc7a276291e24e91d04b883ea4e884ea2375ed80ede0d69cbf25d40a5d"
+    },
+    "arm64": {
+      "bin/arduino-cli": "b878632298958d61fd1eb19e70ac5d2e803d83db8930bc72dc6915eee6e8f433",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++": "b4d92b7cedd0a45c92d785b2b6b3b4c48379fe85e341d795434fef3e5190a77c",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-gcc": "202f388482ac4dee07329cdbe8889ceebd68e7164a120fca71f755b751f8837c",
+      "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-nm": "96374eac25d45f649431f5b3e791a9c53f3fe4c5c69d4a07d17632592488dbfa",
+      "data/packages/arduino/hardware/avr/1.8.8/platform.txt": "afc8745a57fcb6e88a818aebfdee241bf758c2f665cfd6541f00472809c5522a",
+      "data/packages/arduino/hardware/avr/1.8.8/boards.txt": "e49283dc7a276291e24e91d04b883ea4e884ea2375ed80ede0d69cbf25d40a5d"
+    }
+  },
+  "trees": {
+    "x64": {
+      "data/packages/arduino/hardware/avr/1.8.8/cores/arduino": "9f4d3b8f3c30f13002b01655fa41d2a8179dc4ba2b8b22c9c43b9b554631bef3",
+      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a"
+    },
+    "arm64": {
+      "data/packages/arduino/hardware/avr/1.8.8/cores/arduino": "9f4d3b8f3c30f13002b01655fa41d2a8179dc4ba2b8b22c9c43b9b554631bef3",
+      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a"
+    }
+  }
+}
