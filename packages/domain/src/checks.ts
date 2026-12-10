@@ -8,6 +8,7 @@
  * Run (it knows supply outputs and switch states); these checks warn early and conservatively.
  */
 
+import { isBoardId } from './boards/boardDef.js';
 import { CATALOG } from './catalog.js';
 import { touchingUnconnected } from './contacts.js';
 import { terminalPosition, wireRoute, pointOnSegment } from './layout.js';
@@ -183,7 +184,7 @@ export function checkCircuit(doc: ProjectDocument): CheckIssue[] {
       const n = netOf.get(`${c}\u0000${t}`);
       return n === undefined ? `~${c}.${t}` : groundNets.has(n) ? REF : n;
     };
-    const isBoard = (c: { type: string }) => c.type === 'board.esp32_devkitc_wroom32';
+    const isBoard = (c: { type: string }) => isBoardId(c.type);
     // A wired MCU pad is referenced to GND through the MCU (its driver or input leakage), as in
     // the engine's reference analysis.
     for (const c of doc.components.filter(isBoard)) {

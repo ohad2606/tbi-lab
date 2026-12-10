@@ -7,6 +7,7 @@
  */
 
 import {
+  CATALOG,
   ESP32_DEVKITC_WROOM32,
   boardPinPosition,
   boardTerminalId,
@@ -107,6 +108,12 @@ const contacts = () => (
  * (power, EN, flash, UART0 console, the other GND pins) are short dashed stubs that stop at the
  * board edge, so they visibly cannot be wired. Pin names are drawn by the canvas, upright.
  */
+const UNO_TERMINAL_STUBS = CATALOG['board.arduino_uno_r3'].terminals.map((t) => ({
+  id: t.id,
+  x: t.offset.x,
+  y: t.offset.y,
+}));
+
 function esp32Board() {
   return (
     <>
@@ -625,6 +632,18 @@ export const SYMBOLS: Record<ComponentTypeId, SymbolDef> = {
   'board.esp32_devkitc_wroom32': {
     bbox: [-80, -196, 80, 196],
     draw: esp32Board,
+  },
+  // S2a placeholder: a plain box with its pin stubs; the Uno artwork arrives with the picker.
+  'board.arduino_uno_r3': {
+    bbox: [-80, -200, 80, 100],
+    draw: () => (
+      <>
+        <rect x={-60} y={-206} width={120} height={312} rx={6} class="symbol-body" />
+        {UNO_TERMINAL_STUBS.map((s) => (
+          <line key={s.id} x1={s.x < 0 ? -60 : 60} y1={s.y} x2={s.x} y2={s.y} />
+        ))}
+      </>
+    ),
   },
   'component.resistor': {
     bbox: [-40, -10, 40, 10],

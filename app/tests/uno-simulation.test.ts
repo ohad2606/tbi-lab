@@ -224,3 +224,42 @@ describe('flag off is exactly today (R1, R13)', () => {
     );
   });
 });
+
+describe('Uno run with the student circuit (S2a)', () => {
+  it('a document with an Uno board sends start{hex, circuit}; without one it is the S1 start', async () => {
+    const { ledOnD13, UnoDoc } = await import('./uno-circuit-doc.js');
+    const { sim, workers } = make();
+    void sim.run(ledOnD13().d.doc);
+    await flush();
+    const sent = workers[0]!.sent[0] as {
+      type: string;
+      hex: string;
+      circuit?: { board: string; pins: unknown[] };
+    };
+    expect(sent).toMatchObject({ type: 'start', hex: ':00000001FF' });
+    expect(sent.circuit).toMatchObject({ board: 'board.arduino_uno_r3' });
+    expect(sent.circuit!.pins).toHaveLength(1);
+    sim.stop();
+    const plain = new UnoDoc();
+    plain.add('component.resistor');
+    void sim.run(plain.doc);
+    await flush();
+    expect(workers[0]!.sent.at(-1)).toEqual({ type: 'start', hex: ':00000001FF' });
+    sim.stop();
+    void sim.run();
+    await flush();
+    expect(workers[0]!.sent.at(-1)).toEqual({ type: 'start', hex: ':00000001FF' });
+  });
+
+  it('a document with two boards fails with a circuit code and never starts a Worker', async () => {
+    const { UnoDoc } = await import('./uno-circuit-doc.js');
+    const d = new UnoDoc();
+    d.add('board.arduino_uno_r3');
+    d.add('board.arduino_uno_r3');
+    const { sim, workers } = make();
+    await sim.run(d.doc);
+    expect(sim.view).toMatchObject({ status: 'failed', fault: 'circuit_multiple_boards' });
+    expect(workers).toHaveLength(0);
+    expect(faultKey('circuit_multiple_boards')).toBe('uno.fault.unknown'); // code shown beside it
+  });
+});

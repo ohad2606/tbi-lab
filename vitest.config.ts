@@ -10,6 +10,8 @@ export default defineConfig({
       'app/tests/**/*.test.ts',
       // TBI-019 G1: component guides (data, fact evaluators and their tests live together).
       'app/src/guides/**/*.test.ts',
+      // PLAN-UNO Phase 7 S2a: the Uno circuit run (the only place besides app/src/uno that may import @tbi-lab/mcu).
+      'app/src/uno/**/*.test.ts',
       // Admin app design §3: the TBI Admin app's view logic.
       'admin-app/tests/**/*.test.ts',
       // Runtime R2 Session Host: protocol, state machine and lifecycle against a fake runtime

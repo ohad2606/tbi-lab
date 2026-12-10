@@ -67,6 +67,7 @@ const PART_RULES: Record<ComponentTypeId, { categories: ExampleCategory[]; basic
   'logic.gate_not': { categories: ['logic'], basic: false },
   'logic.quad_and': { categories: ['logic'], basic: false },
   'board.esp32_devkitc_wroom32': { categories: ['controllers'], basic: false },
+  'board.arduino_uno_r3': { categories: ['controllers'], basic: false },
 };
 
 export function categoriesOf(example: Pick<Example, 'parts'>): ExampleCategory[] {

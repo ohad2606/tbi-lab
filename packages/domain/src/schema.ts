@@ -71,6 +71,8 @@ export type ComponentTypeId =
   | 'component.toggle_switch'
   /** Classic ESP32 DevKitC V4 (ESP32-WROOM-32), Sprint 6 (additive). */
   | 'board.esp32_devkitc_wroom32'
+  /** PLAN-UNO Phase 7 S2a: Arduino Uno R3 (placeable in a document; not in the palette yet). */
+  | 'board.arduino_uno_r3'
   /** Sprint 10, PM-6 revision (additive): the approved component families. */
   | 'component.rgb_led'
   | 'component.photoresistor'

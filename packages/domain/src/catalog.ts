@@ -8,6 +8,7 @@
 
 import type { ComponentTypeId, ParamValue, Point, UnitId } from './schema.js';
 import { ESP32_DEVKITC_WROOM32, type BoardPin } from './boards/esp32DevkitcWroom32.js';
+import { ARDUINO_UNO_R3_BOARD, isBoardId } from './boards/boardDef.js';
 import { FIRMWARE_ARTIFACTS, PROGRAM_FIRMWARE } from './firmware.js';
 
 export interface TerminalDef {
@@ -152,6 +153,23 @@ const ESP32_TERMINALS: TerminalDef[] = ESP32_DEVKITC_WROOM32.pins.flatMap((pin) 
   // Pin names are technical silkscreen tokens (IO32, GND): `pin.<terminal>` in every locale.
   return id ? [{ id, offset: boardPinPosition(pin), labelKey: `pin.${id}` }] : [];
 });
+
+/**
+ * Arduino Uno R3 terminals (PLAN-UNO Phase 7 S2a): the BoardDef's 20 pins (`d0`-`d13`, `a0`-`a5`,
+ * the same ids as `BoardPinDef.terminal`) and one GND. Digital pins on the right edge, analog pins
+ * and GND on the left; the geometry is a placeholder until the board artwork (picker slice).
+ */
+const UNO_TERMINALS: TerminalDef[] = [
+  ...ARDUINO_UNO_R3_BOARD.pins.map((pin, i): TerminalDef => {
+    const analog = pin.analogIn;
+    return {
+      id: pin.terminal,
+      offset: { x: analog ? -80 : 80, y: -200 + BOARD_PIN_PITCH * (analog ? i - 14 : i) },
+      labelKey: `pin.${pin.terminal}`,
+    };
+  }),
+  { id: 'gnd', offset: { x: -80, y: -200 + BOARD_PIN_PITCH * 6 }, labelKey: 'pin.gnd' },
+];
 
 /**
  * 1088AS 8x8 LED matrix pin map (Velleman VMP502 info sheet): pin n (1..16) -> the row (cathode) or
@@ -1036,9 +1054,22 @@ export const CATALOG: Record<ComponentTypeId, ComponentTypeDef> = {
     aliases: ['esp32', 'devkit', 'mcu', 'wroom'],
     optionalTerminals: 'all',
   },
+  'board.arduino_uno_r3': {
+    type: 'board.arduino_uno_r3',
+    typeVersion: 1,
+    refPrefix: 'U',
+    nameKey: 'component.board.arduino_uno_r3.name',
+    symbol: 'symbol.arduino_uno',
+    terminals: UNO_TERMINALS,
+    // The program is the student's (S2b); no firmware choice. GND is the circuit reference.
+    params: [],
+    groundTerminal: 'gnd',
+    aliases: ['uno', 'arduino'],
+    optionalTerminals: 'all',
+  },
 };
 
-/** Palette order. */
+/** Palette order. The Uno is deliberately absent until the picker (DEC-66). */
 export const CATALOG_ORDER: readonly ComponentTypeId[] = [
   'instrument.lab_psu',
   'component.ground',
@@ -1116,7 +1147,7 @@ export function placementBlock(
   doc: { components: readonly { type: ComponentTypeId }[] },
   type: ComponentTypeId,
 ): PlacementBlock | null {
-  const isBoard = (t: ComponentTypeId) => t === 'board.esp32_devkitc_wroom32';
+  const isBoard = (t: ComponentTypeId) => isBoardId(t);
   const timed = (t: ComponentTypeId) => CATALOG[t].mcuRuntimeReason === 'time_dependent';
   if (CATALOG[type].mcuRuntime === false && doc.components.some((c) => isBoard(c.type)))
     return timed(type) ? 'part_time_dependent' : 'part_needs_runtime';

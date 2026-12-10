@@ -9,7 +9,7 @@
  * each state change once (never per LED edge). The LED state is text ("L: on"), not colour alone.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useT } from '../ui/context.js';
+import { useAppState, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
 import { faultKey } from './faults.js';
 import { loadBlinkHex } from './devHex.js';
@@ -21,6 +21,7 @@ const LED_PIN_LABEL = 'L';
 
 export function UnoDevBench({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const { doc } = useAppState();
   const sim = useMemo(
     () => new UnoSimulation({ createWorker: createUnoWorker, loadHex: loadBlinkHex }),
     [],
@@ -69,7 +70,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           class="button uno-btn"
           data-testid="uno-run"
           aria-disabled={active ? 'true' : undefined}
-          onClick={press(active, () => void sim.run())}
+          onClick={press(active, () => void sim.run(doc ?? undefined))}
         >
           {t('sim.run')}
         </button>
