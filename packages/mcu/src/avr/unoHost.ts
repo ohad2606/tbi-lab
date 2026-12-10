@@ -83,6 +83,8 @@ const UNSUPPORTED_CODE: Record<AvrUnsupported, McuHostErrorCode> = {
   spi_peripheral_role: 'mcu_unsupported_spi',
   timer1_input_capture: 'mcu_unsupported_input_capture',
   twi_peripheral_role: 'mcu_unsupported_twi_peripheral',
+  watchdog: 'mcu_unsupported_watchdog',
+  analog_comparator: 'mcu_unsupported_analog_comparator',
 };
 
 const DRIVE: Record<AvrPinState, PadDrive> = {

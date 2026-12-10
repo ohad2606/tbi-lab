@@ -1352,6 +1352,10 @@ export const en = {
     'The program uses input capture on Timer 1 (ICR1). The simulator does not model it yet, so the run was stopped.',
   'uno.fault.mcu_unsupported_twi_peripheral':
     'The program makes the Uno an I2C part with its own address (Wire.begin with an address). In the simulator the Uno can only control the I2C bus (Wire.begin() without an address), so the run was stopped.',
+  'uno.fault.mcu_unsupported_watchdog':
+    'The program turns on the watchdog timer (for example wdt_enable). The simulator does not model the watchdog yet, so it could not restart the board at the right moment. The run was stopped instead.',
+  'uno.fault.mcu_unsupported_analog_comparator':
+    'The program uses the analog comparator (ACSR, pins D6 and D7). The simulator does not model it yet, so the run was stopped instead of inventing the result of the comparison.',
   'build.diagnostics.heading': 'Problems',
   'build.severity.error': 'Error',
   'build.severity.warning': 'Warning',

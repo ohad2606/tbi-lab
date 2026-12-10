@@ -117,5 +117,81 @@ describe('Uno peripherals: modelled or an explicit stop', () => {
       );
       expect(error).toBeNull();
     });
+
+    // WDTCSR (data 0x60): WDIE 0x40, WDCE 0x10, WDE 0x08. avr-libc's macros load both values
+    // first, then write them back to back (the timed sequence needs <= 4 cycles between them).
+    it('wdt_enable (WDCE|WDE, then WDE with a prescaler) stops the run', () => {
+      const error = runAsm(
+        asm.ldi(16, 0x18),
+        asm.ldi(17, 0x08),
+        asm.sts(0x60, 16),
+        asm.sts(0x60, 17),
+      );
+      expect(error?.code).toBe('mcu_unsupported_watchdog');
+      expect(error?.message).toContain('watchdog');
+    });
+    it('the watchdog interrupt alone (WDIE) stops the run', () => {
+      const error = runAsm(asm.ldi(16, 0x40), asm.sts(0x60, 16));
+      expect(error?.code).toBe('mcu_unsupported_watchdog');
+    });
+    it('WDCE|WDE with no second write leaves the watchdog on: the run stops', () => {
+      const error = runAsm(asm.ldi(16, 0x18), asm.sts(0x60, 16));
+      expect(error?.code).toBe('mcu_unsupported_watchdog');
+    });
+    it('wdt_disable (WDCE|WDE, then 0 within 4 cycles) runs on', () => {
+      const error = runAsm(
+        asm.ldi(16, 0x18),
+        asm.ldi(17, 0x00),
+        asm.sts(0x60, 16),
+        asm.sts(0x60, 17),
+      );
+      expect(error).toBeNull();
+    });
+    it('a disable write later than 4 cycles after WDCE|WDE is too late: the run stops', () => {
+      const nop = [0x0000];
+      const error = runAsm(
+        asm.ldi(16, 0x18),
+        asm.ldi(17, 0x00),
+        asm.sts(0x60, 16),
+        nop,
+        nop,
+        nop,
+        asm.sts(0x60, 17),
+      );
+      expect(error?.code).toBe('mcu_unsupported_watchdog');
+    });
+    it('wdt_reset (WDR) with the watchdog off runs on', () => {
+      expect(runAsm([0x95a8])).toBeNull();
+    });
+
+    // ACSR (data 0x50): ACD 0x80, ACIE 0x08, ACIC 0x04. ADCSRB (0x7b) ACME 0x40. DIDR1 (0x7f).
+    it('the comparator interrupt (ACIE with ACD clear) stops the run', () => {
+      const error = runAsm(asm.ldi(16, 0x08), asm.sts(0x50, 16));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+      expect(error?.message).toContain('analog_comparator');
+    });
+    it('the comparator as the Timer 1 capture source (ACIC) stops the run', () => {
+      const error = runAsm(asm.ldi(16, 0x04), asm.sts(0x50, 16));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+    });
+    it('reading ACSR (the comparator output ACO) stops the run', () => {
+      const error = runAsm(asm.lds(16, 0x50));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+    });
+    it('disabling the digital inputs of AIN0/AIN1 (DIDR1) stops the run', () => {
+      const error = runAsm(asm.ldi(16, 0x03), asm.sts(0x7f, 16));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+    });
+    it('switching the comparator off (ACSR = ACD) or setting ACME alone runs on', () => {
+      const error = runAsm(
+        asm.ldi(16, 0x80),
+        asm.sts(0x50, 16),
+        asm.ldi(16, 0x88), // ACIE while the comparator is off: no interrupt can come
+        asm.sts(0x50, 16),
+        asm.ldi(16, 0x40),
+        asm.sts(0x7b, 16),
+      );
+      expect(error).toBeNull();
+    });
   });
 });
