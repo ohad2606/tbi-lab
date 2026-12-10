@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { scanUnoTraces } from './lib/hex-patterns.mjs';
 
 /**
  * Server routes the anonymous bundle must never contain (D3: client code is tree-shaken out). A route
@@ -162,6 +163,7 @@ export function scanPublicDist(dir) {
       if (re.test(text)) findings.push({ file, problem: `private data: ${name}` });
     }
   }
+  findings.push(...scanUnoTraces(dir)); // PLAN-UNO P7 S1 R3: no program image, flag or avr8js code
   return findings;
 }
 

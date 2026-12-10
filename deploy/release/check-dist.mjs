@@ -22,6 +22,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadProfile } from './release-config.mjs';
+import { scanUnoTraces } from '../../scripts/lib/hex-patterns.mjs';
+import { HEX_PATTERNS } from '../../scripts/check-public-dist.mjs';
 
 /** parseEnabled (app/src/deployment.ts) applied to the build-time value, as the minifier emits it. */
 const SWITCH =
@@ -83,6 +85,13 @@ export function checkDist(profile, dist) {
     if (name === 'VITE_PROBLEM_REPORTS' || name === 'VITE_ADMIN_UI') continue;
     else if (v !== null && !all.includes(`\`${v}\``) && !all.includes(`"${v}"`))
       errors.push(`${name}: pinned value ${v} not found in the bundle`);
+  // PLAN-UNO P7 S1 R3: the dev-only Uno run (program image, flag, Worker, avr8js) is not in any release.
+  for (const f of scanUnoTraces(dist)) errors.push(`${f.file}: ${f.problem} (Uno dev run must be absent)`);
+  // Intel HEX records / firmware-like blobs (the shared Phase 8 S3 list) in any script of the bundle.
+  js.forEach((f, i) => {
+    for (const [name, re] of HEX_PATTERNS)
+      if (re.test(code[i])) errors.push(`assets/${f}: firmware-like data: ${name}`);
+  });
   errors.push(...checkBranding(profile, dist));
   errors.push(...checkAssist(profile, dist));
   return { errors, files: assets.length };

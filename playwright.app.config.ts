@@ -16,9 +16,13 @@ const SEEN = (origin: string) => ({
 });
 export const RETURNING_USER = {
   cookies: [],
-  origins: [TEST_PORTS.app, TEST_PORTS.signout, TEST_PORTS.dev, TEST_PORTS.feedback].map((p) =>
-    SEEN(`http://127.0.0.1:${p}`),
-  ),
+  origins: [
+    TEST_PORTS.app,
+    TEST_PORTS.signout,
+    TEST_PORTS.dev,
+    TEST_PORTS.feedback,
+    TEST_PORTS.unodev,
+  ].map((p) => SEEN(`http://127.0.0.1:${p}`)),
 };
 
 export default defineConfig({
@@ -40,7 +44,11 @@ export default defineConfig({
     {
       name: 'chromium',
       // The anonymous build has its own spec(s) and server (project below).
-      testIgnore: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
+      testIgnore: [
+        '**/anonymous-*.spec.ts',
+        '**/a11y-anonymous.spec.ts',
+        '**/a11y-uno-dev.spec.ts',
+      ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 860 } },
     },
     {
@@ -53,8 +61,34 @@ export default defineConfig({
         baseURL: origin('anon'),
       },
     },
+    {
+      // Phase 7 S1: the Vite DEV server with VITE_UNO_DEV=1 (the Uno run exists only there).
+      name: 'uno-dev',
+      testMatch: '**/a11y-uno-dev.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1400, height: 860 },
+        baseURL: origin('unodev'),
+      },
+    },
   ],
   webServer: [
+    {
+      // Phase 7 S1: development server with the Uno flag; nothing else in the suite sets it.
+      command:
+        'npm run dev --workspace @tbi-lab/app -- --host 127.0.0.1 --port ' +
+        TEST_PORTS.unodev +
+        ' --strictPort',
+      url: origin('unodev'),
+      env: {
+        VITE_UNO_DEV: '1',
+        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? origin('fake'),
+        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? origin('build'),
+        TBI_TEST_GATE: '1',
+      },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
     {
       // Phase 8 S1: the anonymous (public) build, served as a static site (vite.config.ts: no proxy
       // in this mode, so nothing behind it). Built by the real `build:public` script, which scans

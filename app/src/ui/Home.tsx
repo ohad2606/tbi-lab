@@ -15,6 +15,7 @@ import { useAppState, useStore, useT } from './context.js';
 import { FIRST_RUN_EXAMPLE } from './firstRun.js';
 import { GUIDES } from '../guides/catalog.js';
 import { openComponentGuide } from './componentGuideOpen.js';
+import { UnoDevLauncher } from '../uno/launcher.js';
 
 /** The project library: new project, examples, import, and every local project. */
 export function Home() {
@@ -63,6 +64,8 @@ export function Home() {
           <p>{t('home.subtitle')}</p>
         </div>
       </header>
+
+      <UnoDevLauncher />
 
       {guide ? (
         <GettingStarted

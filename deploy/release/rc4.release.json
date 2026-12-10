@@ -15,7 +15,8 @@
     "VITE_RUNTIME_BASE": "/runtime",
     "VITE_SIGN_OUT_URL": "/oauth2/sign_out",
     "VITE_STORAGE_NAMESPACE": null,
-    "VITE_TBI_ENV": null
+    "VITE_TBI_ENV": null,
+    "VITE_UNO_DEV": null
   },
   "host": {
     "TBI_REPORTS_DIR": null

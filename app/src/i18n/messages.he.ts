@@ -1293,6 +1293,34 @@ export const he: Record<MessageKey, string> = {
     'מקלדת ועכבר (USB HID) דורשים לוח עם USB מובנה; ה-Uno לא יכול לעשות את זה.',
   'build.feature.uno.library': 'הספרייה {name} עוד לא נתמכת בלוח Uno בסימולטור.',
   // Uno run faults (McuHostErrorCode from @tbi-lab/mcu): the run stops instead of a made-up value.
+  'uno.dev.open': 'פתיחת ספסל ה-Uno (פיתוח)',
+  'uno.dev.close': 'סגירת ספסל ה-Uno',
+  'uno.dev.heading': 'ספסל Uno (ATmega328P), גרסת פיתוח',
+  'uno.dev.note':
+    'לפיתוח בלבד. מריץ את תוכנית הבדיקה "הבהוב" על הלוח בדפדפן הזה. שום דבר לא נשלח החוצה.',
+  'uno.controls': 'הרצת Uno',
+  'uno.reset': 'איפוס',
+  'uno.status.stopped': 'נעצר',
+  'uno.status.starting': 'מתחיל',
+  'uno.status.running': 'פועל',
+  'uno.announce.reset': 'בוצע איפוס. הלוח במצב הדלקה ראשוני.',
+  'uno.led.on': 'דולק',
+  'uno.led.off': 'כבוי',
+  'uno.fault.worker_timeout':
+    'הלוח לא התחיל לעבוד תוך 5 שניות ולכן נעצר. לחצו על „הרצה” כדי לנסות שוב.',
+  'uno.fault.worker_crashed':
+    'הלוח הפסיק לעבוד באופן בלתי צפוי. לחצו על „הרצה” כדי להפעיל אותו שוב.',
+  'uno.fault.hex_unavailable': 'לא ניתן היה לטעון את תוכנית הבדיקה. טענו את הדף מחדש ונסו שוב.',
+  'uno.fault.hex_malformed_line': 'בקובץ התוכנית יש שורה פגומה ולכן אי אפשר להריץ אותו.',
+  'uno.fault.hex_bad_checksum': 'קובץ התוכנית נכשל בבדיקת הסכום ולכן אי אפשר להריץ אותו.',
+  'uno.fault.hex_unsupported_record': 'בקובץ התוכנית יש חלק שהסימולטור הזה אינו תומך בו.',
+  'uno.fault.hex_out_of_range': 'התוכנית גדולה מזיכרון הלוח.',
+  'uno.fault.hex_missing_eof': 'קובץ התוכנית לא שלם (חסר סימן הסיום).',
+  'uno.fault.hex_empty': 'קובץ התוכנית ריק.',
+  'uno.fault.unknown_request': 'הלוח קיבל בקשה שהוא אינו מבין.',
+  'uno.fault.mcu_not_loaded': 'לא נטענה תוכנית. לחצו על „הרצה”.',
+  'uno.fault.unknown': 'הלוח דיווח על בעיה. לחצו על „הרצה” כדי לנסות שוב.',
+
   'uno.fault.mcu_unsupported_analog':
     'התוכנית קוראת כניסה אנלוגית שהסימולטור לא יכול למדוד כאן (שום דבר לא מחובר אליה, מתח ייחוס חיצוני ב-AREF, או ערוץ פנימי). ההרצה נעצרה כדי לא להציג קריאה מומצאת.',
   'uno.fault.mcu_unsupported_spi':

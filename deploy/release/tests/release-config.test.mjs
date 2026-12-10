@@ -41,7 +41,7 @@ describe('release profile vs source', () => {
     expect([...sourceViteSettings(ROOT).keys()].sort()).toEqual(
       [...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI'].sort(),
     );
-    expect(RC4_SETTINGS).toHaveLength(9);
+    expect(RC4_SETTINGS).toHaveLength(10);
     expect(validate(loadProfile(DEV_LAB), ROOT, GIT)).toEqual([]);
     expect(validate(loadProfile(FEEDBACK), ROOT, GIT)).toEqual([]);
     expect(validate(loadProfile(ADMIN), ROOT, GIT)).toEqual([]);
@@ -105,7 +105,7 @@ describe('release profile vs source', () => {
     const p = loadProfile(FEEDBACK);
     const settings = Object.keys(p.vite);
     expect([...sourceViteSettings(ROOT).keys()].sort()).toEqual([...settings].sort());
-    expect(settings).toHaveLength(11);
+    expect(settings).toHaveLength(12);
     expect(validate(p, ROOT, GIT)).toEqual([]);
     expect(p.release).toBe('rc6-feedback');
     expect(p.release).toMatch(/^[A-Za-z0-9][A-Za-z0-9._+~-]{0,63}$/);

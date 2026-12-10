@@ -16,6 +16,7 @@ const DEFAULTS = {
   admin: 4176,
   anon: 4177, // anonymous (public) build, preview with no proxy (app suite)
   csp: 4178, // static server with the sample CSP headers for the public bundle (anonymous-csp.spec.ts)
+  unodev: 4179, // dev server with VITE_UNO_DEV=1 (Phase 7 S1, app suite)
   site: 4391, // public static site
   adminService: 7496,
   reports: 7497,
