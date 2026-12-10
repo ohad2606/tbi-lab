@@ -239,8 +239,12 @@ function literalText(source: string): string {
     STRING_PREFIX.lastIndex = i;
     const pre = !/\w/.test(source[i - 1] ?? '') && STRING_PREFIX.exec(source);
     if (pre && pre[0].endsWith('R"')) {
-      const open = source.indexOf('(', i + pre[0].length);
-      const delim = open < 0 ? '' : source.slice(i + pre[0].length, open);
+      // A valid delimiter is at most 16 characters, so look for '(' only in the next 17: a search
+      // to the end of the file on every invalid `R"` would make the scan quadratic (ops POST day2202).
+      const from = i + pre[0].length;
+      const found = source.slice(from, from + 17).indexOf('(');
+      const open = found < 0 ? -1 : from + found;
+      const delim = open < 0 ? '' : source.slice(from, open);
       if (open < 0 || delim.length > 16 || /[\s\\()]/.test(delim)) {
         i += pre[0].length; // not a valid raw string: the compiler rejects it
         adjacent = false;

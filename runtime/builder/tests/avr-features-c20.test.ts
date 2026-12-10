@@ -162,6 +162,8 @@ describe('C20 follow-up: vector names built from pieces', () => {
       'hex escape digits': `"\\x${'f'.repeat(MB)}"`,
       'raw string unterminated': `R"${'('.repeat(MB)}`,
       'raw delimiter search': `R"d(${')d'.repeat(MB / 2)}`,
+      'invalid raw openings, no paren': 'R"'.repeat(MB / 2),
+      'invalid raw openings, paren at end': `${'R"'.repeat(MB / 2)}(`,
       'line splices': '\\\n'.repeat(MB / 2),
       'ISR openings': 'ISR( '.repeat(MB / 5),
       'vector fragments': '__vector_ '.repeat(MB / 10),
