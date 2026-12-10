@@ -25,6 +25,8 @@ export interface RunLoopOptions {
   readonly reportMs?: number;
   /** `speed` = virtual seconds per wall second since the previous report (1 = real time). */
   readonly onSpeed?: (speed: number, timeNs: number) => void;
+  /** Called at the end of every slice, before the thread yields (e.g. to flush batched output). */
+  readonly onYield?: () => void;
 }
 
 export class RunLoop {
@@ -45,7 +47,7 @@ export class RunLoop {
     if (this.running) return;
     this.running = true;
     const generation = ++this.generation;
-    const { sliceMs = 12, stepNs = 1e6, reportMs = 500, onSpeed } = this.options;
+    const { sliceMs = 12, stepNs = 1e6, reportMs = 500, onSpeed, onYield } = this.options;
     const { host, clock } = this;
     let anchorWallMs = clock.now();
     let anchorNs = host.timeNs;
@@ -65,7 +67,7 @@ export class RunLoop {
         }
         // Whole steps: virtual time may lead wall time by at most one step, and then the loop idles.
         host.runUntil(host.timeNs + stepNs);
-        if (generation !== this.generation) return; // paused or stopped from inside a callback
+        if (generation !== this.generation) return onYield?.(); // paused or stopped from a callback
         now = clock.now();
       }
       if (!caughtUp) {
@@ -78,6 +80,7 @@ export class RunLoop {
         reportWallMs = now;
         reportNs = host.timeNs;
       }
+      onYield?.();
       clock.defer(slice, caughtUp ? 1 : 0);
     };
     slice();
