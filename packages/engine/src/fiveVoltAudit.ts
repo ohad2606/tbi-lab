@@ -46,8 +46,8 @@ const gate = (fn: string): FiveVoltAuditRow => ({
   model: 'logic/lvc1g.ts',
   check:
     `SN74LVC1G${fn}: V_CC 4.5-5.5 V row (V_IH 0.7 V_CC = 3.5 V); outside its rows ` +
-    'logic_supply_uncharacterized. An Uno pad on its pins: logic_bound_not_established ' +
-    '(board_not_bounded) until the bounds take the Uno pad model (slice 4).',
+    'logic_supply_uncharacterized. An Uno pad on its pins is bounded with the ATmega328P levels ' +
+    '(logic/bounds.ts padBoundsFor: V_OH >= 4.2 V, V_OL <= 0.9 V, V_IH 3.0 V, V_IL 1.5 V).',
 });
 
 export const FIVE_VOLT_AUDIT: Readonly<Record<ComponentTypeId, FiveVoltAuditRow>> = {

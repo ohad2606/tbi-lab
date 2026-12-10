@@ -1,7 +1,23 @@
 # Board abstraction and 5 V logic (PLAN-UNO Phase 2, stream B)
 
-Status: slices 1–3 implemented (golden suite; `BoardDef` + registry; Uno BoardDef; pad-model factory; session board
-selection, per-board pad ratings, 5 V audit). Slice 4 planned below.
+Status: slices 1–4 implemented (golden suite; `BoardDef` + registry; Uno BoardDef; pad-model factory; session board
+selection, per-board pad ratings, 5 V audit; guarantee bounds with the board's pad). Host side planned below.
+
+Slice 4 as built:
+- `logic/bounds.ts` reads every pad figure from `PadBounds` (`padBoundsFor(boardId)`, from the BoardDef): output bands
+  HIGH [V_OH min, VDD] / LOW [0, V_OL max], input thresholds V_IH / V_IL (`padInput`), input leakage (`padleak`,
+  `padLoad`). The ESP32 values are the same doubles as before (Object.is test; golden suite byte-identical). The
+  session passes its board's bounds; the slice-3 refusal `board_not_bounded` is gone (its i18n keys stay, unused).
+- Uno: V_OH 4.2 V, V_OL 0.9 V (both at the 20 mA test point), V_IH 3.0 V, V_IL 1.5 V, I_IL/I_IH 1 µA (DS40002061B
+  Table 30-1). Light-load envelope 100 µA reused from S30-L1 for every board (an assumption; the 20 mA test condition
+  would be the datasheet's own point — a decision, not made). Cause tokens of a non-ESP32 band: `mcu_voh` / `mcu_vol`
+  (app texts for them are Phase 7).
+- `EngineSession.padModel` and `padInputLevel(pinResult, pad)` (0 / 1 / 'undefined'): the board's thresholds for a
+  host reading an input. The R1 harness and the ESP32 Session Host keep their ESP32 constants (ESP32-only code).
+- Findings: a 3.3 V CMOS HIGH is guaranteed HIGH on the Uno (V_IH = 0.6 × 5 V = 3.0 V); 2.5–2.99 V is undefined on the
+  Uno and HIGH on the ESP32. An Uno LOW (guaranteed only ≤ 0.9 V) does not meet a 3.3 V LVC gate's V_IL 0.8 V: refused.
+  An Uno pad on a gate input is off the I_CC / ΔI_CC test voltages, so a bench supply's current limit is refused by
+  name (the existing S22-Q1 / S29-D1 rule).
 
 Slice 3 as built:
 - `EngineSession(snapshot, { pins, board? })`: board = the caller's, else the snapshot's board component, else the

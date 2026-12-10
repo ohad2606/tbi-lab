@@ -302,7 +302,7 @@ describe('Uno port-group and supply-pin sums (DS40002061B Table 30-1 notes 3-4, 
 });
 
 describe('guarantee bounds next to a logic part', () => {
-  it('an Uno pad driving a logic gate is refused by name (bounds are ESP32-only until slice 4)', () => {
+  it('an Uno pad driving a logic gate is bounded with the Uno levels (slice 4; was board_not_bounded)', () => {
     const bench = unoBench((b) => {
       const g = b.add('logic.gate_and');
       b.psu(5, 0.5);
@@ -317,13 +317,15 @@ describe('guarantee bounds next to a logic part', () => {
     });
     const o = solve(bench, { 2: 'output-high' }).o;
     expect(o.ok).toBe(false);
+    // Every level held (V_OH min 4.2 V >= V_IH 3.5 V); the input is off the I_CC test voltages, so
+    // the bench supply's current limit is refused by name (the existing S22-Q1 / S29-D1 rule).
     if (!o.ok)
       expect(o.error).toMatchObject({
-        code: 'logic_bound_not_established',
-        detail: { reason: 'board_not_bounded' },
+        code: 'logic_supply_current_uncharacterized',
+        detail: { check: 'limit', worst: 4.2, causes: expect.arrayContaining(['mcu_voh']) },
       });
-    // The same circuit on the ESP32 is checked against the ESP32 bounds (not this refusal).
+    // The same circuit on the ESP32 is checked against the ESP32 bounds.
     const e = solve(bench, { 2: 'output-high' }, DEFAULT_BOARD).o;
-    if (!e.ok) expect(e.error.detail?.reason).not.toBe('board_not_bounded');
+    if (!e.ok) expect(e.error.detail?.causes ?? []).not.toContain('mcu_voh');
   });
 });

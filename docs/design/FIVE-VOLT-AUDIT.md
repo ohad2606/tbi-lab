@@ -29,7 +29,7 @@ bench or board.
 | `sensor.dht22` | valid-5v | 3.3–6 V | – | AM2302 / DHT22 sheets (`parts/dht22.ts`) | – |
 | `display.lcd1602_i2c` | valid-5v | 4.5–5.5 V | PCF8574 V_IH 0.7 V_DD; Uno I2C not modelled yet (slice 4) | JHD659, NXP PCF8574 (`parts/lcd.ts`) | – |
 | `component.servo_sg90` | valid-5v | 4.8–6.0 V | holds and is flagged outside the range | TowerPro SG90 (`parts/servo.ts`) | signal thresholds 2.0/0.8 V (assumption); supply current not modelled |
-| `logic.gate_*` (AND, NAND, OR, NOR, XOR, NOT) | valid-5v | 1.65–5.5 V | V_CC 4.5–5.5 V row; **an Uno pad on a gate is refused** (`logic_bound_not_established`, `board_not_bounded`) until slice 4 | TI SN74LVC1G (`logic/lvc1g.ts`) | – |
+| `logic.gate_*` (AND, NAND, OR, NOR, XOR, NOT) | valid-5v | 1.65–5.5 V | V_CC 4.5–5.5 V row; an Uno pad on a gate is bounded with the ATmega328P levels (slice 4, `padBoundsFor`) | TI SN74LVC1G (`logic/lvc1g.ts`) | – |
 | `logic.quad_and` | **refused-5v** | 1.65–3.6 V | a 5 V supply → `logic_supply_uncharacterized` | TI SN74LVC08A §5.4 (`logic/lvc08a.ts`) | – |
 | `component.potentiometer` | passive | – | PTV09A 20 VDC, 0.05 W, track current | Bourns PTV09 (`parts/potentiometer.ts`) | – |
 

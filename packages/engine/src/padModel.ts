@@ -62,3 +62,17 @@ export function classifyPadInput(voltageV: number, logic: LogicThresholds): 0 | 
   if (voltageV <= logic.vilV) return 0;
   return 'undefined';
 }
+
+/**
+ * PLAN-UNO Phase 2 slice 4: the level an MCU input reads in a solved outcome (`PinResult`), by the
+ * board's guaranteed thresholds: 'undefined' for a pad whose net nothing drives or an undetermined
+ * level reaches (`levelUndefined`), else `classifyPadInput`. A host must refuse an 'undefined'
+ * read (the ESP32 Session Host: gpio_input_undefined), never guess a level.
+ */
+export function padInputLevel(
+  pin: { voltage: number; levelUndefined?: string },
+  pad: PadModel,
+): 0 | 1 | 'undefined' {
+  if (pin.levelUndefined) return 'undefined';
+  return classifyPadInput(pin.voltage, pad.logic);
+}
