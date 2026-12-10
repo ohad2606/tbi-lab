@@ -40,13 +40,13 @@ export default defineConfig({
     {
       name: 'chromium',
       // The anonymous build has its own spec(s) and server (project below).
-      testIgnore: '**/anonymous-*.spec.ts',
+      testIgnore: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 860 } },
     },
     {
       // Phase 8 S1: the public (anonymous) bundle on a plain static preview; zero server requests.
       name: 'anonymous',
-      testMatch: '**/anonymous-*.spec.ts',
+      testMatch: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1400, height: 860 },

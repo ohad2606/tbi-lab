@@ -77,11 +77,24 @@ export const PRIVATE_PATTERNS = [
  * Optional extra patterns kept OUTSIDE the repo (private names must never be committed): if
  * TBI_PUBLIC_SCAN_EXTRA points to a file, each non-empty line not starting with # is a regex.
  */
+const EXTRA_MAX_BYTES = 64 * 1024;
+const EXTRA_MAX_LINES = 200;
+
 function extraPatterns() {
   const file = process.env.TBI_PUBLIC_SCAN_EXTRA;
   if (!file) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
+  // A wrong file (a binary, a log) must fail clearly, not be read whole or run as thousands of regexes.
+  const size = statSync(file).size;
+  if (size > EXTRA_MAX_BYTES)
+    throw new Error(
+      `TBI_PUBLIC_SCAN_EXTRA: file is ${size} bytes, the limit is ${EXTRA_MAX_BYTES}`,
+    );
+  const lines = readFileSync(file, 'utf8').replace(/\n$/, '').split('\n');
+  if (lines.length > EXTRA_MAX_LINES)
+    throw new Error(
+      `TBI_PUBLIC_SCAN_EXTRA: file has ${lines.length} lines, the limit is ${EXTRA_MAX_LINES}`,
+    );
+  return lines
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'))
     .map((l) => ['extra pattern', new RegExp(l, 'i')]);
@@ -124,7 +137,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error('usage: node scripts/check-public-dist.mjs <dist dir>');
     process.exit(2);
   }
-  const findings = scanPublicDist(dir);
+  let findings;
+  try {
+    findings = scanPublicDist(dir);
+  } catch (e) {
+    console.error(`public dist: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(2);
+  }
   for (const f of findings) console.error(`public dist: ${f.file}: ${f.problem}`);
   if (findings.length > 0) process.exit(1);
   console.log(`public dist clean: ${dir}`);

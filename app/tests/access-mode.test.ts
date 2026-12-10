@@ -9,6 +9,7 @@ import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_MODE, parseAccessMode } from '../src/accessMode.js';
 import { AnonymousBlockedError, gateFetch, isSignedOut, resetGateForTests } from '../src/gate.js';
+import { expectLibraryFetchPinned } from './helpers/libraryFetchPin.js';
 import { ProgramBuilds } from '../src/programs/state.js';
 
 afterEach(() => {
@@ -129,6 +130,17 @@ describe('request call sites', () => {
       }
     }
     expect(hits.sort()).toEqual([...FETCH_ALLOWLIST].sort());
+  });
+
+  it('library.ts (the exempt file) has exactly one fetch, for bundled ?url assets, and no other request API', () => {
+    const root2 = join(__dirname, '..', '..');
+    const source = readFileSync(join(root2, 'app/src/views/scene3d/assets/library.ts'), 'utf8');
+    expectLibraryFetchPinned(source);
+    const rest = source
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !l.includes('? fetch(url) : gateFetch(url)'))
+      .join('\n');
+    expect(REQUEST_APIS.test(rest)).toBe(false);
   });
 
   it('the simulation worker entry has no request API', () => {
