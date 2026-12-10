@@ -27,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 8;
+export const AVR_FEATURES_ANALYZER = 9;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -176,13 +176,24 @@ const HANDLER_ATTRIBUTE = /\b__attribute__\s*\(\s*\([^()]*\b(?:signal|interrupt)
 export function spliceLines(source: string): string {
   return source.replace(SPLICE, '');
 }
-const SPLICE = /\\[ \t\f\v]*\r?\n/g;
+const SPLICE = /\\[ \t\f\v]*\n/g;
+
+/**
+ * v9 (ops POST 5ec98be item 4): translation phase 1. GCC ends a line at LF, CR LF or a lone CR
+ * (GCC cpp manual, "Initial processing"), so `// x<CR>TCCR1A = 1;` is code. Every view is read
+ * after this; the other functions see only LF. Raw string bodies too: phase 1 precedes the
+ * lexing of raw strings ([lex.phases]; only splices and UCNs are reverted inside them), checked
+ * with host g++ 15.2.0, which compiles `R"(a<CR>b<CR><LF>c)"` to "a\nb\nc" (avr-gcc 7.3:
+ * inferred, same libcpp line handling).
+ */
+export function normaliseNewlines(source: string): string {
+  return source.replace(/\r\n?/g, '\n');
+}
 
 /** v8: the index of the newline that ends a splice starting at `source[k] === '\\'`, or -1. */
 function spliceEnd(source: string, k: number): number {
   let j = k + 1;
   while (j < source.length && ' \t\f\v'.includes(source[j]!)) j++;
-  if (source[j] === '\r' && source[j + 1] === '\n') j++;
   return source[j] === '\n' ? j : -1;
 }
 
@@ -516,7 +527,14 @@ export function includedFacilities(
   files: readonly string[] = [],
 ): string[] {
   const found = new Set<string>();
-  for (const src of sources) {
+  // v9: lone CR / CR LF end a line; the raw lines and (ops LOW item 5) the spliced lines, so
+  // `#include <Wi\<NL>re.h>` is read too. A header found in either counts (never weaker).
+  const lines = sources.flatMap((s) => {
+    const n = normaliseNewlines(s);
+    const sp = spliceLines(n);
+    return sp === n ? [n] : [n, sp];
+  });
+  for (const src of lines) {
     const marked = src
       .split('\n')
       .map((line) =>
@@ -565,15 +583,17 @@ export function analyzeAvrFeatures(input: {
   capabilities?: readonly string[];
 }): FeatureReport {
   const found = new Set<string>();
-  // v6: the spliced text (C20 follow-up); includes keep reading the raw lines.
-  const spliced = input.sources.map(spliceLines);
+  // v9: line endings first (phase 1), then every view reads LF only.
+  const sources = input.sources.map(normaliseNewlines);
+  // v6: the spliced text (C20 follow-up); includes read the raw and the spliced lines.
+  const spliced = sources.map(spliceLines);
   // v7: also the compiler's reading of raw strings; a facility found in either view counts.
-  const plain = input.sources.map(rawAsPlain).filter((p, i) => p !== spliced[i]);
+  const plain = sources.map(rawAsPlain).filter((p, i) => p !== spliced[i]);
   const views = [...spliced, ...plain];
   const code = views.map(codeOnly).join('\n');
   for (const [re, f] of TOKENS) if (re.test(code)) found.add(f);
   if (changesAdcReference(code)) found.add('adc_advanced');
-  for (const f of includedFacilities(input.sources, input.files)) found.add(f);
+  for (const f of includedFacilities(sources, input.files)) found.add(f);
   for (const f of sourceVectors(code)) found.add(f);
   for (const f of literalVectors(views)) found.add(f);
   const symbols = new Set(input.symbols);
