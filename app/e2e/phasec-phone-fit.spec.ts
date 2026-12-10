@@ -10,9 +10,10 @@
  * the dialog fills it. The real-phone check stays part of the owner's acceptance.
  */
 import { devices, expect, test } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const ENABLED = 'http://127.0.0.1:4174';
-const FAKE = 'http://127.0.0.1:7499';
+const ENABLED = origin('signout');
+const FAKE = origin('fake');
 
 const { defaultBrowserType: _browser, ...pixel7 } = devices['Pixel 7'];
 test.use(pixel7);

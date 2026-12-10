@@ -5,8 +5,9 @@
  * store for the delete itself; mocked answers for the failures. Synthetic data only.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 type Lang = 'he' | 'en';
 
 const id = (n: number) => `01JD000000000000000000000${n}`;

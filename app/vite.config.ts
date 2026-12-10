@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { TEST_PORTS } from '../scripts/test-ports.js';
 import { identityGate } from '../scripts/vite-identity-gate.js';
 import { brandPlugin } from './brand.config.js';
 import { currentBuildInfo, versionJson } from './buildInfo.config.js';
@@ -103,7 +104,7 @@ export default defineConfig(({ mode }) => {
     // Preact via the automatic JSX runtime; no framework preset or Babel needed.
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     build: { target: 'es2022', sourcemap: true },
-    preview: { port: 4173, strictPort: true, proxy: runtimeProxy },
+    preview: { port: TEST_PORTS.app, strictPort: true, proxy: runtimeProxy },
     server: { port: 5173, proxy: runtimeProxy },
   };
 });

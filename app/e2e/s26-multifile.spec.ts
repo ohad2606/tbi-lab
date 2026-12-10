@@ -14,8 +14,9 @@ import {
   waitForStoredProject,
   waitSaved,
 } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const code = (page: Page) => page.getByTestId('code-text');
 const tab = (page: Page, path: string) => page.getByTestId(`code-file-${path}`);
 

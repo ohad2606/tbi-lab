@@ -6,8 +6,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { waitSaved } from './helpers.js';
 import { markReturningUser } from './helpers/returningUser.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const phase = (page: Page) => page.getByTestId('build-phase');
 const code = (page: Page) => page.getByTestId('code-text');
 

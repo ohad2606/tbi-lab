@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { TEST_PORTS, origin } from './scripts/test-ports';
 
 /**
  * Public static site (TBI-013): builds site/dist and serves it with a tiny static server.
@@ -12,13 +13,13 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   timeout: 30_000,
-  use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4391' },
+  use: { ...devices['Desktop Chrome'], baseURL: origin('site') },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     // --signup-preview: also build the noindex, unlinked sign-up page (the published build has no page while the
     // flag is off); every other page is byte-identical either way (site/tests/signup-review-fixes.test.mjs).
-    command: 'node site/build.mjs --signup-preview && node site/serve.mjs 4391',
-    url: 'http://127.0.0.1:4391/',
+    command: 'node site/build.mjs --signup-preview && node site/serve.mjs ' + TEST_PORTS.site,
+    url: origin('site') + '/',
     reuseExistingServer: false,
     timeout: 30_000,
   },

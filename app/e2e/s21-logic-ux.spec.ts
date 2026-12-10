@@ -25,8 +25,9 @@ import {
   type ProjectDocument,
 } from '@tbi-lab/domain';
 import { buildProgram, component, goToProjects, openImported, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 const SHOTS = process.env.TBI_S21L_SHOTS;
 const SIZES = [
   { name: 'desktop-1366x768', width: 1366, height: 768 },

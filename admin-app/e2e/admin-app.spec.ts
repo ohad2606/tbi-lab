@@ -14,9 +14,10 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const APP = 'http://127.0.0.1:4176';
-const FAKE = 'http://127.0.0.1:7499';
+const APP = origin('feedback');
+const FAKE = origin('fake');
 
 const target = (email: string) =>
   `t_${createHash('sha256').update(`account|${email}`).digest('base64url').slice(0, 16)}`;

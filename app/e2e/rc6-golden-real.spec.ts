@@ -22,12 +22,13 @@ import {
   waitSaved,
 } from './helpers.js';
 import { markReturningUser } from './helpers/returningUser.js';
+import { origin } from '../../scripts/test-ports.js';
 
 test.skip(!process.env.TBI_RC6_REAL, 'heavy: needs the real stack (TBI_RC6_REAL=1)');
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(900_000);
 
-const BASE = 'http://127.0.0.1:4176';
+const BASE = origin('feedback');
 const OWNER = process.env.TBI_RC6_OWNER ?? 'e2e-owner';
 const T = (p: Page, id: string) => p.getByTestId(id);
 const select = (p: Page, id: string) =>

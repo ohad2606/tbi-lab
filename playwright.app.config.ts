@@ -1,4 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { TEST_PORTS, origin, portBaseSuffix } from './scripts/test-ports';
+
+// A shifted port base (TBI_TEST_PORT_BASE) also gets its own build output, so two suites never share one.
+const outDir = (name: string): string => `.tmp/dist-${name}${portBaseSuffix}`;
 
 /**
  * Browser acceptance suite for the production app (Sprint 2+). Separate from the Sprint 0/1
@@ -12,7 +16,9 @@ const SEEN = (origin: string) => ({
 });
 export const RETURNING_USER = {
   cookies: [],
-  origins: [4173, 4174, 4175, 4176].map((p) => SEEN(`http://127.0.0.1:${p}`)),
+  origins: [TEST_PORTS.app, TEST_PORTS.signout, TEST_PORTS.dev, TEST_PORTS.feedback].map((p) =>
+    SEEN(`http://127.0.0.1:${p}`),
+  ),
 };
 
 export default defineConfig({
@@ -26,7 +32,7 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: origin('app'),
     viewport: { width: 1400, height: 860 },
     storageState: RETURNING_USER,
   },
@@ -42,8 +48,8 @@ export default defineConfig({
       // R2 transport and the real engine with a scripted MCU (app/e2e/fixtures). Heavy real-QEMU
       // acceptance points the preview at a real Session Host instead (TBI_RUNTIME_PROXY).
       command: 'npx vite-node app/e2e/fixtures/fake-session-host.ts',
-      url: 'http://127.0.0.1:7499/health',
-      env: { PORT: '7499' },
+      url: origin('fake') + '/health',
+      env: { PORT: String(TEST_PORTS.fake) },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
       // Stop it with SIGTERM (not the default kill) so it removes its temporary stores.
@@ -51,11 +57,14 @@ export default defineConfig({
     },
     {
       command:
-        'npm run build --workspace @tbi-lab/app && npm run preview --workspace @tbi-lab/app -- --host 127.0.0.1',
-      url: 'http://127.0.0.1:4173',
+        'npm run build --workspace @tbi-lab/app -- --outDir ' +
+        (portBaseSuffix ? outDir('main') : 'dist') +
+        ' && npm run preview --workspace @tbi-lab/app -- --host 127.0.0.1' +
+        (portBaseSuffix ? ' --outDir ' + outDir('main') : ''),
+      url: origin('app'),
       env: {
-        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? 'http://127.0.0.1:7499',
-        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? 'http://127.0.0.1:7498',
+        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? origin('fake'),
+        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? origin('build'),
         TBI_TEST_GATE: '1', // the proxy plays the authenticating gate (vite.config.ts)
       },
       reuseExistingServer: !process.env.CI,
@@ -67,16 +76,22 @@ export default defineConfig({
       // Sprint 23B, the extended feedback and the owner's administration (s23-*.spec.ts).
       // Its own output directory; the routine build above has neither.
       command:
-        'npm run build --workspace @tbi-lab/app -- --outDir .tmp/dist-signout && npm run preview --workspace @tbi-lab/app -- --outDir .tmp/dist-signout --host 127.0.0.1 --port 4174 --strictPort',
-      url: 'http://127.0.0.1:4174',
+        'npm run build --workspace @tbi-lab/app -- --outDir ' +
+        outDir('signout') +
+        ' && npm run preview --workspace @tbi-lab/app -- --outDir ' +
+        outDir('signout') +
+        ' --host 127.0.0.1 --port ' +
+        TEST_PORTS.signout +
+        ' --strictPort',
+      url: origin('signout'),
       env: {
         VITE_SIGN_OUT_URL: '/oauth2/sign_out',
         VITE_PROBLEM_REPORTS: '1',
         VITE_ADMIN_UI: 'full',
-        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? 'http://127.0.0.1:7499',
+        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? origin('fake'),
         // Sprint 23C: the admin service (the real one, with a fake helper; fake-admin.ts).
-        TBI_ADMIN_PROXY: 'http://127.0.0.1:7496',
-        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? 'http://127.0.0.1:7498',
+        TBI_ADMIN_PROXY: origin('adminService'),
+        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? origin('build'),
         TBI_TEST_GATE: '1', // the proxy plays the authenticating gate (vite.config.ts)
       },
       reuseExistingServer: !process.env.CI,
@@ -86,12 +101,18 @@ export default defineConfig({
       // 2026-10-29: the same source built as DEV-Lab is (VITE_TBI_ENV=dev, the dev-lab release
       // profile): DEV strip, title, top-bar label, icons and manifest (dev-brand-tablet.spec.ts).
       command:
-        'npm run build --workspace @tbi-lab/app -- --outDir .tmp/dist-dev && npm run preview --workspace @tbi-lab/app -- --outDir .tmp/dist-dev --host 127.0.0.1 --port 4175 --strictPort',
-      url: 'http://127.0.0.1:4175',
+        'npm run build --workspace @tbi-lab/app -- --outDir ' +
+        outDir('dev') +
+        ' && npm run preview --workspace @tbi-lab/app -- --outDir ' +
+        outDir('dev') +
+        ' --host 127.0.0.1 --port ' +
+        TEST_PORTS.dev +
+        ' --strictPort',
+      url: origin('dev'),
       env: {
         VITE_TBI_ENV: 'dev',
-        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? 'http://127.0.0.1:7499',
-        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? 'http://127.0.0.1:7498',
+        TBI_RUNTIME_PROXY: process.env.TBI_RUNTIME_PROXY ?? origin('fake'),
+        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? origin('build'),
         TBI_TEST_GATE: '1', // the proxy plays the authenticating gate (vite.config.ts)
       },
       reuseExistingServer: !process.env.CI,
@@ -102,14 +123,20 @@ export default defineConfig({
       // administration with the Feedback tab only (VITE_ADMIN_UI=reports), against the fake
       // Session Host's reports-mode listener (s23c-feedback-only.spec.ts).
       command:
-        'npm run build --workspace @tbi-lab/app -- --outDir .tmp/dist-feedback && npm run preview --workspace @tbi-lab/app -- --outDir .tmp/dist-feedback --host 127.0.0.1 --port 4176 --strictPort',
-      url: 'http://127.0.0.1:4176',
+        'npm run build --workspace @tbi-lab/app -- --outDir ' +
+        outDir('feedback') +
+        ' && npm run preview --workspace @tbi-lab/app -- --outDir ' +
+        outDir('feedback') +
+        ' --host 127.0.0.1 --port ' +
+        TEST_PORTS.feedback +
+        ' --strictPort',
+      url: origin('feedback'),
       env: {
         VITE_SIGN_OUT_URL: '/oauth2/sign_out',
         VITE_PROBLEM_REPORTS: '1',
         VITE_ADMIN_UI: 'reports',
-        TBI_RUNTIME_PROXY: process.env.TBI_FEEDBACK_RUNTIME_PROXY ?? 'http://127.0.0.1:7497',
-        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? 'http://127.0.0.1:7498',
+        TBI_RUNTIME_PROXY: process.env.TBI_FEEDBACK_RUNTIME_PROXY ?? origin('reports'),
+        TBI_BUILD_PROXY: process.env.TBI_BUILD_PROXY ?? origin('build'),
         TBI_TEST_GATE: '1',
       },
       reuseExistingServer: !process.env.CI,

@@ -245,3 +245,15 @@ is refused; `tbi-s8` is allowed. It does not check which instance the proxy addr
 - `alpha-deployed-recovery` and `s8-deployed-policy`: the "prebuilt refusal" cases run only when the
   installed default plan refuses prebuilt uploads, so they are skipped under a policy that allows
   them.
+
+## Test port base (TBI_TEST_PORT_BASE)
+
+The Playwright suites (app, admin, site) and the fake services they start use fixed local ports: app builds
+4173-4176, site 4391, fake admin/reports/build/Session Host 7496-7499. `TBI_TEST_PORT_BASE` is the port of the
+routine app build (default 4173); setting it moves every port by the same distance, so two suites can run side by
+side on one machine (`TBI_TEST_PORT_BASE=5173` gives 5173-5176, 5391, 8496-8499). Unset means today's ports (CI).
+A shifted base also gets its own build output directories (`.tmp/dist-*-p<base>`), and strictPort stays on. The
+derivation lives in `scripts/test-ports.ts` (unit test `app/tests/test-ports.test.ts`); configs, specs and the fake
+Session Host read it, so never hard-code a port. Check `ss -ltn` for both ranges before starting. Valid values are
+whole numbers from 1024 to 62209; anything else stops with a clear error. Not covered: the site build writes
+`site/dist` in both runs (same content), and `scripts/release/runtime-gate.mjs` keeps its own fake ports.

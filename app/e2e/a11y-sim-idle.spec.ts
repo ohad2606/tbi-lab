@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { buildProgram, goToProjects, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
@@ -32,7 +33,7 @@ async function axe(page: Page, selector: string) {
   }, selector);
 }
 
-const FAKE = 'http://127.0.0.1:7499';
+const FAKE = origin('fake');
 /** The warning shows this long after the run starts (the lead is the app's fixed 60 s). */
 const LEAD_MS = 8_000;
 const IDLE_MS = 60_000 + LEAD_MS;

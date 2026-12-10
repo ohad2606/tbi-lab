@@ -5,8 +5,9 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { openAppMenu, storedProjects, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const SIGNED = 'http://127.0.0.1:4174';
+const SIGNED = origin('signout');
 const signOut = (page: Page) => page.getByTestId('sign-out');
 
 async function openExample(page: Page, base: string, id: string) {

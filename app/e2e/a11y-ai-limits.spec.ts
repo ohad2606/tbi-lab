@@ -18,8 +18,9 @@ import { createPackage, serializePackage, type ProjectDocument } from '@tbi-lab/
 import { EXPLAIN_CONTRACT, diagnose, type EngineeringContext } from '@tbi-lab/assist';
 import { ledLoop } from '../../packages/assist/eval/bench.js';
 import { goToProjects, waitSaved } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const DEV = process.env.TBI_E2E_DEV_URL ?? 'http://127.0.0.1:4175';
+const DEV = process.env.TBI_E2E_DEV_URL ?? origin('dev');
 const LRI = '⁦';
 const PDI = '⁩';
 /** Numbers as the panel shows them inside a sentence: isolated LTR. */

@@ -7,9 +7,10 @@
  * `tbi_test_email` cookie's address. Screenshots: set TBI_SHOTS to a directory.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const ENABLED = 'http://127.0.0.1:4174';
-const FAKE = 'http://127.0.0.1:7499';
+const ENABLED = origin('signout');
+const FAKE = origin('fake');
 const SIZES = {
   desktop: { width: 1400, height: 860 },
   tablet: { width: 1024, height: 768 },

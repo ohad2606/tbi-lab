@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { TEST_PORTS } from '../scripts/test-ports.js';
 import { identityGate } from '../scripts/vite-identity-gate.js';
 
 /**
@@ -35,6 +36,6 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   // Reproducible (packaging gate G2): no build stamp, no source maps, content-hashed assets.
   build: { target: 'es2022', sourcemap: false },
-  preview: { port: 4176, strictPort: true, proxy },
+  preview: { port: TEST_PORTS.feedback, strictPort: true, proxy },
   server: { port: 5180, proxy },
 });

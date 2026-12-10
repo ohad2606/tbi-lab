@@ -5,8 +5,9 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openAppMenu } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const ENABLED = 'http://127.0.0.1:4174';
+const ENABLED = origin('signout');
 const SIZES = [
   { name: '320px', width: 320, height: 568 },
   { name: '200% zoom', width: 640, height: 360 },

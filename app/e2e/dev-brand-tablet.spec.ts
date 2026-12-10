@@ -14,6 +14,7 @@
  */
 import { expect, test, devices, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { origin } from '../../scripts/test-ports.js';
 
 /** The product's descriptor in the window title, per interface language (2026-11-10). */
 const DESCRIPTOR = {
@@ -21,8 +22,8 @@ const DESCRIPTOR = {
   he: 'סביבת עבודה הנדסית לאלקטרוניקה',
 } as const;
 
-const PROD = 'http://127.0.0.1:4173';
-const DEV = 'http://127.0.0.1:4175';
+const PROD = origin('app');
+const DEV = origin('dev');
 const EVIDENCE = process.env.TBI_EVIDENCE_DIR;
 
 async function shot(page: Page, name: string) {

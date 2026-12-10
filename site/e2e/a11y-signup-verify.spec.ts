@@ -9,12 +9,13 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
   'utf8',
 );
-const ORIGIN = 'http://127.0.0.1:4391';
+const ORIGIN = origin('site');
 const TOKEN = `v1.01ARZ3NDEKTSV4RRFFQ69G5FAV.1.1900000000.abcdefghijklmnopqrstuv.${'m'.repeat(43)}`;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

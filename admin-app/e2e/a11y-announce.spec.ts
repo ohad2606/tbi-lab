@@ -7,8 +7,9 @@
  */
 import { createHash } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { origin } from '../../scripts/test-ports.js';
 
-const APP = 'http://127.0.0.1:4176';
+const APP = origin('feedback');
 const ALEX = `t_${createHash('sha256').update('account|tester.one@example.invalid').digest('base64url').slice(0, 16)}`;
 
 const TEXT = {
@@ -125,10 +126,10 @@ async function askDelete(page: Page, m: Mock, n: number) {
   await expect.poll(() => m.allCalls).toBe(before + 1);
 }
 
-test.beforeEach(({ request }) => request.post('http://127.0.0.1:7499/__test/reset-admin'));
+test.beforeEach(({ request }) => request.post(origin('fake') + '/__test/reset-admin'));
 test.afterAll(async ({ playwright }) => {
   const request = await playwright.request.newContext();
-  await request.post('http://127.0.0.1:7499/__test/reset-admin');
+  await request.post(origin('fake') + '/__test/reset-admin');
   await request.dispose();
 });
 

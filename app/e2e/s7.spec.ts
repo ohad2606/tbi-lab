@@ -15,9 +15,10 @@ import {
   waitForStoredProject,
   waitSaved,
 } from './helpers.js';
+import { origin } from '../../scripts/test-ports.js';
 
-const FAKE = 'http://127.0.0.1:7499';
-const BUILD = 'http://127.0.0.1:7498';
+const FAKE = origin('fake');
+const BUILD = origin('build');
 const status = (page: Page) => page.getByTestId('sim-status');
 const phase = (page: Page) => page.getByTestId('build-phase');
 const code = (page: Page) => page.getByTestId('code-text');
