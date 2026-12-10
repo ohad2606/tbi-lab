@@ -25,6 +25,7 @@ import {
   type SessionPad,
   type UnoCircuit,
 } from './sessionBench.js';
+import type { UnoServoState } from './servoBridge.js';
 
 export type UnoWorkerRequest =
   /**
@@ -76,6 +77,11 @@ export type UnoWorkerMessage =
       readonly components: Readonly<Record<string, ComponentResult>>;
       readonly warnings: readonly RatingWarning[];
     }
+  /**
+   * Circuit runs with servos: their state at the end of a run slice, posted only when it changed
+   * since the previous one (a horn keeps slewing after the last solve, e.g. after `detach()`).
+   */
+  | { readonly type: 'servos'; readonly timeNs: number; readonly servos: readonly UnoServoState[] }
   /**
    * Bytes the sketch sent since the previous message (at most one run slice). `timeNs` is the start
    * of the first byte's frame; `baud` is the real rate from the chip's registers (9600 -> 9615).
@@ -153,7 +159,7 @@ function circuitDriver(bench: SessionBench): BenchDriver {
     has: (pad) => bench.has(pad),
     setDrive: (pad, drive) => bench.setDrive(pad, drive),
     solve: (timeNs) => {
-      const s = bench.solve();
+      const s = bench.solve(timeNs);
       return {
         message: { type: 'solved', timeNs, ...s },
         // Every wired pad: the AVR's PINx reads the pad through its input buffer in any mode.
@@ -177,6 +183,8 @@ export class UnoWorkerSession {
   private circuit: SessionBench | null = null;
   /** Analog pads whose last solve gave no defined voltage (the host would keep a stale one). */
   private readonly analogUndefined = new Set<PadId>();
+  /** The servo states last posted (JSON), so an unchanged state is not posted again. */
+  private servosPosted = '';
 
   constructor(
     private readonly post: (message: UnoWorkerMessage) => void,
@@ -200,7 +208,10 @@ export class UnoWorkerSession {
     });
     this.loop = new RunLoop(this.host, clock, {
       onSpeed: (speed, timeNs) => this.post({ type: 'speed', speed, timeNs }),
-      onYield: () => this.flushSerial(),
+      onYield: () => {
+        this.flushSerial();
+        this.postServos();
+      },
       onError: (error) => this.fault(faultCode(error)),
     });
   }
@@ -222,6 +233,7 @@ export class UnoWorkerSession {
         this.circuit = circuit;
         this.driver = circuit ? circuitDriver(circuit) : fixedDriver(this.bench);
         this.analogUndefined.clear();
+        this.servosPosted = '';
         this.solve(this.host.timeNs); // the bench before the sketch has touched a pad
         if (!this.failed) this.run();
       } else if (!this.loaded) {
@@ -268,6 +280,20 @@ export class UnoWorkerSession {
     this.flushSerial();
     this.host.stop();
     this.post({ type: 'state', state: 'stopped', timeNs: this.host.timeNs });
+  }
+
+  private postServos(): void {
+    if (!this.circuit?.hasServos || this.failed) return;
+    const timeNs = this.host.timeNs;
+    try {
+      const servos = this.circuit.servoStates(timeNs);
+      const json = JSON.stringify(servos);
+      if (json === this.servosPosted) return;
+      this.servosPosted = json;
+      this.post({ type: 'servos', timeNs, servos });
+    } catch (error) {
+      this.fault(faultCode(error));
+    }
   }
 
   private flushSerial(): void {

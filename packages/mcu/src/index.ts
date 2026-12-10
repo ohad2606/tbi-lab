@@ -21,3 +21,4 @@ export {
   type SessionSolution,
   type UnoCircuit,
 } from './avr/sessionBench.js';
+export { UnoServoBridge, type ServoSignal, type UnoServoState } from './avr/servoBridge.js';

@@ -242,7 +242,7 @@ describe('SessionBench: potentiometer on A0 (analog_serial)', () => {
     const r = d.add('component.resistor', { resistance: ohm(1000) });
     d.pin(14, `${r}.a`).pin(17, `${r}.b`); // A0 and A3 joined by a resistor, nothing else
     const bench = new SessionBench(d.circuit());
-    const solved = bench.solve();
+    const solved = bench.solve(0);
     expect(solved.analog).toEqual([
       { pad: 'A0', reading: null },
       { pad: 'A3', reading: null },

@@ -104,7 +104,7 @@ export {
   PCF8574_VIL_FRACTION,
 } from './parts/lcd.js';
 // Sprint 15 (R4): the SG90's pulse semantics and its electrical side.
-export { Servo, SG90, type ServoSpec } from './peripherals/servo.js';
+export { Servo, SG90, SG90_SERVO_LIBRARY, type ServoSpec } from './peripherals/servo.js';
 export { SG90_ELECTRICAL, servoPowered, servoSignalLevel } from './parts/servo.js';
 // Sprint 19B (Exploration Foundation L1): single logic gates.
 export {

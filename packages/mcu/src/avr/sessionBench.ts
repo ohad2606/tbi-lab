@@ -32,6 +32,7 @@ import {
 } from '@tbi-lab/engine';
 import { boardDef, boardPin, type BoardId, type SimulationSnapshot } from '@tbi-lab/domain';
 import type { InputLevel, PadDrive, PadId } from '../mcuHost.js';
+import { UnoServoBridge, type UnoServoState } from './servoBridge.js';
 
 export const UNO_BOARD_ID: BoardId = 'board.arduino_uno_r3';
 
@@ -89,7 +90,11 @@ export interface SessionAnalog {
 export interface SessionSolution {
   readonly pads: readonly SessionPad[];
   readonly analog: readonly SessionAnalog[];
-  /** The engine's per-component results (LED current, potentiometer wiper voltage, ...). */
+  /**
+   * The engine's per-component results (LED current, potentiometer wiper voltage, ...). A servo's
+   * `state` is its pulse-driven motion at the solve's time (`servoBridge.ts`), not the engine's
+   * at-rest placeholder.
+   */
   readonly components: Readonly<Record<string, ComponentResult>>;
   /** Operating-condition rating rows (absolute ones end the run instead, see the file header). */
   readonly warnings: readonly RatingWarning[];
@@ -140,6 +145,7 @@ export class SessionBench {
   private readonly analogPads = new Set<PadId>();
   private readonly drives = new Map<PadId, PadDrive>();
   private readonly logic = padModelForBoard(UNO_BOARD_ID).logic;
+  private readonly servos: UnoServoBridge;
 
   constructor(input: unknown) {
     const circuit = checkedCircuit(input);
@@ -161,6 +167,17 @@ export class SessionBench {
     };
     this.session = new EngineSession(this.snapshot, this.mcu);
     if (this.session.timeDependent) throw new SessionBenchError('circuit_time_dependent');
+    this.servos = new UnoServoBridge(this.snapshot);
+  }
+
+  /** Whether the circuit has servos (their motion continues between solves). */
+  get hasServos(): boolean {
+    return !this.servos.empty;
+  }
+
+  /** Every servo's state at virtual time `timeNs` (not earlier than the last solve). */
+  servoStates(timeNs: number): UnoServoState[] {
+    return this.servos.states(timeNs);
   }
 
   /** Whether the circuit has this pad wired (other pads drive nothing). */
@@ -185,8 +202,11 @@ export class SessionBench {
     this.refuse(this.session.applyControl(component, control, projectRevision));
   }
 
-  /** Solve the operating point. Throws `SessionBenchError` instead of a result it cannot stand behind. */
-  solve(): SessionSolution {
+  /**
+   * Solve the operating point at virtual time `timeNs` (non-decreasing: servos time their pulses
+   * from it). Throws `SessionBenchError` instead of a result it cannot stand behind.
+   */
+  solve(timeNs: number): SessionSolution {
     const outcome = this.session.solve();
     if (!outcome.ok) throw new SessionBenchError('circuit_refused', outcome.error);
     const rows = ratingWarnings(this.snapshot, outcome, this.mcu);
@@ -215,10 +235,11 @@ export class SessionBench {
               : null,
         });
     }
+    this.servos.observe(timeNs, outcome.components);
     return {
       pads,
       analog,
-      components: outcome.components,
+      components: this.servos.merge(timeNs, outcome.components),
       warnings: rows.filter((w) => w.kind !== 'absolute'),
     };
   }
