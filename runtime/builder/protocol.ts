@@ -51,9 +51,14 @@ export interface Diagnostic {
    * PLAN-UNO Phase 3: a size refusal (`failure: 'size_limit'`), decided from the toolchain's own
    * numbers: `used` bytes against the board's `max` (the UI renders `build.size.<code>`).
    */
-  code?: 'flash_too_large' | 'ram_too_large';
+  code?: 'flash_too_large' | 'ram_too_large' | 'feature_unsupported';
   used?: number;
   max?: number;
+  /**
+   * PLAN-UNO Phase 3 slice 3 (`code: 'feature_unsupported'`): the Uno facility a failed compile
+   * needed (e.g. `library:Servo`); the UI renders `build.feature.uno.<facility>`.
+   */
+  feature?: string;
 }
 
 /** Firmware capability declaration for the runtime (R2 `firmwareFeatures` plus product notes). */

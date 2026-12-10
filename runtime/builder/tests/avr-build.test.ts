@@ -237,6 +237,46 @@ describe('ArduinoAvrProvider with recorded arduino-cli output', () => {
     expect(JSON.stringify(out)).not.toContain(job);
   });
 
+  it('slice 3: a compile failing on an unsupported library names it first (Servo)', async () => {
+    const missing = JSON.stringify({
+      success: false,
+      compiler_out: '',
+      compiler_err: 'Servo.h: No such file or directory',
+      builder_result: {
+        diagnostics: [{ severity: 'ERROR', message: 'Servo.h: No such file or directory' }],
+      },
+    });
+    const { provider } = setup(() => missing);
+    const { out } = await build(provider, '#include <Servo.h>\nvoid setup() {}\nvoid loop() {}\n');
+    expect(out.failure).toBe('compile_error');
+    expect(out.diagnostics[0]).toMatchObject({
+      severity: 'error',
+      code: 'feature_unsupported',
+      feature: 'library:Servo',
+    });
+    expect(out.diagnostics[1]!.message).toContain('Servo.h');
+  });
+
+  it('slice 3: a plain compile error gets no feature diagnostic; the cache key covers the runtime list', async () => {
+    const { provider } = setup('compile-error');
+    const { out } = await build(provider);
+    expect(out.diagnostics.some((d) => d.code === 'feature_unsupported')).toBe(false);
+    const { createHash: h } = await import('node:crypto');
+    const { canonicalJson, UNO_RUNTIME_CAPABILITIES } = await import('@tbi-lab/domain');
+    const { AVR_FEATURES_ANALYZER } = await import('../avrFeatures.js');
+    expect(provider.profileHash).toBe(
+      h('sha256')
+        .update(
+          canonicalJson({
+            record: REC,
+            analyzer: AVR_FEATURES_ANALYZER,
+            runtime: UNO_RUNTIME_CAPABILITIES,
+          }),
+        )
+        .digest('hex'),
+    );
+  });
+
   it('ops N3: at most MAX_DIAGNOSTICS diagnostics from one failed compile', async () => {
     const many = JSON.stringify({
       success: false,
