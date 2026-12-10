@@ -241,7 +241,7 @@ describe('profile-specific artifact at publish (ops R2) and no QEMU run of a HEX
       retainedOutputBytes: 1024,
     }).profileHash;
     expect(UNO_RUNTIME_CAPABILITIES.version).toBe(2);
-    expect(AVR_FEATURES_ANALYZER).toBe(6);
+    expect(AVR_FEATURES_ANALYZER).toBe(9);
     const text = 'void setup(){ tone(8, 440); }\nvoid loop(){}\n';
     Object.assign(uno, { profileHash: v1 });
     expect((await build(UNO_AVR_PROFILE.id, text)).profileHash).toBe(v1);

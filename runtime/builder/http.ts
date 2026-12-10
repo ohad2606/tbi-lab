@@ -232,9 +232,14 @@ async function route(
  * Uno HEX, for the in-browser runtime). Order (ops C1/C13): identity (401) and the request rate
  * (handle), then the switch, the sha syntax (malformed: 404) and the download budget, all before any
  * store, grant or file access. Switch off: the same 404 as an unknown path. Not yours, not a browser-run
- * profile, missing, or failing the re-check: one 404. Range is ignored (the whole file, read and
+ * profile, missing, built by an older analyser (ops L2: `stale`, decided before any file access,
+ * the attempt stays spent), or failing the re-check: one 404. Range is ignored (the whole file, read and
  * checked before the first byte is sent); no CORS headers. One log line per attempt past the
  * switch: a short opaque principal reference, a sha prefix and the result (C19).
+ * Only a BUILD grant (origin 'build', own or shared) can vouch for an image, since only a build
+ * record carries the analyser versions the L2 gate checks: a principal who holds the same bytes
+ * only as an Advanced prebuilt upload gets the unknown-sha 404 (`not_found` in the log), even
+ * when someone else's current build of them exists (ops POST bfe7417 item 3).
  */
 async function downloadHex(
   service: BuildService,

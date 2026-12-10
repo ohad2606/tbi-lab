@@ -227,7 +227,7 @@ describe('runtime capability list v2 and the cache key', () => {
       'eeprom',
       'interrupt',
     ]);
-    expect(AVR_FEATURES_ANALYZER).toBe(6);
+    expect(AVR_FEATURES_ANALYZER).toBe(9);
     expect(AVR_FEATURE_CODES).toContain('interrupt_peripheral');
   });
 

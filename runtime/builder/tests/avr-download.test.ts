@@ -16,7 +16,10 @@ import { ESP32_ARDUINO_PROFILE, UNO_AVR_PROFILE, type BuildProfile } from '@tbi-
 import { openAccessPolicy } from '../../policy/testing.js';
 import { principalFor, TEST_IDENTITY, TEST_TICKET_KEY } from '../../identity/test-gate.js';
 import { ArduinoAvrProvider, type ArduinoAvrProfileRecord } from '../arduinoAvr.js';
-import { Grants, type StoredBuild } from '../grants.js';
+import { AVR_FEATURES_ANALYZER } from '../avrFeatures.js';
+import { FEATURES_ANALYZER } from '../features.js';
+import { DatabaseSync } from 'node:sqlite';
+import { GLOBAL, Grants, type StoredBuild } from '../grants.js';
 import { createBuildHttpServer, UNO_HEX_DOWNLOAD_FLAG, unoHexDownloadEnabled } from '../http.js';
 import type { ArtifactRule, BuildProvider, JobContext, ProviderOutput } from '../provider.js';
 import type { RateRule } from '../../policy/policy.js';
@@ -63,6 +66,7 @@ const program = (seed: string, n = 924) => {
 class FakeUno implements BuildProvider {
   readonly profile: BuildProfile = UNO_AVR_PROFILE;
   readonly profileHash = 'a'.repeat(64);
+  readonly avrAnalyzer = AVR_FEATURES_ANALYZER;
   readonly artifactRule: ArtifactRule;
   constructor() {
     this.artifactRule = new ArduinoAvrProvider({
@@ -87,6 +91,9 @@ class FakeUno implements BuildProvider {
   }
 }
 
+/** A hand-written record of the current analysis (the service writes these fields itself). */
+const CURRENT = { analyzer: FEATURES_ANALYZER, avrAnalyzer: AVR_FEATURES_ANALYZER };
+
 const A = principalFor('user-a');
 const B = principalFor('user-b');
 const ON = () => ({ [UNO_HEX_DOWNLOAD_FLAG]: '1', TBI_BUILD_UNO: '1' }) as NodeJS.ProcessEnv;
@@ -102,7 +109,8 @@ async function world(
     refSha = createHash('sha256').update(o.reference).digest('hex');
     writeFileSync(join(storeDir, `${refSha}.bin`), o.reference); // provisioned R1 image
   }
-  const grants = new Grants(join(state, 'grants.db'));
+  const grantsPath = join(state, 'grants.db');
+  const grants = new Grants(grantsPath);
   const store = new ArtifactStore({ dir: storeDir, capBytes: 256 << 20, graceMs: 0 });
   const access = {
     grants,
@@ -110,13 +118,8 @@ async function world(
     systemKeys: new Set<string>(),
     ...openAccessPolicy(),
   };
-  const service = new BuildService(
-    [new FakeProvider(), new FakeUno()],
-    store,
-    work,
-    DEFAULT_LIMITS,
-    access,
-  );
+  const uno = new FakeUno();
+  const service = new BuildService([new FakeProvider(), uno], store, work, DEFAULT_LIMITS, access);
   const env = o.env ?? ON();
   const logs: string[] = [];
   const server: Server = createBuildHttpServer(service, {
@@ -149,6 +152,9 @@ async function world(
     service,
     store,
     grants,
+    grantsPath,
+    work,
+    uno,
     storeDir,
     env,
     logs,
@@ -383,6 +389,7 @@ describe('C17: every read is checked again (no-follow, size, sha256, HEX rule)',
       const info = await w.store.publish(bad, 'build', UNO_AVR_PROFILE.id);
       w.grants.recordBuild(A, {
         ...own,
+        ...CURRENT,
         key: createHash('sha256').update(bad).digest('hex'),
         artifact: info,
         sizes: undefined,
@@ -397,7 +404,12 @@ describe('C17: every read is checked again (no-follow, size, sha256, HEX rule)',
     const own = (await build(w, A)).result;
     const other = Buffer.from(hexOf(program('x', 100)));
     const info = await w.store.publish(other, 'build', UNO_AVR_PROFILE.id);
-    w.grants.recordBuild(A, { ...own, key: 'c'.repeat(64), artifact: info } as StoredBuild);
+    w.grants.recordBuild(A, {
+      ...own,
+      ...CURRENT,
+      key: 'c'.repeat(64),
+      artifact: info,
+    } as StoredBuild);
     expect((await w.a(`/v1/artifacts/${info.sha256}`)).status).toBe(404);
   });
 
@@ -517,5 +529,230 @@ describe('C15/C19: no HEX or link outside the route; one minimal log line per do
     expect(everything).not.toContain(hexOf(program(text)).split('\n')[0]!);
     expect(w.logs.join('\n')).not.toContain(sha);
     expect(A.slice(0, 10)).toMatch(/^p_[A-Za-z0-9_-]{8}$/);
+  });
+});
+
+/**
+ * ops L2 (BACKLOG C, before DEC-53 can turn the route on): a HEX is served only through a build
+ * record of the CURRENT analysis (generic analyser, AVR analyser, profile hash) that this
+ * principal may use (own or shared). Anything older is the unknown-sha 404, decided from the
+ * grant store alone: no file access, no refund of the download attempt.
+ */
+describe('L2: only artifacts of the current analyser are served', () => {
+  type W = Awaited<ReturnType<typeof world>>;
+  /** Rewrite one owner's record of the build (same key: the newest record wins). */
+  const rewrite = (w: W, owner: typeof A | typeof GLOBAL, b: StoredBuild, patch: object) =>
+    w.grants.recordBuild(owner, { ...b, ...patch } as StoredBuild);
+  /** The stored record as the service wrote it. */
+  const stored = (w: W, who: typeof A, sha: string) => w.grants.buildsOf(who, sha)[0]!;
+  const fileSpies = (w: W) => [
+    vi.spyOn(w.store, 'profileOf'),
+    vi.spyOn(w.store, 'readVerified'),
+    vi.spyOn(w.store, 'exists'),
+    vi.spyOn(w.store, 'manifest'),
+  ];
+  const without = (b: StoredBuild, k: string) => {
+    const c: Record<string, unknown> = { ...b };
+    delete c[k];
+    return c as StoredBuild;
+  };
+
+  it('(c) a build of now records both analyser versions and is served', async () => {
+    const w = await world();
+    const { result } = await build(w, A);
+    const sha = result.artifact!.sha256;
+    expect(stored(w, A, sha)).toMatchObject({
+      analyzer: FEATURES_ANALYZER,
+      avrAnalyzer: AVR_FEATURES_ANALYZER,
+      profileHash: 'a'.repeat(64),
+    });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+    // the cached answer of a Build stays as before (no analyser fields)
+    expect(Object.keys(result)).not.toContain('avrAnalyzer');
+  });
+
+  const staleCases: [string, (b: StoredBuild) => StoredBuild][] = [
+    ['(a) AVR analyser 5', (b) => ({ ...b, avrAnalyzer: 5 })],
+    ['(a) an old profile hash', (b) => ({ ...b, profileHash: 'b'.repeat(64) })],
+    ['(a) generic analyser 2', (b) => ({ ...b, analyzer: 2 })],
+    ['(a) a newer AVR analyser than this process', (b) => ({ ...b, avrAnalyzer: 99 })],
+    ['(b) no generic analyser', (b) => without(b, 'analyzer')],
+    ['(b) no AVR analyser (a build before L2)', (b) => without(b, 'avrAnalyzer')],
+    ['(b) no profile hash', (b) => without(b, 'profileHash')],
+  ];
+  it.each(staleCases)(
+    '%s: 404 byte-identical to an unknown sha, no file access, "stale" only in the log',
+    async (_n, age) => {
+      const w = await world();
+      const { result } = await build(w, A);
+      const sha = result.artifact!.sha256;
+      rewrite(w, A, age(stored(w, A, sha)), {});
+      const unknown = await shape(await w.a(`/v1/artifacts/${'e'.repeat(64)}`));
+      w.logs.length = 0;
+      const spies = fileSpies(w);
+      const r = await shape(await w.a(`/v1/artifacts/${sha}`));
+      expect(r).toEqual(unknown); // (f)
+      expect(r).toMatchObject({ status: 404, body: '{"error":"not_found"}' });
+      for (const s of spies) expect(s).not.toHaveBeenCalled();
+      expect(w.logs).toEqual([
+        JSON.stringify({
+          event: 'hex_download',
+          who: A.slice(0, 10),
+          sha: sha.slice(0, 12),
+          result: 'stale',
+        }),
+      ]);
+    },
+  );
+
+  it('(d) a stale and a current own record of one image: served via the current one only', async () => {
+    const w = await world();
+    const { result } = await build(w, A);
+    const sha = result.artifact!.sha256;
+    const cur = stored(w, A, sha);
+    // The stale record claims another program size.
+    const recheck = vi.spyOn(w.uno.artifactRule as Required<ArtifactRule>, 'recheck');
+    rewrite(w, A, cur, {
+      key: 'd'.repeat(64),
+      avrAnalyzer: 5,
+      sizes: { ...cur.sizes!, program: 100 },
+    });
+    expect(
+      w.grants
+        .buildsOf(A, sha)
+        .map((b) => b.avrAnalyzer)
+        .sort(),
+    ).toEqual([5, AVR_FEATURES_ANALYZER]);
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+    expect(recheck.mock.calls.at(-1)![2]).toBe(924);
+    // (3) the program size comes from the current record, never a stale one.
+    rewrite(w, A, cur, { sizes: { ...cur.sizes!, program: 100 } });
+    rewrite(w, A, cur, { key: 'd'.repeat(64), avrAnalyzer: 5 });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    expect(recheck.mock.calls.at(-1)![2]).toBe(100);
+    expect(JSON.parse(w.logs.at(-1)!).result).toBe('invalid');
+  });
+
+  it('(e) a current SHARED record serves the image to a holder whose own record is stale', async () => {
+    // Rule: the gate is on the image, not on whose record vouches for it. The same sha is the same
+    // bytes, and a current shared (curated) build of them passed today's analysis, so a holder may
+    // fetch them; another principal's private current record never counts.
+    const w = await world();
+    const { result } = await build(w, A);
+    const sha = result.artifact!.sha256;
+    const cur = stored(w, A, sha);
+    rewrite(w, A, cur, { avrAnalyzer: 5 });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    rewrite(w, GLOBAL, cur, { key: 'g'.repeat(64) });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+    // B now may use it (the shared grant), A's stale private record is irrelevant to B.
+    expect((await w.b(`/v1/artifacts/${sha}`)).status).toBe(200);
+    // A shared STALE record next to a stale own one: refused.
+    rewrite(w, GLOBAL, cur, { key: 'g'.repeat(64), profileHash: 'b'.repeat(64) });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    expect(JSON.parse(w.logs.at(-1)!).result).toBe('stale');
+  });
+
+  it('only a build grant vouches: the same bytes held only as a prebuilt upload are the unknown 404', async () => {
+    // ops POST bfe7417 item 3: a prebuilt grant carries no build record (no analyser versions),
+    // so it never passes the gate, even beside another principal's current build of the bytes.
+    const w = await world();
+    const sha = (await build(w, A)).result.artifact!.sha256;
+    w.grants.recordPrebuilt(B, sha, stored(w, A, sha).artifact!.bytes);
+    const unknown = await shape(await w.b(`/v1/artifacts/${'e'.repeat(64)}`));
+    w.logs.length = 0;
+    const spies = fileSpies(w);
+    expect(await shape(await w.b(`/v1/artifacts/${sha}`))).toEqual(unknown);
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+    expect(w.logs.map((l) => JSON.parse(l).result)).toEqual(['not_found']);
+    // the builder itself is served
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+  });
+
+  it("(e) another principal's current private record does not make a stale one servable", async () => {
+    const w = await world();
+    const text = 'void setup(){}\nvoid loop(){} // same for both';
+    const sha = (await build(w, A, text)).result.artifact!.sha256;
+    expect((await build(w, B, text)).result.artifact!.sha256).toBe(sha);
+    rewrite(w, A, stored(w, A, sha), { avrAnalyzer: 5 });
+    expect((await w.b(`/v1/artifacts/${sha}`)).status).toBe(200);
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+  });
+
+  it('(9) a stale attempt spends the download budget (no refund) and cleans up nothing', async () => {
+    const w = await world({ hexDownloads: { count: 2, windowMs: 60_000 } });
+    const { result } = await build(w, A);
+    const sha = result.artifact!.sha256;
+    rewrite(w, A, stored(w, A, sha), { avrAnalyzer: 5 });
+    const before = w.grants.stats();
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(429);
+    expect(w.grants.stats()).toEqual(before);
+    expect(w.store.exists(sha)).toBe(true);
+    expect(w.grants.buildsOf(A, sha)[0]!.avrAnalyzer).toBe(5);
+  });
+
+  it.each(['{not json', 'null', '5', '"text"', '[]'])(
+    '(10) an unparsable or malformed record %j: 404, never a 500',
+    async (raw) => {
+      const w = await world();
+      const { result } = await build(w, A);
+      const sha = result.artifact!.sha256;
+      const db = new DatabaseSync(w.grantsPath);
+      db.prepare('UPDATE artifact_grant SET record = ? WHERE sha256 = ?').run(raw, sha);
+      db.close();
+      const unknown = await shape(await w.a(`/v1/artifacts/${'e'.repeat(64)}`));
+      expect(await shape(await w.a(`/v1/artifacts/${sha}`))).toEqual(unknown);
+    },
+  );
+
+  it('(10) a record whose sha or profile does not match the image, or no provider: 404', async () => {
+    const w = await world();
+    const { result } = await build(w, A);
+    const sha = result.artifact!.sha256;
+    const cur = stored(w, A, sha);
+    // (recordBuild files a record under its own artifact sha, so this one is written directly)
+    const db = new DatabaseSync(w.grantsPath);
+    db.prepare('UPDATE artifact_grant SET record = ? WHERE sha256 = ?').run(
+      JSON.stringify({ ...cur, artifact: { ...cur.artifact!, sha256: 'f'.repeat(64) } }),
+      sha,
+    );
+    db.close();
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    rewrite(w, A, cur, { profile: 'uno-unknown-profile' });
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(404);
+    rewrite(w, A, cur, {});
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
+    // The same store and grants in a process that does not offer the Uno profile.
+    const bare = new BuildService(
+      [new FakeProvider()],
+      w.store,
+      w.work,
+      DEFAULT_LIMITS,
+      w.service.access,
+    );
+    expect(await bare.downloadArtifact(A, sha)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('(7) switch off: a current build is still the unknown-path 404', async () => {
+    const env = ON();
+    const w = await world({ env });
+    const { result } = await build(w, A);
+    delete env[UNO_HEX_DOWNLOAD_FLAG];
+    const r = await shape(await w.a(`/v1/artifacts/${result.artifact!.sha256}`));
+    expect(r).toEqual(await shape(await w.a('/v1/no-such-route')));
+    expect(w.logs).toEqual([]);
+  });
+
+  it('a stale record is never served from the build cache either: the next Build rebuilds it', async () => {
+    const w = await world();
+    const text = 'void setup(){}\nvoid loop(){} // rebuild';
+    const sha = (await build(w, A, text)).result.artifact!.sha256;
+    rewrite(w, A, stored(w, A, sha), { avrAnalyzer: undefined });
+    const again = await build(w, A, text);
+    expect('cached' in again.out).toBe(false);
+    expect(stored(w, A, sha).avrAnalyzer).toBe(AVR_FEATURES_ANALYZER);
+    expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
   });
 });

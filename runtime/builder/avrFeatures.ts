@@ -27,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 6;
+export const AVR_FEATURES_ANALYZER = 9;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -170,9 +170,31 @@ const HANDLER_ATTRIBUTE = /\b__attribute__\s*\(\s*\([^()]*\b(?:signal|interrupt)
 /**
  * v6 (ops C20 follow-up): translation phase 2. A backslash-newline joins two lines (inside an
  * identifier, a literal or a `//` comment), so the analysis reads the spliced text.
+ * v8 (ops POST bfe7417 item 6): as in GCC, horizontal blanks may stand between the backslash and
+ * the newline (GCC warns, but splices). Linear: the blank runs after distinct backslashes are disjoint.
  */
 export function spliceLines(source: string): string {
-  return source.replace(/\\\r?\n/g, '');
+  return source.replace(SPLICE, '');
+}
+const SPLICE = /\\[ \t\f\v]*\n/g;
+
+/**
+ * v9 (ops POST 5ec98be item 4): translation phase 1. GCC ends a line at LF, CR LF or a lone CR
+ * (GCC cpp manual, "Initial processing"), so `// x<CR>TCCR1A = 1;` is code. Every view is read
+ * after this; the other functions see only LF. Raw string bodies too: phase 1 precedes the
+ * lexing of raw strings ([lex.phases]; only splices and UCNs are reverted inside them), checked
+ * with host g++ 15.2.0, which compiles `R"(a<CR>b<CR><LF>c)"` to "a\nb\nc" (avr-gcc 7.3:
+ * inferred, same libcpp line handling).
+ */
+export function normaliseNewlines(source: string): string {
+  return source.replace(/\r\n?/g, '\n');
+}
+
+/** v8: the index of the newline that ends a splice starting at `source[k] === '\\'`, or -1. */
+function spliceEnd(source: string, k: number): number {
+  let j = k + 1;
+  while (j < source.length && ' \t\f\v'.includes(source[j]!)) j++;
+  return source[j] === '\n' ? j : -1;
 }
 
 /**
@@ -280,6 +302,88 @@ function literalText(source: string): string {
   return out;
 }
 const STRING_PREFIX = /(?:u8|[uUL])?R?"/y;
+
+/**
+ * v7 (ops JOB 1 LOW note, L2 slice): the spliced text with every raw string literal rewritten as
+ * an ordinary one, as the compiler reads it. `codeOnly` does not know raw strings, so a raw string
+ * over several lines or holding a `"` made it take code after the literal for string text; and
+ * splices are applied before an `R"` is recognised but reverted between its quotes, so
+ * `)d\<NL>"` does not close `R"d(`. Comments, ordinary literals and digit separators are skipped
+ * as `codeOnly` does. Linear: one pass, one search per literal, a binary search per close.
+ */
+export function rawAsPlain(source: string): string {
+  const keep: number[] = []; // keep[j]: index in `source` of spliced char j
+  for (let k = 0; k < source.length; k++) {
+    if (source[k] === '\\') {
+      const nl = spliceEnd(source, k);
+      if (nl >= 0) {
+        k = nl;
+        continue;
+      }
+    }
+    keep.push(k);
+  }
+  const s = keep.map((k) => source[k]).join('');
+  const separator = new Set<number>();
+  for (const m of s.matchAll(/\b\d[\dA-Fa-fxXbB']*/g))
+    for (let j = m[0].indexOf("'"); j >= 0; j = m[0].indexOf("'", j + 1))
+      separator.add(m.index + j);
+  /** The first spliced index at or after source index `o`. */
+  const toSpliced = (o: number) => {
+    let lo = 0;
+    let hi = keep.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (keep[mid]! < o) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  let out = '';
+  let last = 0;
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === '/' && s[i + 1] === '/') {
+      const end = s.indexOf('\n', i);
+      i = end < 0 ? s.length : end;
+      continue;
+    }
+    if (c === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      i = end < 0 ? s.length : end + 2;
+      continue;
+    }
+    STRING_PREFIX.lastIndex = i;
+    const pre = !/\w/.test(s[i - 1] ?? '') && STRING_PREFIX.exec(s);
+    if (pre && pre[0].endsWith('R"')) {
+      const from = keep[i + pre[0].length - 1]! + 1; // after the opening quote, in `source`
+      const found = source.slice(from, from + 17).indexOf('(');
+      const delim = found < 0 ? '' : source.slice(from, from + found);
+      if (found < 0 || /[\s\\()]/.test(delim)) {
+        i += pre[0].length; // not a valid raw string: the compiler rejects it
+        continue;
+      }
+      const close = source.indexOf(`)${delim}"`, from + found + 1);
+      const body = source.slice(from + found + 1, close < 0 ? source.length : close);
+      const plain = body.replace(/[\\"\r\n]/g, (x) =>
+        x === '\n' ? '\\n' : x === '\r' ? '\\r' : `\\${x}`,
+      );
+      out += `${s.slice(last, i)}${pre[0].slice(0, -2)}"${plain}"`;
+      i = last = close < 0 ? s.length : toSpliced(close + delim.length + 2);
+      continue;
+    }
+    if (pre || c === '"' || (c === "'" && !separator.has(i))) {
+      const q = pre ? '"' : c;
+      let k = pre ? i + pre[0].length : i + 1;
+      while (k < s.length && s[k] !== q && s[k] !== '\n') k += s[k] === '\\' ? 2 : 1;
+      i = s[k] === q ? k + 1 : k;
+      continue;
+    }
+    i++;
+  }
+  return out + s.slice(last);
+}
 
 /** v5 (ops C20): vector and vtable symbols named in string literals (asm labels). */
 function literalVectors(sources: readonly string[]): string[] {
@@ -423,7 +527,14 @@ export function includedFacilities(
   files: readonly string[] = [],
 ): string[] {
   const found = new Set<string>();
-  for (const src of sources) {
+  // v9: lone CR / CR LF end a line; the raw lines and (ops LOW item 5) the spliced lines, so
+  // `#include <Wi\<NL>re.h>` is read too. A header found in either counts (never weaker).
+  const lines = sources.flatMap((s) => {
+    const n = normaliseNewlines(s);
+    const sp = spliceLines(n);
+    return sp === n ? [n] : [n, sp];
+  });
+  for (const src of lines) {
     const marked = src
       .split('\n')
       .map((line) =>
@@ -472,14 +583,19 @@ export function analyzeAvrFeatures(input: {
   capabilities?: readonly string[];
 }): FeatureReport {
   const found = new Set<string>();
-  // v6: the spliced text (C20 follow-up); includes keep reading the raw lines.
-  const spliced = input.sources.map(spliceLines);
-  const code = spliced.map(codeOnly).join('\n');
+  // v9: line endings first (phase 1), then every view reads LF only.
+  const sources = input.sources.map(normaliseNewlines);
+  // v6: the spliced text (C20 follow-up); includes read the raw and the spliced lines.
+  const spliced = sources.map(spliceLines);
+  // v7: also the compiler's reading of raw strings; a facility found in either view counts.
+  const plain = sources.map(rawAsPlain).filter((p, i) => p !== spliced[i]);
+  const views = [...spliced, ...plain];
+  const code = views.map(codeOnly).join('\n');
   for (const [re, f] of TOKENS) if (re.test(code)) found.add(f);
   if (changesAdcReference(code)) found.add('adc_advanced');
-  for (const f of includedFacilities(input.sources, input.files)) found.add(f);
+  for (const f of includedFacilities(sources, input.files)) found.add(f);
   for (const f of sourceVectors(code)) found.add(f);
-  for (const f of literalVectors(spliced)) found.add(f);
+  for (const f of literalVectors(views)) found.add(f);
   const symbols = new Set(input.symbols);
   for (const s of symbols) {
     for (const [re, f] of SYMBOLS) if (re.test(s)) found.add(f);
