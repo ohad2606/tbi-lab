@@ -2,7 +2,8 @@
  * Phase 8 S1 (ops PRE-BUILD D1, D2, D3): the public build's environment allow-list and the dist scan,
  * proven on planted fixtures (a clean one and one with each forbidden thing).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -120,6 +121,33 @@ describe('public dist scan (D2, D3)', () => {
     } finally {
       delete process.env.TBI_PUBLIC_SCAN_EXTRA;
     }
+  });
+
+  it('refuses an extra-pattern path that is not a regular file (directory, symlink to /dev/zero)', () => {
+    const base = mkdtempSync(join(tmpdir(), 'scan-extra-'));
+    const link = join(base, 'zero');
+    symlinkSync('/dev/zero', link);
+    try {
+      for (const bad of [base, link, '/dev/zero']) {
+        process.env.TBI_PUBLIC_SCAN_EXTRA = bad;
+        expect(() => scanPublicDist(dist({ 'assets/a.js': 'x' }))).toThrow(/not a regular file/);
+      }
+    } finally {
+      delete process.env.TBI_PUBLIC_SCAN_EXTRA;
+    }
+  });
+
+  it('the CLI exits 2 (fast) for a non-regular extra-pattern file', () => {
+    const r = spawnSync(
+      process.execPath,
+      [join(__dirname, '..', 'check-public-dist.mjs'), dist({ 'assets/a.js': 'x' })],
+      {
+        env: { ...process.env, TBI_PUBLIC_SCAN_EXTRA: '/dev/zero' },
+        encoding: 'utf8',
+        timeout: 20000,
+      },
+    );
+    expect(r.status).toBe(2);
   });
 
   it('flags a source map file and a version.json', () => {

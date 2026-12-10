@@ -105,8 +105,24 @@ for (const locale of ['en', 'he'] as const) {
     }) => {
       await openEsp32(page, locale);
       await recordAnnouncements(page);
+      // Every request from here on (keyboard path included) is recorded; there must be none.
+      const requests: string[] = [];
+      page.context().on('request', (r) => requests.push(r.url()));
       const run = page.getByTestId('sim-run');
       const build = page.getByTestId('toolbar-build');
+      // The description IS the visible reason text (aria-describedby points at the visible list
+      // item; no hidden copy).
+      const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      const runReason = (
+        await page.getByTestId('anon-reason-anon.esp32Blocked').innerText()
+      ).trim();
+      const buildReason = (
+        await page.getByTestId('anon-reason-anon.buildBlocked').innerText()
+      ).trim();
+      await expect(run).toHaveAccessibleDescription(new RegExp(esc(runReason)));
+      await expect(build).toHaveAccessibleDescription(new RegExp(esc(buildReason)));
+      await expect(page.getByTestId('sim-run-blocked')).toHaveCount(0);
+      await expect(page.getByTestId('toolbar-build-blocked')).toHaveCount(0);
       for (const b of [run, build]) {
         await expect(b).toHaveAttribute('aria-disabled', 'true');
         await expect(b).not.toHaveAttribute('disabled', /.*/);
@@ -139,6 +155,8 @@ for (const locale of ['en', 'he'] as const) {
       await expect(run).toBeFocused();
       await expect(page.locator('[role="alert"]')).toHaveCount(0);
       await expect(page.getByTestId('sim-status')).toHaveAttribute('data-status', 'stopped');
+      await page.waitForTimeout(300);
+      expect(requests, `requests during keyboard activation:\n${requests.join('\n')}`).toEqual([]);
     });
 
     test('the Code view Build button says the same and announces', async ({ page }) => {
