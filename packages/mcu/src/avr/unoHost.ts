@@ -8,6 +8,7 @@ import {
   type McuHost,
   type McuHostErrorCode,
   type McuHostEvents,
+  type McuI2cTarget,
   type PadDrive,
   type PadId,
 } from '../mcuHost.js';
@@ -125,6 +126,8 @@ export class UnoHost implements McuHost {
    * load: for the Worker that owns this host that is until the page is reloaded (DEC-61 item 4).
    */
   private readonly eeprom = new Uint8Array(ATMEGA328P_EEPROM_BYTES).fill(0xff);
+  /** The I2C device the current transfer addressed (acknowledged), until STOP or a new START. */
+  private i2cCurrent: McuI2cTarget | null = null;
   /** Set by the core when the program asked for something that is not modelled. */
   private unsupported: AvrUnsupported | null = null;
   /** Pads whose last edge came from a timer's compare output (exact stamps). */
@@ -161,6 +164,7 @@ export class UnoHost implements McuHost {
     const flash = new Uint8Array(ATMEGA328P_FLASH_BYTES).fill(0xff);
     flash.set(image);
     this.core?.halt();
+    this.endI2c();
     this.releasePads();
     // Time restarts at 0, so what was scheduled on the old time line takes effect now.
     for (const input of this.scheduled.splice(0)) this.applyInput(input.pad, input.level);
@@ -187,6 +191,26 @@ export class UnoHost implements McuHost {
         onUnsupported: (reason) => {
           this.unsupported = reason;
         },
+        onTwiAddress: (address, read, sclHz, cycle) => {
+          // A repeated START ends the transfer to the device addressed before (as STOP would).
+          this.endI2c();
+          const direction = read ? 'read' : 'write';
+          const target =
+            this.events.i2cTarget?.({
+              bus: 0,
+              address,
+              direction,
+              sclHz,
+              timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
+            }) ?? null;
+          if (!target?.begin(direction)) return false;
+          this.i2cCurrent = target;
+          return true;
+        },
+        onTwiWrite: (byte) => this.i2cCurrent?.writeByte(byte) ?? false,
+        // The chip reads only after an acknowledged address, so a device is always there.
+        onTwiRead: () => this.i2cCurrent?.readByte() ?? 0xff,
+        onTwiStop: () => this.endI2c(),
       },
       this.eeprom,
     );
@@ -274,6 +298,7 @@ export class UnoHost implements McuHost {
 
   reset(): void {
     this.requireCore().reset();
+    this.endI2c();
     this.stopped = false;
     this.dropSerialInput();
     this.applyLevels();
@@ -284,6 +309,7 @@ export class UnoHost implements McuHost {
     if (this.stopped) return;
     this.stopped = true;
     core.halt();
+    this.endI2c();
     // Held in reset: the chip tri-states its pins. `core.reset()` reports each driven pin as input.
     core.reset();
     this.dropSerialInput();
@@ -318,6 +344,17 @@ export class UnoHost implements McuHost {
       this.rxQueue.shift();
       this.rxBusy = result === 'accepted';
     }
+  }
+
+  /**
+   * The transfer is over: STOP, a new START, or the controller is gone (reset, stop, load). On a
+   * reset the chip releases SDA and SCL with no defined STOP; a device would wait for the next
+   * START, which ends the transfer for it in the same way.
+   */
+  private endI2c(): void {
+    const target = this.i2cCurrent;
+    this.i2cCurrent = null;
+    target?.end();
   }
 
   /** A reset ends the frame on the wire and whatever waited behind it. */
