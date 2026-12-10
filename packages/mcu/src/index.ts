@@ -1,5 +1,14 @@
 export * from './mcuHost.js';
-export { RunLoop, type RunLoopClock, type RunLoopOptions } from './runLoop.js';
+export {
+  RunLoop,
+  createTaskClock,
+  type CancelYield,
+  type RunLoopClock,
+  type RunLoopOptions,
+  type TaskClock,
+  type TaskClockOptions,
+  type TaskClockScope,
+} from './runLoop.js';
 export { HexError, parseIntelHex, type HexErrorCode } from './avr/intelHex.js';
 export { PwmWatch, type TickWave } from './pwmWatch.js';
 export { ATMEGA328P_FLASH_BYTES, adcCode } from './avr/avr8jsAdapter.js';
