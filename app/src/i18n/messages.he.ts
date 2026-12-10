@@ -317,6 +317,8 @@ export const he: Record<MessageKey, string> = {
   'sim.bound.notEstablished.singular': 'הליניאריזציה של המעגל סינגולרית',
   'sim.bound.notEstablished.not_monotone': 'המקרה הגרוע משתנה עם נקודת העבודה',
   'sim.bound.notEstablished.part_not_bounded': 'לא ניתן היה לחסום את מצב הרכיב הזה',
+  'sim.bound.notEstablished.board_not_bounded':
+    'חסמי ההבטחה עדיין אינם זמינים לפינים של הלוח הזה לצד רכיב לוגי',
   'sim.bound.notEstablished.part_not_in_solve': 'פין של הרכיב הזה אינו במעגל שנפתר',
   'sim.error.logic_mcu_input_not_guaranteed':
     '{components}: ‏{pin}, כניסה של ESP32, קורא את היציאה הלוגית הזו ב-{voltage} בסימולציה, אבל בתוך החסמים של גיליון הנתונים ({causes}) היא יכולה להיות ב-{worst}, {cmp}. ה-ESP32 לא יקרא HIGH מובטח, ולכן המעגל אינו מדומה. יציאת HIGH של שער מובטחת קרוב לפס ההזנה רק בעומס קל (שורת גיליון הנתונים V_OH ≥ V_CC − 0.1 V עד 100 µA): הקטינו את העומס על היציאה.',
@@ -1906,6 +1908,7 @@ export const he: Record<MessageKey, string> = {
     'היצרן אינו מפרסם סף נזק למצב זה: הסיכון אינו ידוע, אך אינו אפס. התייחסו אליו כלא בטוח; התוצאה המדומה עשויה שלא להתאים לרכיב אמיתי.',
   'rating.row.gpio_cumulative_current':
     'כל פיני היציאה של ה־ESP32 יחד מספקים {value} (מקסימום מוחלט {limit})',
+  'rating.row.gpio_port_current': 'פיני היציאה יחד מעבירים {value} (גבול {limit})',
   // Sprint 13 H2: model limitations (packages/domain/src/capabilities.ts MODEL_LIMITATIONS).
   'limitation.psu_ideal':
     'ספק מעבדה אידיאלי: ללא עכבת מוצא וללא דינמיקה של לולאת הבקרה, והוא אינו יכול לבלוע זרם.',

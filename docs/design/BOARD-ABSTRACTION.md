@@ -1,6 +1,18 @@
 # Board abstraction and 5 V logic (PLAN-UNO Phase 2, stream B)
 
-Status: slices 1–2 implemented (golden suite; `BoardDef` + registry; Uno BoardDef; pad-model factory). Slices 3–4 planned below.
+Status: slices 1–3 implemented (golden suite; `BoardDef` + registry; Uno BoardDef; pad-model factory; session board
+selection, per-board pad ratings, 5 V audit). Slice 4 planned below.
+
+Slice 3 as built:
+- `EngineSession(snapshot, { pins, board? })`: board = the caller's, else the snapshot's board component, else the
+  ESP32 (`DEFAULT_BOARD`, `sessionBoard`). The ESP32 keeps the `ESP32_PAD` instance and its GPIO 0–39 check; other
+  boards accept only their BoardDef pins. A board component of another type is refused (`invalid_attachment`).
+- An Uno pad next to a logic part is refused (`logic_bound_not_established`, reason `board_not_bounded`): the bounds
+  are ESP32-only until slice 4.
+- `ratingWarnings(snapshot, outcome, mcu?)`: with `mcu`, pad nets come from the attachments (projections work);
+  non-ESP32 boards use their BoardDef limits (`testConditionPinCurrentA`, `absMaxPinCurrentA`, `portGroups`,
+  `absMaxSupplyPinCurrentA`, new code `gpio_port_current`). The ESP32 path is unchanged.
+- 5 V audit: `docs/design/FIVE-VOLT-AUDIT.md`.
 
 Slice 2 as built (differs from the plan below where noted):
 - Uno values read from Microchip DS40002061B (Table 30-1, TA = 85 °C rows; §30.1 absolute maxima), the Arduino

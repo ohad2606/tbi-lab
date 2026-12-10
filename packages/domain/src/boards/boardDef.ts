@@ -47,6 +47,18 @@ export interface PullResistance {
 /** Which internal pulls the pad has in hardware (whether the runtime applies them is separate). */
 export type PinPull = 'up-down' | 'up' | 'none';
 
+/**
+ * PLAN-UNO Phase 2 slice 3: a datasheet limit on the SUM of the output currents of a group of pads
+ * (ATmega328P Table 30-1 notes 3-4: "should not exceed", a steady-state operating condition, not an
+ * absolute maximum). `pads` are MCU port bits (`BoardPinDef.mcuPad`).
+ */
+export interface PortGroupLimit {
+  /** `source`: the sum of I_OH (output HIGH); `sink`: the sum of I_OL (output LOW). */
+  direction: 'source' | 'sink';
+  pads: readonly string[];
+  maxA: number;
+}
+
 /** A pin TBI Lab offers on the board, and what the product supports on it. */
 export interface BoardPinDef {
   /** The board component's terminal id (catalog), e.g. `gpio2`. */
@@ -87,6 +99,15 @@ export interface BoardDef {
   inputLeakageA: number;
   /** Absolute maximum DC current per I/O pin, amperes, when the datasheet publishes one. */
   absMaxPinCurrentA?: number;
+  /**
+   * The current per pin the output levels are characterised at and the datasheet does not ensure
+   * beyond (AVR: the V_OH / V_OL test condition), amperes, when the datasheet states that limit.
+   */
+  testConditionPinCurrentA?: number;
+  /** Absolute maximum DC current through the supply (VCC) and ground (GND) pins, amperes. */
+  absMaxSupplyPinCurrentA?: number;
+  /** Port-group sum limits (operating conditions), when the datasheet publishes them. */
+  portGroups?: readonly PortGroupLimit[];
   pins: readonly BoardPinDef[];
   /** Datasheet references for every number above. */
   sources: readonly string[];
@@ -160,6 +181,9 @@ const UNO_VCC_V = 5;
 /** [VAR] digital pins 0-7 = PD0-PD7, 8-13 = PB0-PB5, 14-19 (A0-A5) = PC0-PC5. */
 const unoPad = (pin: number) =>
   pin < 8 ? `PD${pin}` : pin < 14 ? `PB${pin - 8}` : `PC${pin - 14}`;
+/** Port bits `P<letter><from>` ... `P<letter><to>`. */
+const port = (letter: string, from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `P${letter}${from + i}`);
 /** [VAR] digitalPinHasPWM(p) for the ATmega328P. */
 const UNO_PWM_PINS: ReadonlySet<number> = new Set([3, 5, 6, 9, 10, 11]);
 
@@ -189,9 +213,23 @@ export const ARDUINO_UNO_R3_BOARD: BoardDef = {
   drive: { highV: 4.2, highA: 0.02, lowV: 0.9, lowA: 0.02 },
   // [DS] Table 30-1: I_IL / I_IH input leakage max 1 uA (VCC = 5.5 V, absolute value).
   inputLeakageA: 1e-6,
-  // [DS] §29.1 / §30.1: DC current per I/O pin 40.0 mA (absolute maximum). The port-group sums
-  // (Table 30-1 notes 3-4: 150 mA source, 100 mA sink per group) are checked in slice 3.
+  // [DS] §29.1 / §30.1 (p. 322): DC current per I/O pin 40.0 mA (absolute maximum).
   absMaxPinCurrentA: 0.04,
+  // [DS] Table 30-1 notes 3 and 4 (p. 323): "Pins are not ensured to source [sink] current greater
+  // than the listed test condition" (20 mA at VCC = 5 V).
+  testConditionPinCurrentA: 0.02,
+  // [DS] §30.1 (p. 322): DC current VCC and GND pins 200.0 mA (absolute maximum).
+  absMaxSupplyPinCurrentA: 0.2,
+  // [DS] Table 30-1 notes 3 and 4 (p. 323), ATmega328/P rows, restricted to the pads the Uno offers
+  // (ADC6, ADC7, RESET, XTAL1/2 are not on the header): sum of I_OH 150 mA for C0-C5, D0-D4 and for
+  // B0-B5, D5-D7; sum of I_OL 100 mA for C0-C5, for B0-B5, D5-D7, and for D0-D4.
+  portGroups: [
+    { direction: 'source', pads: [...port('C', 0, 5), ...port('D', 0, 4)], maxA: 0.15 },
+    { direction: 'source', pads: [...port('B', 0, 5), ...port('D', 5, 7)], maxA: 0.15 },
+    { direction: 'sink', pads: port('C', 0, 5), maxA: 0.1 },
+    { direction: 'sink', pads: [...port('B', 0, 5), ...port('D', 5, 7)], maxA: 0.1 },
+    { direction: 'sink', pads: port('D', 0, 4), maxA: 0.1 },
+  ],
   // [UNO] §5.1/5.2: D0-D13 and A0-A5 (GPIO). D0/D1 are also the USART to the USB bridge.
   // Capabilities are the Uno runtime's targets (PLAN-UNO Phases 4-5); the Uno is not in the
   // catalog yet, so no user can place it, and the runtime refuses what it does not implement.

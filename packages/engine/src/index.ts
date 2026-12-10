@@ -1,6 +1,9 @@
 export {
+  DEFAULT_BOARD,
   ENGINE_VERSION,
   EngineSession,
+  sessionBoard,
+  type McuOptions,
   type ComponentResult,
   type EngineError,
   type EngineErrorCode,
@@ -134,3 +137,4 @@ export {
   resistorRating,
   type ResistorSeries,
 } from './resistorRating.js';
+export { FIVE_VOLT_AUDIT, type FiveVoltAuditRow, type FiveVoltStatus } from './fiveVoltAudit.js';

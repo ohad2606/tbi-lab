@@ -288,6 +288,7 @@ function ratingId(code: string, component: string, ctx: EngineeringContext): Dia
     case 'gpio_sink_current':
       return 'gpio.drive_current';
     case 'gpio_cumulative_current':
+    case 'gpio_port_current':
       return 'gpio.cumulative_current';
     case 'gpio_contention':
       return 'gpio.contention';
