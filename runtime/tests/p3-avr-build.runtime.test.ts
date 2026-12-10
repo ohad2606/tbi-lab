@@ -10,6 +10,7 @@
  *   without an external link or a server path.
  */
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -67,6 +68,38 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
       console.log(`blink build ${i + 1}: ${Math.round(performance.now() - t0)} ms (unsandboxed)`);
     }
     expect(new Set(shas)).toEqual(new Set([BLINK_HEX_SHA256]));
+  });
+
+  it('slice 2: the real HEX passes the artifact rule; arduino-cli writes nothing in bin/ or data/', async () => {
+    const before = Date.now() - 1000;
+    const { out } = await build(sketch('blink'));
+    expect(out.ok).toBe(true);
+    const hex = readFileSync(out.imagePath!);
+    expect(provider().artifactRule.accept(hex, out, ['/var/tmp/p3-avr-job-'])).toBe(true);
+    // The sandbox binds bin/ and data/ read-only: the build must not need to write there.
+    const changed = execFileSync(
+      'find',
+      [join(HOME, 'bin'), join(HOME, 'data'), '-newermt', `@${Math.floor(before / 1000)}`],
+      { encoding: 'utf8' },
+    ).trim();
+    expect(changed).toBe('');
+  });
+
+  it('slice 2 (ops R1): __FILE__ built outside the sandbox names the job path and is refused', async () => {
+    const { out, job } = await build(sketch('file-macro'));
+    expect(out.ok).toBe(true);
+    const hex = readFileSync(out.imagePath!);
+    // The decoded program really holds the job path (no prefix map covers __FILE__ in GCC 7).
+    const data = Buffer.concat(
+      hex
+        .toString('ascii')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith(':') && l.slice(7, 9) === '00')
+        .map((l) => Buffer.from(l.slice(9, -2), 'hex')),
+    );
+    expect(data.includes(Buffer.from(job))).toBe(true);
+    expect(provider().artifactRule.accept(hex, out, ['/var/tmp/p3-avr-job-'])).toBe(false);
   });
 
   it.each([

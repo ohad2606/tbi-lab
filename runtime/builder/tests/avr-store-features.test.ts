@@ -30,6 +30,9 @@ describe('Uno feature analysis (only digital I/O, serial and timing pass)', () =
     ['pulseIn(7, HIGH);', 'pulse_in'],
     ['attachInterrupt(0, f, RISING);', 'interrupt'],
     ['ISR(TIMER1_COMPA_vect) {}', 'interrupt'],
+    // ops N2 (analyzer v2): a raw vector name and the old SIGNAL() macro.
+    ['extern "C" void __vector_11(void) __attribute__((signal));', 'interrupt'],
+    ['SIGNAL(INT0_vect) {}', 'interrupt'],
     ['TCCR1A = 0;', 'timer'],
     ['SPCR = 0;', 'spi'],
     ['TWCR = 0;', 'i2c'],

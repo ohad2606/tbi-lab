@@ -22,6 +22,7 @@ import {
 } from './protocol.js';
 import { PREWARM_ATTEMPTS } from './prewarm.js';
 import { liveSandboxDirs } from './runner.js';
+import { ESP32_ARDUINO_PROFILE, profileById, UNO_AVR_PROFILE } from '@tbi-lab/domain';
 import type { Principal } from '../identity/principal.js';
 import { isAuthorized, type AccessView, type EmailTag } from '../identity/access.js';
 import { signTicket, type TicketFeatures } from '../identity/ticket.js';
@@ -287,6 +288,9 @@ export class BuildService {
    * `capability_disabled` for an image held only as a prebuilt upload when the plan disallows it.
    */
   lease(principal: Principal, sha: string, ms: number): { until: number; ticket: string } | null {
+    // PLAN-UNO Phase 3 (ops R3/C0): only an ESP32 image runs in QEMU; a Uno HEX (or anything of
+    // a profile this service cannot place) is "unknown" here, before any grant or blob is used.
+    if (artifactUse(this.store.profileOf(sha)) !== 'qemu') return null;
     const reference = this.store.isReference(sha);
     if (!reference && !this.access.grants.canUse(principal, sha)) return null;
     // FW-FREE: the prebuilt capability holds at run time too, not only at upload: an image this
@@ -750,20 +754,29 @@ export class BuildService {
         // merged image is published, and the store computes its identity itself.
         // SEC: read only from the job directory itself, without following a planted link, and
         // only a regular file of exactly a merged image's size.
+        // PLAN-UNO Phase 3 (ops R2): a profile with its own artifact (the Uno's HEX) brings its
+        // own rule; every other profile keeps the merged-image rule below unchanged.
+        const rule = r.provider.artifactRule;
         let bytes: Buffer | null = null;
         if (dirname(out.imagePath) === dir)
           try {
-            bytes = await readSandboxFile(dir, basename(out.imagePath), {
-              maxBytes: MERGED_IMAGE_BYTES,
-              exactBytes: MERGED_IMAGE_BYTES,
-            });
+            bytes = await readSandboxFile(
+              dir,
+              basename(out.imagePath),
+              rule
+                ? { maxBytes: rule.maxBytes }
+                : { maxBytes: MERGED_IMAGE_BYTES, exactBytes: MERGED_IMAGE_BYTES },
+            );
           } catch (e) {
             logSandboxRejection(
               'builder.image',
               e instanceof SandboxFileError ? e.code : 'not_regular',
             );
           }
-        if (!bytes || !isMergedImage(bytes))
+        if (
+          !bytes ||
+          !(rule ? rule.accept(bytes, out, [this.workRoot, dir]) : isMergedImage(bytes))
+        )
           return this.failed(r, 'internal', 'Build service: the build produced no valid image.', 0);
         // Review N4: a revocation can land after the compile finished (during the reads and
         // writes below). Checked again right before publishing and right before the grant: a
@@ -835,6 +848,21 @@ export function skipWhileRunning(task: () => Promise<void>): () => void {
       running = false;
     });
   };
+}
+
+/**
+ * PLAN-UNO Phase 3 (ops C0/R3): what an artifact may be used for, from the profile its store
+ * manifest recorded at publish (`ArtifactStore.profileOf`). No recorded profile (R1 reference
+ * images, prebuilt uploads, manifests from before Phase 3): an ESP32 Run only, as before. A
+ * Classic ESP32 profile: a QEMU Run. The Uno: the in-browser runtime only (delivery route in a
+ * later slice). An unknown profile id: nothing.
+ */
+export function artifactUse(profile: string | undefined): 'qemu' | 'browser' | 'none' {
+  if (profile === undefined) return 'qemu';
+  const board = profileById(profile)?.board;
+  if (board === ESP32_ARDUINO_PROFILE.board) return 'qemu';
+  if (board === UNO_AVR_PROFILE.board) return 'browser';
+  return 'none';
 }
 
 /** A merged Classic ESP32 flash image is exactly 4 MiB. */

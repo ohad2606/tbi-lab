@@ -58,4 +58,17 @@ export interface BuildProvider {
    * from reusable toolchain state (the core seed). Absent: the provider keeps none.
    */
   hasCoreSeed?(jobDir: string): Promise<boolean>;
+  /**
+   * PLAN-UNO Phase 3 (ops R2): how the service checks this profile's artifact before publishing
+   * it. Absent: the merged Classic ESP32 image rule (exactly 4 MiB, both ESP image headers).
+   */
+  readonly artifactRule?: ArtifactRule;
+}
+
+/** A profile's check of its (untrusted, sandbox-produced) artifact. */
+export interface ArtifactRule {
+  /** Largest file read from the job directory (bytes; read without following links). */
+  maxBytes: number;
+  /** Whether the bytes are a publishable artifact for this build; `hostPrefixes`: paths never inside one. */
+  accept(bytes: Buffer, out: ProviderOutput, hostPrefixes: readonly string[]): boolean;
 }
