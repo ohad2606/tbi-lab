@@ -17,6 +17,7 @@ import {
   AVRUSART,
   CPU,
   PinState,
+  type TWIEventHandler,
   adcConfig,
   avrInstruction,
   eepromConfig,
@@ -98,6 +99,23 @@ export interface AvrCoreEvents {
   onAnalogRead?(channel: number, cycle: number): void;
   /** The program asked for something that is not modelled. The core has halted; do not run it on. */
   onUnsupported?(reason: AvrUnsupported): void;
+  /**
+   * TWI (I2C controller), byte by byte. Each callback comes at the END of its byte on the bus
+   * (the ninth SCL clock, which carries the ACK): `cycle` is then. Without these callbacks every
+   * address is not acknowledged (no device on the bus).
+   * The address byte (7-bit `address`, R/W bit as `read`) after a START or repeated START, at the
+   * SCL frequency the program set (`sclHz`). Return true to acknowledge.
+   */
+  onTwiAddress?(address: number, read: boolean, sclHz: number, cycle: number): boolean;
+  /** The controller sent a data byte to the addressed target: return true to acknowledge it. */
+  onTwiWrite?(byte: number, cycle: number): boolean;
+  /**
+   * The controller read a data byte: return what the target drives. `ack` = the controller
+   * acknowledges it (asks for another one); false on the last byte of a read.
+   */
+  onTwiRead?(ack: boolean, cycle: number): number;
+  /** STOP condition. */
+  onTwiStop?(cycle: number): void;
 }
 
 /** `disabled` = the sketch has not enabled the receiver: on real hardware that byte is lost. */
@@ -134,6 +152,66 @@ export interface AvrCore {
   serialReceive(byte: number): AvrSerialReceive;
   /** The real USART0 baud rate from UBRR0 / U2X0 (9600 is really 9615, 115200 really 117647). */
   readonly serialBaud: number;
+}
+
+/**
+ * The bus side of avr8js's TWI controller, with bus time added: avr8js hands every step over at
+ * once (no bit timing), so the answer is delayed here by the time the byte takes on the wire.
+ * A byte is 8 data clocks + 1 ACK clock = 9 SCL periods; one SCL period is
+ * 16 + 2 * TWBR * prescaler CPU cycles (datasheet "Bit Rate Generator Unit"; avr8js
+ * `sclFrequency`), 160 cycles = 10 us at the Arduino core's 100 kHz.
+ *
+ * Not modelled: the START and STOP conditions take no bus time here (on a 100 kHz bus each holds
+ * the lines for about 4-5 us, UM10204 table 10 [unverified for this chip]); clock stretching by a
+ * target; arbitration (a second controller); the SDA/SCL pads show no edges, and the bus works the
+ * same with or without pull-up resistors (whether the parts may answer is the caller's business).
+ */
+class TimedTwiBus implements TWIEventHandler {
+  constructor(
+    private readonly cpu: CPU,
+    private readonly twi: AVRTWI,
+    private readonly live: () => boolean,
+    private readonly events: AvrCoreEvents,
+    private readonly cycles: () => number,
+  ) {}
+
+  start(): void {
+    this.twi.completeStart();
+  }
+
+  stop(): void {
+    if (this.live()) this.events.onTwiStop?.(this.cycles());
+    this.twi.completeStop();
+  }
+
+  connectToSlave(address: number, write: boolean): void {
+    const sclHz = this.twi.sclFrequency;
+    this.afterByte(() => {
+      const ack = this.events.onTwiAddress?.(address, !write, sclHz, this.cycles()) ?? false;
+      this.twi.completeConnect(ack);
+    });
+  }
+
+  writeByte(value: number): void {
+    this.afterByte(() =>
+      this.twi.completeWrite(this.events.onTwiWrite?.(value, this.cycles()) ?? false),
+    );
+  }
+
+  readByte(ack: boolean): void {
+    // With no target driving SDA the line stays released (pulled high): 0xFF.
+    this.afterByte(() =>
+      this.twi.completeRead((this.events.onTwiRead?.(ack, this.cycles()) ?? 0xff) & 0xff),
+    );
+  }
+
+  /** Run `done` 9 SCL periods from now (virtual time); a core replaced meanwhile drops it. */
+  private afterByte(done: () => void): void {
+    const period = Math.round(ATMEGA328P_CLOCK_HZ / this.twi.sclFrequency);
+    this.cpu.addClockEvent(() => {
+      if (this.live()) done();
+    }, 9 * period);
+  }
 }
 
 const STATE: Record<PinState, AvrPinState> = {
@@ -179,7 +257,7 @@ const PORTS = [
 
 /**
  * ATmega328P: CPU, GPIO ports B/C/D, timers 0/1/2 (`millis`, `delay`, PWM on the OCnx pins),
- * USART0, the data EEPROM, the ADC, TWI as controller with no device (NACK), and SPI / input
+ * USART0, the data EEPROM, the ADC, TWI as controller (byte-level bus callbacks), and SPI / input
  * capture / TWI peripheral role as explicit refusals (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
  *
  * Known limits of avr8js 0.21.1 that this adapter does not hide:
@@ -195,10 +273,10 @@ const PORTS = [
  *    `pwm_out` fixture; not corrected here (it would need a change in the fork).
  *  - The ADC has no auto trigger (ADATE, free-running mode): only conversions the program starts
  *    by setting ADSC happen. `analogRead` works that way; a free-running sketch gets one result.
- *  - TWI (Wire) as controller has no device on the bus yet: every address is not acknowledged
- *    (NACK), so `endTransmission()` returns 2 and `requestFrom()` 0. The bus steps take no time
- *    (on the chip a NACK'd address costs about 100 us at 100 kHz); byte timing comes with the
- *    I2C host bridge (Phase 6 S4). SDA/SCL show no edges: only the pull-ups `Wire.begin` sets.
+ *  - TWI (Wire) as controller only, byte by byte through `onTwi*` with 9 SCL periods per byte
+ *    (see `TimedTwiBus` for what is not modelled). Without those callbacks no device answers:
+ *    `endTransmission()` returns 2 and `requestFrom()` 0. SDA/SCL show no edges: only the
+ *    pull-ups `Wire.begin` sets.
  *  - SPI, Timer 1 input capture and the TWI peripheral role stop the core (`onUnsupported`).
  *    Input capture is found from the registers a sketch writes or reads (see `guardInputCapture`);
  *    a sketch that only polls ICF1 in TIFR1 with the default settings is not found.
@@ -372,8 +450,14 @@ export class Avr8jsCore implements AvrCore {
       },
       eepromConfig,
     );
-    // No device on the I2C bus yet: avr8js's default handler answers NACK to every address.
-    new AVRTWI(cpu, twiConfig, ATMEGA328P_CLOCK_HZ);
+    const twi = new AVRTWI(cpu, twiConfig, ATMEGA328P_CLOCK_HZ);
+    twi.eventHandler = new TimedTwiBus(
+      cpu,
+      twi,
+      () => cpu === this.cpu,
+      this.events,
+      () => this.cycles,
+    );
     cpu.writeHooks[twiConfig.TWAR] = () => {
       if (cpu === this.cpu) this.refuse('twi_peripheral_role');
       return true;

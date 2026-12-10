@@ -41,6 +41,15 @@
  *      follow the edges. While a waveform stands, the pad's edges add no information.
  *      (Note for the QEMU/ESP32 host: LEDC already delivers exact waveforms; it can fill the same
  *      event from them. Nothing in the ESP32 code uses this yet.)
+ *   8. I2C, MCU as controller, byte by byte (DEC-61 item 3): the chip needs the ACK of the address
+ *      and of each byte before it can go on, so the host asks per byte, never for a whole transfer.
+ *      After each address byte the host asks `i2cTarget` for the device; `null` = not acknowledged
+ *      (NACK), as an absent device. Otherwise it calls the device's `begin`, then `writeByte` /
+ *      `readByte` per data byte and `end` once, exactly as the engine's `I2cBus` does. Each call
+ *      comes at the end of its byte on the bus (9 SCL periods per byte at the program's clock), so
+ *      `timeNs` read inside it is that moment. The electrical preconditions (pull-ups, a powered
+ *      part) belong to whoever answers `i2cTarget`. Not modelled by any host so far: clock
+ *      stretching, arbitration, the MCU as an I2C peripheral (refused, rule 5).
  */
 
 /** Board pad name as printed on the board: Uno `D0`..`D13`, `A0`..`A5`; ESP32 `GPIO4`. */
@@ -88,24 +97,41 @@ export interface AnalogReadEvent {
 /** Logic level seen by an input. `undefined` = between the thresholds or floating. */
 export type InputLevel = 0 | 1 | 'undefined';
 
-/** One complete I2C transfer by the MCU as controller (answered by the engine's peripheral models). */
-export interface I2cTransaction {
-  readonly bus: number;
-  readonly address: number;
-  readonly write: Uint8Array;
-  readonly readLength: number;
-  readonly timeNs: number;
+/**
+ * A device on an I2C bus, seen from the MCU as controller (rule 8). The same shape as the engine's
+ * `I2cTarget` (packages/engine/src/peripherals/i2c.ts) without its address, so an engine target can
+ * be handed over as it is.
+ */
+export interface McuI2cTarget {
+  /** Its address byte matched: return true to acknowledge. */
+  begin(direction: 'write' | 'read'): boolean;
+  /** The controller wrote a byte: return true to acknowledge it. */
+  writeByte(byte: number): boolean;
+  /** The controller reads a byte (the target drives SDA). */
+  readByte(): number;
+  /** STOP, or a repeated START (to any address), or the MCU was reset or stopped mid-transfer. */
+  end(): void;
 }
-export interface I2cReply {
-  readonly ack: boolean;
-  readonly read: Uint8Array;
+
+/** The MCU sent an address byte after a START (rule 8). */
+export interface I2cAddressEvent {
+  /** The MCU's I2C controller (0 on the Uno; the ESP32 has 0 and 1). */
+  readonly bus: number;
+  /** 7-bit address. */
+  readonly address: number;
+  readonly direction: 'write' | 'read';
+  /** The SCL frequency the program set, Hz (for a part's maximum clock). */
+  readonly sclHz: number;
+  /** End of the address byte on the bus (its ACK clock). */
+  readonly timeNs: number;
 }
 
 /** Callbacks from the host. They run synchronously inside `runUntil` / `reset` / `stop`. */
 export interface McuHostEvents {
   onPad(event: PadEvent): void;
   onSerial?(bytes: Uint8Array, timeNs: number): void;
-  onI2c?(transaction: I2cTransaction): I2cReply;
+  /** The device at an address, or `null` when none answers (rule 8). Absent = no device at all. */
+  i2cTarget?(event: I2cAddressEvent): McuI2cTarget | null;
   onPwm?(event: PwmEvent): void;
   onAnalogRead?(event: AnalogReadEvent): void;
 }
