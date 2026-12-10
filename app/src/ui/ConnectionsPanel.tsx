@@ -4,6 +4,7 @@ import { catalogText, formatQuantity, isolateLtr } from '../i18n/i18n.js';
 import { emptySelection } from '@tbi-lab/domain';
 import { useAppState, useStore, useT } from './context.js';
 import { describeConnections } from './connectionsText.js';
+import { ConnectForm } from './ConnectForm.js';
 import { EndSeveralContext } from './selectionKeys.js';
 
 /**
@@ -18,6 +19,7 @@ export function ConnectionsPanel() {
   return (
     <details class="connections" data-testid="connections">
       <summary data-testid="connections-toggle">{t('connections.title')}</summary>
+      <ConnectForm />
       <ConnectionsBody />
     </details>
   );
