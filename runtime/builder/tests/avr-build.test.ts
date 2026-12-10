@@ -12,8 +12,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { UNO_AVR_PROFILE, profileById } from '@tbi-lab/domain';
 import {
   ArduinoAvrProvider,
+  MAX_DIAGNOSTICS,
   offerArduinoAvr,
   treeHash,
+  UNO_BUILD_FLAG,
+  unoBuildEnabled,
   type ArduinoAvrProfileRecord,
 } from '../arduinoAvr.js';
 import type { RunResult } from '../run.js';
@@ -234,6 +237,65 @@ describe('ArduinoAvrProvider with recorded arduino-cli output', () => {
     expect(JSON.stringify(out)).not.toContain(job);
   });
 
+  it('slice 3: a compile failing on an unsupported library names it first (Servo)', async () => {
+    const missing = JSON.stringify({
+      success: false,
+      compiler_out: '',
+      compiler_err: 'Servo.h: No such file or directory',
+      builder_result: {
+        diagnostics: [{ severity: 'ERROR', message: 'Servo.h: No such file or directory' }],
+      },
+    });
+    const { provider } = setup(() => missing);
+    const { out } = await build(provider, '#include <Servo.h>\nvoid setup() {}\nvoid loop() {}\n');
+    expect(out.failure).toBe('compile_error');
+    expect(out.diagnostics[0]).toMatchObject({
+      severity: 'error',
+      code: 'feature_unsupported',
+      feature: 'library:Servo',
+    });
+    expect(out.diagnostics[1]!.message).toContain('Servo.h');
+  });
+
+  it('slice 3: a plain compile error gets no feature diagnostic; the cache key covers the runtime list', async () => {
+    const { provider } = setup('compile-error');
+    const { out } = await build(provider);
+    expect(out.diagnostics.some((d) => d.code === 'feature_unsupported')).toBe(false);
+    const { createHash: h } = await import('node:crypto');
+    const { canonicalJson, UNO_RUNTIME_CAPABILITIES } = await import('@tbi-lab/domain');
+    const { AVR_FEATURES_ANALYZER } = await import('../avrFeatures.js');
+    expect(provider.profileHash).toBe(
+      h('sha256')
+        .update(
+          canonicalJson({
+            record: REC,
+            analyzer: AVR_FEATURES_ANALYZER,
+            runtime: UNO_RUNTIME_CAPABILITIES,
+          }),
+        )
+        .digest('hex'),
+    );
+  });
+
+  it('ops N3: at most MAX_DIAGNOSTICS diagnostics from one failed compile', async () => {
+    const many = JSON.stringify({
+      success: false,
+      compiler_out: '',
+      compiler_err: 'errors',
+      builder_result: {
+        diagnostics: Array.from({ length: 500 }, (_, i) => ({
+          severity: 'ERROR',
+          message: `error ${i}`,
+        })),
+      },
+    });
+    const { provider } = setup(() => many);
+    const { out } = await build(provider);
+    expect(out.failure).toBe('compile_error');
+    expect(out.diagnostics).toHaveLength(MAX_DIAGNOSTICS);
+    expect(MAX_DIAGNOSTICS).toBe(100);
+  });
+
   it('refuses managed libraries and a wrong entry file before running anything', async () => {
     const { provider, runner } = setup('ok');
     const dir = tmp();
@@ -349,21 +411,37 @@ describe('AVR toolchain pins', () => {
   it('start: a mismatching home is not offered (one line, no path); no home: silently absent', async () => {
     const { home, rec } = fakeHome();
     const lines: string[] = [];
-    const offer = (h: string, sandboxed = false, r = rec) =>
+    const offer = (h: string, sandbox?: ToolRunner, r = rec) =>
       offerArduinoAvr({
         profile: UNO_AVR_PROFILE,
         record: r,
         home: h,
-        sandboxed,
+        enabled: true,
+        ...(sandbox ? { sandbox } : {}),
         log: (l) => lines.push(l),
       });
     expect(await offer(home)).toBeInstanceOf(ArduinoAvrProvider);
-    expect(await offer(home, true)).toBeNull();
+    // Slice 2: offered with the sandbox too; the tools are named in the sandbox's view.
+    const sandbox = new FakeRunner('/opt/tbi-arduino', () => '');
+    const inBox = await offer(home, sandbox);
+    expect(inBox).toBeInstanceOf(ArduinoAvrProvider);
+    const { argv, config } = inBox!.compileSetup('/job');
+    expect(config).toContain('  data: /opt/tbi-arduino-avr/data\n');
+    expect(argv).not.toContain(home);
+    // ops N1: a constructor that throws is a profile not offered, never a stopped service.
+    const broken = {
+      ...rec,
+      get limits(): never {
+        throw new Error('broken record');
+      },
+    };
+    expect(await offer(home, undefined, broken)).toBeNull();
+    expect(lines.pop()).toBe('Arduino Uno profile not offered: broken record');
     writeFileSync(join(home, 'bin', 'arduino-cli'), 'tampered');
     expect(await offer(home)).toBeNull();
     expect(await offer(join(home, 'missing'))).toBeNull();
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe(
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBe(
       'Arduino Uno profile not offered: AVR toolchain file bin/arduino-cli does not match its pin',
     );
     for (const l of lines) expect(l).not.toContain(home);
@@ -372,6 +450,30 @@ describe('AVR toolchain pins', () => {
     writeFileSync(join(home, 'bin', 'arduino-cli'), 'pinned bin/arduino-cli');
     expect(await offer(home)).toBeNull();
     expect(lines.at(-1)).not.toContain(home);
+  });
+
+  it('ops R5: the kill switch keeps a valid home unoffered unless TBI_BUILD_UNO is exactly 1', async () => {
+    const { home, rec } = fakeHome();
+    expect(UNO_BUILD_FLAG).toBe('TBI_BUILD_UNO');
+    expect(unoBuildEnabled({})).toBe(false);
+    for (const v of ['', '0', 'true', 'yes', ' 1', '1 '])
+      expect(unoBuildEnabled({ TBI_BUILD_UNO: v }), JSON.stringify(v)).toBe(false);
+    expect(unoBuildEnabled({ TBI_BUILD_UNO: '1' })).toBe(true);
+    const lines: string[] = [];
+    const off = await offerArduinoAvr({
+      profile: UNO_AVR_PROFILE,
+      record: rec,
+      home,
+      enabled: false,
+      log: (l) => lines.push(l),
+    });
+    expect(off).toBeNull();
+    expect(lines).toEqual(['Arduino Uno profile not offered: off (TBI_BUILD_UNO is not 1)']);
+    // The deployed units never turn it on (an operator does, per host, after DEC-53).
+    for (const unit of ['tbi-build.service.in', 'tbi-build-job@.service.in'])
+      expect(
+        readFileSync(new URL(`../../../deploy/dev-lab/s8/${unit}`, import.meta.url), 'utf8'),
+      ).not.toContain('TBI_BUILD_UNO');
   });
 
   it('the shell tree hash in provision.sh equals treeHash', () => {

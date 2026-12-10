@@ -115,7 +115,10 @@ export function codeOnly(source: string): string {
   // Sprint 18 (review): C++14 digit separators (1'000, 0xFF'FF) are not character literals;
   // dropped first (inside a number token, one that starts with a digit), so a call between two
   // of them is not mistaken for literal text. case'a' and u8'x' stay character literals.
-  const text = source.replace(/(?<=\b\d[\dA-Fa-fxXbB']*)'(?=[\dA-Fa-f])/g, '');
+  // Linear (ops B1): per number token, not a variable-length lookbehind (quadratic on long runs).
+  const text = source.replace(/\b\d[\dA-Fa-fxXbB']*/g, (tok) =>
+    tok.replace(/'(?=[\dA-Fa-f])/g, ''),
+  );
   let out = '';
   let i = 0;
   while (i < text.length) {

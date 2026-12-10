@@ -46,7 +46,7 @@ import { SandboxToolRunner } from './runner.js';
 import { systemBuildRequests, systemSourceKeys } from './system-sources.js';
 import { pruneCoreSeedsAtStart } from './coreSeed.js';
 import { ArduinoEsp32Provider, type ArduinoProfileRecord } from './arduino.js';
-import { offerArduinoAvr, type ArduinoAvrProfileRecord } from './arduinoAvr.js';
+import { offerArduinoAvr, unoBuildEnabled, type ArduinoAvrProfileRecord } from './arduinoAvr.js';
 import unoAvrRecord from './profiles/uno-avr-1.8.8.json' with { type: 'json' };
 import {
   MICROPYTHON_REQUIRES,
@@ -144,12 +144,14 @@ async function micropythonProvider(): Promise<MicroPythonProvider | null> {
 }
 const micropython = await micropythonProvider();
 // PLAN-UNO Phase 3: the Uno profile, offered only where its own home is provisioned and matches
-// its pins; absent otherwise (one log line). Nothing here can stop or change the ESP32 profiles.
+// its pins, and only with the ops R5 kill switch on (TBI_BUILD_UNO=1; off by default until DEC-53);
+// absent otherwise (one log line). Nothing here can stop or change the ESP32 profiles.
 const unoAvr = await offerArduinoAvr({
+  enabled: unoBuildEnabled(process.env),
   profile: UNO_AVR_PROFILE,
   record: unoAvrRecord as ArduinoAvrProfileRecord,
   home: process.env.TBI_ARDUINO_AVR_HOME ?? join(RUNTIME_HOME, 'arduino-avr'),
-  sandboxed: Boolean(jobUnit),
+  ...(jobUnit ? { sandbox: new SandboxToolRunner({ unit: jobUnit }) } : {}),
 });
 // Jobs of a previous process never outlive it (they would write into swept directories).
 if (jobUnit) new SandboxToolRunner({ unit: jobUnit }).stopAll();

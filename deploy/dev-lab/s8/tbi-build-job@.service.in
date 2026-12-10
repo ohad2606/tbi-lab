@@ -20,6 +20,9 @@ BindReadOnlyPaths=/usr
 BindReadOnlyPaths=@ARDUINO@:/opt/tbi-arduino
 # Sprint 19B: the MicroPython build home (optional: absent, the profile is not offered).
 BindReadOnlyPaths=-@MICROPYTHON@:/opt/tbi-micropython
+# PLAN-UNO Phase 3 (ops C7/R4): the Uno toolchain home, only its bin/ and data/ (never downloads/);
+# optional: absent, the Uno profile is not offered.
+BindReadOnlyPaths=-@ARDUINO_AVR@/bin:/opt/tbi-arduino-avr/bin -@ARDUINO_AVR@/data:/opt/tbi-arduino-avr/data
 BindReadOnlyPaths=@NODE@:/opt/tbi-node
 BindReadOnlyPaths=@BUNDLES@:/opt/tbi-build
 BindPaths=/var/lib/@N@-build/jobs/%i:/job

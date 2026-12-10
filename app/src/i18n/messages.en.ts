@@ -1306,6 +1306,41 @@ export const en = {
     'The program is too big for the Uno board. It needs {used} bytes of program memory (flash), and the Uno has {max} bytes for programs. Remove code or large constant tables.',
   'build.size.ram_too_large':
     'The program\'s variables need {used} bytes of RAM, but the Uno has only {max} bytes. Use smaller arrays, or keep fixed text in flash with F("...").',
+  // PLAN-UNO Phase 3 slice 3: Uno facilities refused at Build (`build.feature.uno.<facility>`).
+  'build.feature.uno.internal_pull':
+    'Internal pull-up resistors (INPUT_PULLUP) are not supported on the Uno board in the simulator yet. Use an external resistor.',
+  'build.feature.uno.adc':
+    'Reading analog inputs (analogRead) is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.pwm':
+    'PWM output (analogWrite) is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.adc_advanced':
+    'The simulator reads analog inputs only with the default 5 V reference. Changing the reference (analogReference) or programming the ADC registers directly is not supported on the Uno board yet.',
+  'build.feature.uno.tone':
+    'Sound with tone() and noTone() is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.pulse_in':
+    'Measuring pulses with pulseIn() is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.interrupt':
+    'Interrupts (attachInterrupt, ISR) are not supported on the Uno board in the simulator yet. Read the pin in loop() instead.',
+  'build.feature.uno.timer':
+    'Programming the timers directly (TCCR, OCR, TIMSK registers) is not supported on the Uno board in the simulator yet. Use millis() and delay().',
+  'build.feature.uno.i2c':
+    'The I2C bus (the Wire library) is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.spi':
+    'The SPI bus (the SPI library) is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.software_serial':
+    'The SoftwareSerial library is not supported on the Uno board in the simulator yet. Use Serial (pins 0 and 1).',
+  'build.feature.uno.eeprom':
+    'EEPROM memory is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.watchdog':
+    'The watchdog timer is not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.sleep':
+    'Sleep and power-saving modes are not supported on the Uno board in the simulator yet.',
+  'build.feature.uno.cpu_frequency':
+    'Changing the processor clock is not supported on the Uno board in the simulator. The Uno runs at 16 MHz.',
+  'build.feature.uno.hid':
+    'Keyboard and mouse (USB HID) need a board with native USB; the Uno cannot do this.',
+  'build.feature.uno.library':
+    'The library {name} is not supported on the Uno board in the simulator yet.',
   'build.diagnostics.heading': 'Problems',
   'build.severity.error': 'Error',
   'build.severity.warning': 'Warning',

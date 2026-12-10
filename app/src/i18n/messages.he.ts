@@ -1266,6 +1266,31 @@ export const he: Record<MessageKey, string> = {
     'התוכנית גדולה מדי עבור לוח Uno. היא צריכה {used} בתים של זיכרון תוכנית (Flash), ול-Uno יש {max} בתים לתוכניות. הסירו קוד או טבלאות קבועות גדולות.',
   'build.size.ram_too_large':
     'המשתנים של התוכנית צריכים {used} בתים של זיכרון RAM, אבל ל-Uno יש רק {max} בתים. השתמשו במערכים קטנים יותר, או שמרו טקסט קבוע בזיכרון ה-Flash בעזרת F("...").',
+  // PLAN-UNO Phase 3 slice 3: Uno facilities refused at Build (`build.feature.uno.<facility>`).
+  'build.feature.uno.internal_pull':
+    'נגדי pull-up פנימיים (INPUT_PULLUP) עוד לא נתמכים בלוח Uno בסימולטור. השתמשו בנגד חיצוני.',
+  'build.feature.uno.adc': 'קריאת כניסות אנלוגיות (analogRead) עוד לא נתמכת בלוח Uno בסימולטור.',
+  'build.feature.uno.pwm': 'יציאת PWM (analogWrite) עוד לא נתמכת בלוח Uno בסימולטור.',
+  'build.feature.uno.adc_advanced':
+    'הסימולטור קורא כניסות אנלוגיות רק עם מתח הייחוס הרגיל של 5 V. שינוי מתח הייחוס (analogReference) או תכנות ישיר של רגיסטרי ה-ADC עוד לא נתמכים בלוח Uno.',
+  'build.feature.uno.tone': 'השמעת צלילים עם tone() ו-noTone() עוד לא נתמכת בלוח Uno בסימולטור.',
+  'build.feature.uno.pulse_in': 'מדידת פולסים עם pulseIn() עוד לא נתמכת בלוח Uno בסימולטור.',
+  'build.feature.uno.interrupt':
+    'פסיקות (attachInterrupt, ISR) עוד לא נתמכות בלוח Uno בסימולטור. קראו את הפין בתוך loop() במקום זה.',
+  'build.feature.uno.timer':
+    'תכנות ישיר של הטיימרים (רגיסטרי TCCR, OCR, TIMSK) עוד לא נתמך בלוח Uno בסימולטור. השתמשו ב-millis() וב-delay().',
+  'build.feature.uno.i2c': 'אפיק I2C (הספרייה Wire) עוד לא נתמך בלוח Uno בסימולטור.',
+  'build.feature.uno.spi': 'אפיק SPI (הספרייה SPI) עוד לא נתמך בלוח Uno בסימולטור.',
+  'build.feature.uno.software_serial':
+    'הספרייה SoftwareSerial עוד לא נתמכת בלוח Uno בסימולטור. השתמשו ב-Serial (פינים 0 ו-1).',
+  'build.feature.uno.eeprom': 'זיכרון EEPROM עוד לא נתמך בלוח Uno בסימולטור.',
+  'build.feature.uno.watchdog': 'טיימר ה-watchdog עוד לא נתמך בלוח Uno בסימולטור.',
+  'build.feature.uno.sleep': 'מצבי שינה וחיסכון בחשמל עוד לא נתמכים בלוח Uno בסימולטור.',
+  'build.feature.uno.cpu_frequency':
+    'שינוי שעון המעבד לא נתמך בלוח Uno בסימולטור. ה-Uno עובד ב-16 MHz.',
+  'build.feature.uno.hid':
+    'מקלדת ועכבר (USB HID) דורשים לוח עם USB מובנה; ה-Uno לא יכול לעשות את זה.',
+  'build.feature.uno.library': 'הספרייה {name} עוד לא נתמכת בלוח Uno בסימולטור.',
   'build.diagnostics.heading': 'בעיות',
   'build.severity.error': 'שגיאה',
   'build.severity.warning': 'אזהרה',

@@ -40,6 +40,7 @@ function render(mode: { admin: 0 | 1; feedback?: 0 | 1 } = { admin: 1 }): string
     BUNDLES: '/srv/tbi-lab/services/current',
     ARDUINO: '/opt/fixture/arduino',
     MICROPYTHON: '/opt/fixture/micropython',
+    ARDUINO_AVR: '/opt/fixture/arduino-avr',
     NODE: '/opt/fixture/node',
     RUNTIME: '/opt/fixture/runtime',
     SOCK_RUNTIME_GID: '901',
