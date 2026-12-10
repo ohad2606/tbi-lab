@@ -9,6 +9,7 @@ import {
   ADCMuxInputType,
   ADCReference,
   AVRADC,
+  AVREEPROM,
   AVRIOPort,
   AVRTimer,
   AVRUSART,
@@ -16,6 +17,7 @@ import {
   PinState,
   adcConfig,
   avrInstruction,
+  eepromConfig,
   portBConfig,
   portCConfig,
   portDConfig,
@@ -32,6 +34,8 @@ export const ATMEGA328P_CLOCK_HZ = 16_000_000;
 export const ATMEGA328P_AVCC_V = 5;
 /** The internal bandgap reference, `analogReference(INTERNAL)`: 1.1 V typical (1.0-1.2 V per chip). */
 export const ATMEGA328P_BANDGAP_V = 1.1;
+/** Data EEPROM size of the ATmega328P. */
+export const ATMEGA328P_EEPROM_BYTES = 1024;
 /** ADC0-ADC5 are the pads A0-A5. ADC6/ADC7 exist only on the 32-pin packages, not on the Uno. */
 export const ATMEGA328P_ADC_PADS = 6;
 
@@ -146,7 +150,7 @@ const PORTS = [
 
 /**
  * ATmega328P: CPU, GPIO ports B/C/D, timers 0/1/2 (`millis`, `delay`, PWM on the OCnx pins),
- * USART0 and the ADC (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
+ * USART0, the data EEPROM and the ADC (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
  *
  * Known limits of avr8js 0.21.1 that this adapter does not hide:
  *  - USART0 does not take over the D0/D1 pads, so no pad event shows the serial line itself.
@@ -161,6 +165,9 @@ const PORTS = [
  *    `pwm_out` fixture; not corrected here (it would need a change in the fork).
  *  - The ADC has no auto trigger (ADATE, free-running mode): only conversions the program starts
  *    by setting ADSC happen. `analogRead` works that way; a free-running sketch gets one result.
+ *  - EEPROM: an erase-and-write takes 2 x 1.8 ms = 3.6 ms (avr8js adds the erase and the write
+ *    times); the datasheet gives 3.4 ms for the atomic operation. Erase-only and write-only modes
+ *    take 1.8 ms, as on the chip. No wear-out and no power-loss corruption are modelled.
  *  - The ADC does not model the sample-and-hold capacitor: the source resistance and a channel
  *    change shortly before a conversion have no effect on the result (see `McuHost.setAnalog`).
  */
@@ -174,11 +181,17 @@ export class Avr8jsCore implements AvrCore {
   /** Volts on ADC0-5. They belong to the circuit, so they outlive `reset` (unlike `setInput`). */
   private readonly analog: number[] = new Array<number>(ATMEGA328P_ADC_PADS).fill(0);
 
+  /**
+   * `eeprom` is the chip's data EEPROM (1024 bytes, 0xFF = erased). It is used, not copied: the
+   * owner keeps it across cores, so it survives reset and loading a new program.
+   */
   constructor(
     private readonly flash: Uint8Array,
     private readonly events: AvrCoreEvents,
+    private readonly eeprom: Uint8Array = new Uint8Array(ATMEGA328P_EEPROM_BYTES).fill(0xff),
   ) {
     if (flash.length !== ATMEGA328P_FLASH_BYTES) throw new Error('avr_flash_size');
+    if (eeprom.length !== ATMEGA328P_EEPROM_BYTES) throw new Error('avr_eeprom_size');
     this.build();
   }
 
@@ -281,6 +294,22 @@ export class Avr8jsCore implements AvrCore {
     usart.onRxComplete = () => {
       if (cpu === this.cpu) this.events.onSerialReceived?.();
     };
+    const eeprom = this.eeprom;
+    // The same cell semantics as the avr8js memory backend: a write can only clear bits (the
+    // Arduino core's `EEPROM.write` erases first), an erase sets the cell to 0xFF.
+    new AVREEPROM(
+      cpu,
+      {
+        readMemory: (addr) => eeprom[addr]!,
+        writeMemory: (addr, value) => {
+          eeprom[addr]! &= value;
+        },
+        eraseMemory: (addr) => {
+          eeprom[addr] = 0xff;
+        },
+      },
+      eepromConfig,
+    );
     const adc = new AVRADC(cpu, adcConfig);
     // Our own conversion instead of the avr8js default (which floors, reads 0 V on unknown inputs
     // and invents a temperature): same public hook, same timing (`sampleCycles`).

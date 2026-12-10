@@ -13,6 +13,7 @@ import {
 import { PwmWatch } from '../pwmWatch.js';
 import {
   ATMEGA328P_CLOCK_HZ,
+  ATMEGA328P_EEPROM_BYTES,
   ATMEGA328P_FLASH_BYTES,
   Avr8jsCore,
   type AvrCore,
@@ -79,8 +80,13 @@ const DRIVE: Record<AvrPinState, PadDrive> = {
   'input-pullup': 'input-pullup',
 };
 
-export type AvrCoreFactory = (flash: Uint8Array, events: AvrCoreEvents) => AvrCore;
-const defaultCore: AvrCoreFactory = (flash, events) => new Avr8jsCore(flash, events);
+export type AvrCoreFactory = (
+  flash: Uint8Array,
+  events: AvrCoreEvents,
+  eeprom: Uint8Array,
+) => AvrCore;
+const defaultCore: AvrCoreFactory = (flash, events, eeprom) =>
+  new Avr8jsCore(flash, events, eeprom);
 
 interface ScheduledInput {
   readonly pad: PadId;
@@ -103,6 +109,11 @@ export class UnoHost implements McuHost {
   private rxBusy = false;
   /** What the circuit put on A0-A5 (index = ADC channel): it outlives reset, stop and load. */
   private readonly analog: ({ volts: number; sourceOhm: number } | undefined)[] = [];
+  /**
+   * The chip's data EEPROM, erased (0xFF) when the host is created. It outlives reset, stop and
+   * load: for the Worker that owns this host that is until the page is reloaded (DEC-61 item 4).
+   */
+  private readonly eeprom = new Uint8Array(ATMEGA328P_EEPROM_BYTES).fill(0xff);
   /** Set by the core when the program asked for something that is not modelled. */
   private unsupported: AvrUnsupported | null = null;
   /** Pads whose last edge came from a timer's compare output (exact stamps). */
@@ -143,27 +154,31 @@ export class UnoHost implements McuHost {
     // Time restarts at 0, so what was scheduled on the old time line takes effect now.
     for (const input of this.scheduled.splice(0)) this.applyInput(input.pad, input.level);
     this.dropSerialInput();
-    this.core = this.createCore(flash, {
-      onPinChange: (change) => this.pinChanged(change),
-      onSerialByte: (byte, cycle) =>
-        this.events.onSerial?.(Uint8Array.of(byte), (cycle - this.cycleOrigin) * NS_PER_CYCLE),
-      onSerialReceived: () => {
-        this.rxBusy = false;
-        this.pumpSerialInput();
+    this.core = this.createCore(
+      flash,
+      {
+        onPinChange: (change) => this.pinChanged(change),
+        onSerialByte: (byte, cycle) =>
+          this.events.onSerial?.(Uint8Array.of(byte), (cycle - this.cycleOrigin) * NS_PER_CYCLE),
+        onSerialReceived: () => {
+          this.rxBusy = false;
+          this.pumpSerialInput();
+        },
+        onAnalogRead: (channel, cycle) => {
+          const set = this.analog[channel];
+          this.events.onAnalogRead?.({
+            pad: `A${channel}`,
+            volts: set ? set.volts : null,
+            sourceOhm: set ? set.sourceOhm : null,
+            timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
+          });
+        },
+        onUnsupported: (reason) => {
+          this.unsupported = reason;
+        },
       },
-      onAnalogRead: (channel, cycle) => {
-        const set = this.analog[channel];
-        this.events.onAnalogRead?.({
-          pad: `A${channel}`,
-          volts: set ? set.volts : null,
-          sourceOhm: set ? set.sourceOhm : null,
-          timeNs: (cycle - this.cycleOrigin) * NS_PER_CYCLE,
-        });
-      },
-      onUnsupported: (reason) => {
-        this.unsupported = reason;
-      },
-    });
+      this.eeprom,
+    );
     this.cycleOrigin = this.core.cycles;
     this.stopped = false;
     this.unsupported = null;
