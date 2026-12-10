@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useAppState, useStore, useT } from './context.js';
+import { ANON_ID_PREFIX, isAnonReason } from '../anon.js';
 import { formatNumber } from '../i18n/i18n.js';
 import { BuzzerSound } from './BuzzerSound.js';
 
@@ -40,6 +41,14 @@ export function SimControls() {
   useEffect(() => builds?.subscribe(() => force((n) => n + 1)), [builds]);
   const blocked = active ? null : store.runBlocker();
   const blockedText = blocked ? t(blocked.key, blocked.params as Record<string, string>) : '';
+  // The free version's reason is already visible text in the note (AnonNote): point at that one
+  // element (no hidden duplicate). Any other reason keeps its own visually-hidden description.
+  const anonReason = blocked && isAnonReason(blocked.key);
+  const blockedId = blocked
+    ? anonReason
+      ? ANON_ID_PREFIX + blocked.key
+      : 'sim-run-blocked'
+    : undefined;
   const label =
     sim.status === 'running' && mcu
       ? 'sim.status.runningMcu'
@@ -57,7 +66,7 @@ export function SimControls() {
         disabled={busy}
         aria-disabled={blocked ? 'true' : undefined}
         aria-busy={busy ? 'true' : undefined}
-        aria-describedby={blocked ? 'sim-run-blocked' : undefined}
+        aria-describedby={blockedId}
         title={blocked ? blockedText : undefined}
         data-blocked={blocked?.key}
         onClick={() => (active ? store.stop() : store.run())}
@@ -75,7 +84,7 @@ export function SimControls() {
           {t('sim.stop')}
         </span>
       </button>
-      {blocked && (
+      {blocked && !anonReason && (
         <span id="sim-run-blocked" class="visually-hidden" data-testid="sim-run-blocked">
           {blockedText}
         </span>

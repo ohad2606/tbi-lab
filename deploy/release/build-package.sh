@@ -42,7 +42,9 @@ base_env=("PATH=$PATH" "HOME=$HOME" "NPM_CONFIG_USERCONFIG=$npmrc/user.npmrc"
   "NPM_CONFIG_GLOBALCONFIG=$npmrc/global.npmrc" "LC_ALL=C" "TZ=UTC")
 
 env -i "${base_env[@]}" npm ci --no-audit --no-fund > "$out/npm-ci.log" 2>&1
+node deploy/release/signed-in-guard.mjs env app
 env -i "${ENV[@]}" npm run build --workspace @tbi-lab/app > "$out/frontend-build.log" 2>&1
+node deploy/release/signed-in-guard.mjs dist "$src/app/dist"
 node deploy/dev-lab/verify-build.mjs local "$src/app/dist" "$R" > "$out/verify-build.log" 2>&1
 node deploy/release/check-dist.mjs "$profile" "$src/app/dist" > "$out/check-dist.log" 2>&1
 

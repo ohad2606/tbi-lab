@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { announceAnon, anonParams } from '../anon.js';
+import { ANON_ID_PREFIX, announceAnon, anonParams, isAnonReason } from '../anon.js';
 import { useAppState, useStore, useT } from './context.js';
 import { TOOLBAR_BUILD_ID, buildBlocker, programBoardOf, requestCodeView } from './buildAction.js';
 import type { MessageKey } from '../i18n/messages.en.js';
@@ -38,6 +38,13 @@ export function BuildControl() {
     view,
   });
   const unavailable = building || !!blocker;
+  // The free version's reason is visible text in the note (AnonNote): describe by that element, no hidden copy.
+  const anonReason = !!blocker && isAnonReason(blocker);
+  const blockerId = blocker
+    ? anonReason
+      ? ANON_ID_PREFIX + blocker
+      : 'toolbar-build-blocked'
+    : undefined;
   // A transport/service refusal leaves the phase `required` with an error code.
   const failed = view.phase === 'failed' || (view.phase === 'required' && !!view.error);
   const stateKey: MessageKey =
@@ -54,7 +61,7 @@ export function BuildControl() {
         data-phase={view.phase}
         aria-disabled={unavailable ? 'true' : undefined}
         aria-busy={building ? 'true' : undefined}
-        aria-describedby={`toolbar-build-state${blocker ? ' toolbar-build-blocked' : ''}`}
+        aria-describedby={`toolbar-build-state${blockerId ? ' ' + blockerId : ''}`}
         title={blocker ? t(blocker, anonParams()) : undefined}
         onClick={() => {
           if (unavailable) {
@@ -113,7 +120,7 @@ export function BuildControl() {
         </span>
         <BuildElapsed since={building ? view.since : undefined} />
       </span>
-      {blocker && (
+      {blocker && !anonReason && (
         <span
           id="toolbar-build-blocked"
           class="visually-hidden"

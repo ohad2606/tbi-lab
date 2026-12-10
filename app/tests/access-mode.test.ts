@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_MODE, parseAccessMode } from '../src/accessMode.js';
 import { AnonymousBlockedError, gateFetch, isSignedOut, resetGateForTests } from '../src/gate.js';
-import { expectLibraryFetchPinned } from './helpers/libraryFetchPin.js';
+import { expectLibraryFetchPinned, REQUEST_APIS } from './helpers/libraryFetchPin.js';
 import { ProgramBuilds } from '../src/programs/state.js';
 
 afterEach(() => {
@@ -95,9 +95,6 @@ const FETCH_ALLOWLIST = [
   'app/src/views/scene3d/assets/library.ts', // plain same-origin fetch of the BUNDLED glb only (isBundledAsset); other URLs use gateFetch
   'app/src/updateCheck.ts', // calls the injected fetch (UpdateBanner passes gateFetch); not mounted anonymously
 ];
-const REQUEST_APIS =
-  /(?<![\w$.])fetch\s*\(|\.fetch\s*\(|\[\s*['"`]fetch['"`]\s*\]|\bnew\s+Image\s*\(|(?<![\w$.])import\s*\(\s*[^'"`\s)]|rel\s*=\s*["']prefetch["']|\bXMLHttpRequest\b|\bEventSource\b|\bWebSocket\b|sendBeacon|importScripts\s*\(|serviceWorker\s*\.\s*register/;
-
 function sources(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
@@ -136,11 +133,6 @@ describe('request call sites', () => {
     const root2 = join(__dirname, '..', '..');
     const source = readFileSync(join(root2, 'app/src/views/scene3d/assets/library.ts'), 'utf8');
     expectLibraryFetchPinned(source);
-    const rest = source
-      .split('\n')
-      .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !l.includes('? fetch(url) : gateFetch(url)'))
-      .join('\n');
-    expect(REQUEST_APIS.test(rest)).toBe(false);
   });
 
   it('the simulation worker entry has no request API', () => {

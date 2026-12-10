@@ -6,6 +6,7 @@ import { TEST_PORTS } from '../scripts/test-ports.js';
 import { identityGate } from '../scripts/vite-identity-gate.js';
 import { brandPlugin } from './brand.config.js';
 import { currentBuildInfo, versionJson } from './buildInfo.config.js';
+import { publicHtmlPlugin } from './publicHtml.config.js';
 import { parseTbiEnv } from './src/environment.js';
 
 /**
@@ -107,6 +108,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       ...(anonymous ? [] : [versionFile]),
       deterministicSourceMaps,
+      publicHtmlPlugin(anonymous),
       brandPlugin(appRoot, tbiEnv),
     ],
     // Preact via the automatic JSX runtime; no framework preset or Babel needed.
