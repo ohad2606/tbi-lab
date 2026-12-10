@@ -137,11 +137,27 @@ test('negative: a deliberate fetch from a Worker is reported', async ({ page, co
   await expect.poll(() => violations(urls, files(), ORIGIN)).toContain(`${ORIGIN}/build/v1/lookup`);
 });
 
-test('negative: a request to another origin is reported', async ({ page, context }) => {
+test('negative: a request to another origin is reported (or stopped by the page CSP)', async ({
+  page,
+  context,
+}) => {
+  // The page's own CSP (connect-src 'self', S3) now stops the call before it is sent: either the
+  // request is recorded or the browser reports the violation; silence would be the failure.
   const urls = record(context);
+  await page.addInitScript(() => {
+    (window as unknown as { __v: string[] }).__v = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      (window as unknown as { __v: string[] }).__v.push(e.blockedURI),
+    );
+  });
   await page.goto('/');
   await page.evaluate(() =>
     fetch('http://127.0.0.1:9/ping', { mode: 'no-cors' }).catch(() => undefined),
   );
-  await expect.poll(() => violations(urls, files(), ORIGIN)).toContain('http://127.0.0.1:9/ping');
+  await expect
+    .poll(async () => [
+      ...violations(urls, files(), ORIGIN),
+      ...(await page.evaluate(() => (window as unknown as { __v: string[] }).__v)),
+    ])
+    .toContain('http://127.0.0.1:9/ping');
 });

@@ -217,7 +217,10 @@ test.describe('reflow and text size', () => {
     test(`200% text: the note is not clipped (${locale})`, async ({ page }) => {
       await page.setViewportSize({ width: 1024, height: 700 });
       await openEsp32(page, locale);
-      await page.addStyleTag({ content: ':root { font-size: 30px !important; }' });
+      // CSSOM (style-src-attr), not an injected <style>: the public page's CSP forbids inline style elements.
+      await page.evaluate(() =>
+        document.documentElement.style.setProperty('font-size', '30px', 'important'),
+      );
       const r = await page.evaluate(() => {
         const note = document.querySelector('[data-testid="anon-note"]') as HTMLElement;
         const cs = getComputedStyle(note);
