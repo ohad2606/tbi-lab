@@ -84,6 +84,8 @@ export class UnoHost implements McuHost {
   private readonly driven = new Map<PadId, PadDrive>();
   /** The last defined level the circuit put on each pad: it outlives reset, stop and load. */
   private readonly levels = new Map<PadId, 0 | 1>();
+  /** The cycle the current `runUntilCycle` stretch ends at; `null` outside `runUntil`. */
+  private stretchEnd: number | null = null;
   /** Inputs that are due later, in the order they apply. */
   private scheduled: ScheduledInput[] = [];
   private rxQueue: number[] = [];
@@ -157,10 +159,20 @@ export class UnoHost implements McuHost {
     const core = this.requireCore();
     if (this.stopped) throw new McuHostError('mcu_stopped');
     const target = this.cycleOrigin + Math.ceil(timeNs / NS_PER_CYCLE);
+    try {
+      this.runStretches(core, target);
+    } finally {
+      this.stretchEnd = null;
+    }
+  }
+
+  private runStretches(core: AvrCore, target: number): void {
     for (;;) {
       const next = this.scheduled[0];
-      const until = Math.min(target, next ? next.cycle : target, this.pwm.deadline);
-      core.runUntilCycle(until);
+      this.stretchEnd = Math.min(target, next ? next.cycle : target, this.pwm.deadline);
+      core.runUntilCycle(this.stretchEnd);
+      // A callback may have shortened the stretch (`scheduleInput`): read it back.
+      const until = this.stretchEnd;
       if (this.unsupported) {
         // An explicit stop instead of a made-up conversion result (rule 5).
         const reason = this.unsupported;
@@ -189,6 +201,12 @@ export class UnoHost implements McuHost {
     let i = this.scheduled.length;
     while (i > 0 && this.scheduled[i - 1]!.cycle > cycle) i--;
     this.scheduled.splice(i, 0, { pad, level, cycle });
+    // Called from inside a callback with a time inside the running stretch (e.g. a sensor model
+    // answering a trigger edge): end the stretch there, so the loop applies it on time.
+    if (this.stretchEnd !== null && cycle < this.stretchEnd) {
+      this.stretchEnd = cycle;
+      core.shortenRun(cycle);
+    }
   }
 
   writeSerial(bytes: Uint8Array): void {

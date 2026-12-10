@@ -90,6 +90,11 @@ export interface AvrCore {
   /** Make a running `runUntilCycle` return after the current instruction. */
   halt(): void;
   /**
+   * Make a running `runUntilCycle` return once `cycles >= target`, if that is earlier than the
+   * target it was given (never later). For an input scheduled from inside a callback.
+   */
+  shortenRun(target: number): void;
+  /**
    * Power-on state: registers, RAM and peripherals cleared; every pin an input; PC = 0. The
    * external levels set with `setInput` are forgotten too: the caller applies them again.
    */
@@ -175,6 +180,10 @@ export class Avr8jsCore implements AvrCore {
 
   halt(): void {
     this.limit = 0;
+  }
+
+  shortenRun(target: number): void {
+    this.limit = Math.min(this.limit, target - this.cycleBase);
   }
 
   reset(): void {

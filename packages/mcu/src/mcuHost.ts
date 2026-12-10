@@ -15,7 +15,8 @@
  *      board's pad model in the engine.
  *   3. Circuit -> MCU: the engine decides the logic level from the solved node voltage and the
  *      board's thresholds and schedules it with `scheduleInput` at a virtual time that is not in the
- *      past. `runUntil` never runs past a scheduled input without applying it first.
+ *      past. `runUntil` never runs past a scheduled input without applying it first, also when
+ *      it was scheduled from inside a callback during that `runUntil` (a sensor answering a pulse).
  *      A level of 'undefined' changes nothing in the MCU: the input keeps the last defined level it
  *      had (0 after power-on). That value means nothing, so whoever schedules 'undefined' on a pad
  *      the program reads must also tell the user (the engine's "input undefined" finding).
