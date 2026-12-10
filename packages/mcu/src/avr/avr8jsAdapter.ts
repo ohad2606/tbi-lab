@@ -67,7 +67,11 @@ export type AvrUnsupported =
   /** Timer 1 input capture (ICIE1, ICES1/ICNC1, or ICR1 read while it is not the TOP value). */
   | 'timer1_input_capture'
   /** TWI as a peripheral (`Wire.begin(address)` writes TWAR): only the controller role exists. */
-  | 'twi_peripheral_role';
+  | 'twi_peripheral_role'
+  /** The watchdog timer is left on (WDE or WDIE in WDTCSR): its timeout reset/interrupt is not modelled. */
+  | 'watchdog'
+  /** The analog comparator is used (ACSR read, ACIE/ACIC with the comparator on, or DIDR1). */
+  | 'analog_comparator';
 
 export type AvrPortName = 'B' | 'C' | 'D';
 export type AvrPinState = 'low' | 'high' | 'input' | 'input-pullup';
@@ -239,6 +243,20 @@ const TCCR1B_ICNC1 = 0x80;
 const TCCR1B_ICES1 = 0x40;
 /** Timer 1 waveform modes whose TOP is ICR1 (datasheet table 15-5). */
 const ICR1_IS_TOP = new Set([8, 10, 12, 14]);
+/** Watchdog control register (data address) and its bits, datasheet "WDTCSR". */
+const WDTCSR = 0x60;
+const WDTCSR_WDIE = 0x40;
+const WDTCSR_WDCE = 0x10;
+const WDTCSR_WDE = 0x08;
+/** The timed sequence: the second write must come within 4 clock cycles of WDCE|WDE. */
+const WDT_CHANGE_CYCLES = 4;
+/** Analog comparator registers (data addresses) and bits, datasheet "ACSR" / "DIDR1". */
+const ACSR = 0x50;
+const ACSR_ACD = 0x80;
+const ACSR_ACIE = 0x08;
+const ACSR_ACIC = 0x04;
+const DIDR1 = 0x7f;
+const DIDR1_AIN = 0x03;
 
 /** Run `check` before the hook avr8js already put on `addr` (public `writeHooks`). */
 function chainWriteHook(cpu: CPU, addr: number, check: (value: number) => void): void {
@@ -258,7 +276,7 @@ const PORTS = [
 /**
  * ATmega328P: CPU, GPIO ports B/C/D, timers 0/1/2 (`millis`, `delay`, PWM on the OCnx pins),
  * USART0, the data EEPROM, the ADC, TWI as controller (byte-level bus callbacks), and SPI / input
- * capture / TWI peripheral role as explicit refusals (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
+ * capture / TWI peripheral role / watchdog / analog comparator as explicit refusals (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
  *
  * Known limits of avr8js 0.21.1 that this adapter does not hide:
  *  - USART0 does not take over the D0/D1 pads, so no pad event shows the serial line itself.
@@ -280,6 +298,9 @@ const PORTS = [
  *  - SPI, Timer 1 input capture and the TWI peripheral role stop the core (`onUnsupported`).
  *    Input capture is found from the registers a sketch writes or reads (see `guardInputCapture`);
  *    a sketch that only polls ICF1 in TIFR1 with the default settings is not found.
+ *  - The watchdog and the analog comparator stop the core too (`guardWatchdog`,
+ *    `guardAnalogComparator`). `ACSR |= _BV(ACD)` (a read, then a write) stops as well: write
+ *    `ACSR = _BV(ACD)` instead. Polling ACI/ACO only through Timer 1 (ICF1) is not found.
  *  - EEPROM: an erase-and-write takes 2 x 1.8 ms = 3.6 ms (avr8js adds the erase and the write
  *    times); the datasheet gives 3.4 ms for the atomic operation. Erase-only and write-only modes
  *    take 1.8 ms, as on the chip. No wear-out and no power-loss corruption are modelled.
@@ -403,6 +424,62 @@ export class Avr8jsCore implements AvrCore {
     cpu.readHooks[ICR + 1] = read;
   }
 
+  /**
+   * The watchdog (avr8js ships one, but its timeout reset is not part of our model yet: refused).
+   * Safety level 1 (Uno fuses, WDTON unprogrammed): WDE and WDIE can be set at any time; clearing
+   * WDE needs the timed sequence (WDCE|WDE, then the new value with WDCE clear within 4 cycles).
+   * The run stops when, after a write and after that window, WDE or WDIE is still set. So
+   * `wdt_enable` stops and `wdt_disable` runs on; `wdt_reset` (WDR) with the watchdog off is a
+   * no-op on the chip too. A watchdog left on by a reset (WDRF) cannot happen: nothing sets it.
+   */
+  private guardWatchdog(cpu: CPU): void {
+    let wde = false;
+    let wdie = false;
+    let windowEnd = -1;
+    const check = (): void => {
+      if ((wde || wdie) && cpu === this.cpu) this.refuse('watchdog');
+    };
+    chainWriteHook(cpu, WDTCSR, (value) => {
+      const now = cpu.cycles;
+      cpu.clearClockEvent(check);
+      if (value & WDTCSR_WDCE && value & WDTCSR_WDE) {
+        wde = true; // "a logic one must be written to WDE regardless of the previous value"
+        windowEnd = now + WDT_CHANGE_CYCLES;
+      } else {
+        if (value & WDTCSR_WDE) wde = true;
+        else if (now < windowEnd) wde = false;
+        windowEnd = -1; // one write per sequence
+      }
+      wdie = !!(value & WDTCSR_WDIE);
+      if (now < windowEnd) cpu.addClockEvent(check, windowEnd - now);
+      else check();
+    });
+  }
+
+  /**
+   * The analog comparator (AIN0 = D6, AIN1 = D7) is not modelled: avr8js has none, so ACO and ACI
+   * would read whatever was last written. The run stops on any read of ACSR (ACO/ACI are the
+   * comparator's output), on ACIE or ACIC written while the comparator is on (ACD = 0: an
+   * interrupt or a Timer 1 capture that would never come), and on DIDR1 bits (the chip then reads
+   * D6/D7 as 0, which avr8js does not do). Writing ACD, ACBG or ACIS alone and ADCSRB.ACME change
+   * nothing a program can observe without one of those, so they run on.
+   */
+  private guardAnalogComparator(cpu: CPU): void {
+    const refuse = (): void => {
+      if (cpu === this.cpu) this.refuse('analog_comparator');
+    };
+    chainWriteHook(cpu, ACSR, (value) => {
+      if (!(value & ACSR_ACD) && value & (ACSR_ACIE | ACSR_ACIC)) refuse();
+    });
+    cpu.readHooks[ACSR] = (addr) => {
+      refuse();
+      return cpu.data[addr]!;
+    };
+    chainWriteHook(cpu, DIDR1, (value) => {
+      if (value & DIDR1_AIN) refuse();
+    });
+  }
+
   /** A fresh CPU with fresh peripherals: avr8js `CPU.reset()` alone keeps RAM and timer state. */
   private build(): void {
     // avr8js takes the program as 16-bit little-endian words; copy so a run cannot alter `flash`.
@@ -472,6 +549,8 @@ export class Avr8jsCore implements AvrCore {
         this.refuse('spi_peripheral_role');
     });
     this.guardInputCapture(cpu);
+    this.guardWatchdog(cpu);
+    this.guardAnalogComparator(cpu);
     const adc = new AVRADC(cpu, adcConfig);
     // Our own conversion instead of the avr8js default (which floors, reads 0 V on unknown inputs
     // and invents a temperature): same public hook, same timing (`sampleCycles`).

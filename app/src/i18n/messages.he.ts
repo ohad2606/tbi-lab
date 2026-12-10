@@ -1330,6 +1330,10 @@ export const he: Record<MessageKey, string> = {
     'התוכנית משתמשת בלכידת קלט (Input Capture) של טיימר 1 (ICR1). הסימולטור עדיין לא מדמה אותה, ולכן ההרצה נעצרה.',
   'uno.fault.mcu_unsupported_twi_peripheral':
     'התוכנית הופכת את ה-Uno לרכיב I2C עם כתובת משלו (Wire.begin עם כתובת). בסימולטור ה-Uno יכול רק לנהל את קו ה-I2C (Wire.begin() בלי כתובת), ולכן ההרצה נעצרה.',
+  'uno.fault.mcu_unsupported_watchdog':
+    'התוכנית מפעילה את טיימר ה-Watchdog (למשל wdt_enable). הסימולטור עדיין לא מדמה אותו, ולכן אינו יכול לאתחל את הלוח ברגע הנכון. ההרצה נעצרה.',
+  'uno.fault.mcu_unsupported_analog_comparator':
+    'התוכנית משתמשת במשווה האנלוגי (Analog Comparator, ACSR, פינים D6 ו-D7). הסימולטור עדיין לא מדמה אותו, ולכן ההרצה נעצרה כדי לא להמציא את תוצאת ההשוואה.',
   'build.diagnostics.heading': 'בעיות',
   'build.severity.error': 'שגיאה',
   'build.severity.warning': 'אזהרה',

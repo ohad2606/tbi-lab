@@ -151,7 +151,11 @@ export type McuHostErrorCode =
   /** A timer's input capture (the time of an edge on the capture pin). The run stops. */
   | 'mcu_unsupported_input_capture'
   /** The MCU as an I2C peripheral (it has an address of its own). The run stops. */
-  | 'mcu_unsupported_twi_peripheral';
+  | 'mcu_unsupported_twi_peripheral'
+  /** The watchdog timer (its timeout reset or interrupt). The run stops. */
+  | 'mcu_unsupported_watchdog'
+  /** The analog comparator (its output, interrupt or capture trigger). The run stops. */
+  | 'mcu_unsupported_analog_comparator';
 
 export class McuHostError extends Error {
   constructor(
