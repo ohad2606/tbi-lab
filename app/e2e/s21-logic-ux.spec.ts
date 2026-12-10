@@ -226,9 +226,14 @@ for (const size of SIZES)
       await waitSaved(page);
       for (const lc of LOCALES) {
         await locale(page, lc);
+        // Select U1 BEFORE Run: on the second locale the sim is still 'failed' from the first, so
+        // `sim-error` is stale until the new run passes through 'starting'. A canvas click made in
+        // that window raced the state change (CI-FLAKE-S21); the panel's assertions retry on the
+        // live state instead.
+        await inspect(page, 'U1');
+        await expect(page.getByTestId('logic-pin-b')).toBeVisible();
         await page.getByTestId('sim-run').click();
         await expect(page.getByTestId('sim-error')).toBeVisible();
-        await inspect(page, 'U1');
         await expect(page.getByTestId('logic-pin-b')).toHaveAttribute('data-level', 'floating');
         await expect(page.getByTestId('logic-no-row')).toBeVisible();
         await shot(page, `s21l-${size.name}-${lc}-A-floating`);
