@@ -84,7 +84,9 @@ function extraPatterns() {
   const file = process.env.TBI_PUBLIC_SCAN_EXTRA;
   if (!file) return [];
   // A wrong file (a binary, a log) must fail clearly, not be read whole or run as thousands of regexes.
-  const size = statSync(file).size;
+  const st = statSync(file); // follows symlinks: a link to a FIFO or /dev/zero is not a regular file either
+  if (!st.isFile()) throw new Error(`TBI_PUBLIC_SCAN_EXTRA: ${file} is not a regular file`);
+  const size = st.size;
   if (size > EXTRA_MAX_BYTES)
     throw new Error(
       `TBI_PUBLIC_SCAN_EXTRA: file is ${size} bytes, the limit is ${EXTRA_MAX_BYTES}`,
