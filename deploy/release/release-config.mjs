@@ -151,6 +151,9 @@ export function validate(profile, srcdir, tools = currentTools()) {
     err(
       'VITE_ACCESS_MODE must be null in a release profile (an anonymous build needs owner approval)',
     );
+  // PLAN-UNO P7 S1 R4: the dev-only Uno run is never part of a release: pinned to null, nothing else.
+  if ('VITE_UNO_DEV' in pinned && pinned.VITE_UNO_DEV !== null)
+    err('VITE_UNO_DEV must be null in a release profile (the Uno run is development-only)');
   for (const p of excluded.paths ?? [])
     if (existsSync(join(srcdir, p))) err(`excluded path ${p} is present in the source`);
 

@@ -1344,6 +1344,36 @@ export const en = {
   'build.feature.uno.library':
     'The library {name} is not supported on the Uno board in the simulator yet.',
   // Uno run faults (McuHostErrorCode from @tbi-lab/mcu): the run stops instead of a made-up value.
+  'uno.dev.open': 'Open the Uno bench (dev)',
+  'uno.dev.close': 'Close the Uno bench',
+  'uno.dev.heading': 'Uno bench (ATmega328P), development build',
+  'uno.dev.note':
+    'Development only. Runs the blink test program on the board in this browser. Nothing is sent anywhere.',
+  'uno.controls': 'Uno run',
+  'uno.reset': 'Reset',
+  'uno.status.stopped': 'Stopped',
+  'uno.status.starting': 'Starting',
+  'uno.status.running': 'Running',
+  'uno.announce.reset': 'Reset. The board is at power-on.',
+  'uno.led.on': 'on',
+  'uno.led.off': 'off',
+  'uno.fault.worker_timeout':
+    'The board did not start within 5 seconds, so it was stopped. Press Run to try again.',
+  'uno.fault.worker_crashed':
+    'The board stopped working unexpectedly. Press Run to start it again.',
+  'uno.fault.hex_unavailable':
+    'The test program could not be loaded. Reload the page and try again.',
+  'uno.fault.hex_malformed_line': 'The program file has a damaged line, so it cannot run.',
+  'uno.fault.hex_bad_checksum': 'The program file failed its checksum, so it cannot run.',
+  'uno.fault.hex_unsupported_record':
+    'The program file has a part this simulator does not support.',
+  'uno.fault.hex_out_of_range': 'The program is larger than the board memory.',
+  'uno.fault.hex_missing_eof': 'The program file is incomplete (its end marker is missing).',
+  'uno.fault.hex_empty': 'The program file is empty.',
+  'uno.fault.unknown_request': 'The board received a request it does not understand.',
+  'uno.fault.mcu_not_loaded': 'No program is loaded. Press Run.',
+  'uno.fault.unknown': 'The board reported a problem. Press Run to try again.',
+
   'uno.fault.mcu_unsupported_analog':
     'The program reads an analog input the simulator cannot measure here (nothing connected to it, an external AREF reference, or an internal channel). The run was stopped instead of showing a made-up reading.',
   'uno.fault.mcu_unsupported_spi':
