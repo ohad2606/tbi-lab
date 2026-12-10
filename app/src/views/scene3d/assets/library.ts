@@ -32,6 +32,21 @@ export interface AssetLoadStats {
   failed: ModelKey[];
 }
 let lastStats: AssetLoadStats | null = null;
+/**
+ * A model file of OUR OWN bundle (a Vite asset URL on this origin, under the app's base path) is a
+ * static file, not a server call: it is fetched plainly, so the anonymous build (where gateFetch
+ * refuses everything) still shows the board. Anything else keeps the gate's rules.
+ */
+export function isBundledAsset(url: string): boolean {
+  try {
+    const u = new URL(url, location.href);
+    const base = new URL(import.meta.env.BASE_URL || '/', location.href).pathname;
+    return u.origin === location.origin && u.pathname.startsWith(base + 'assets/');
+  } catch {
+    return false;
+  }
+}
+
 export const assetLoadStats = () => lastStats;
 
 /** Load (once) every bundled asset. Never rejects: a failed asset is reported and skipped. */
@@ -43,7 +58,7 @@ export function loadAssets(): Promise<void> {
     await Promise.all(
       (Object.entries(SOURCES) as [ModelKey, string][]).map(async ([key, url]) => {
         try {
-          const res = await gateFetch(url);
+          const res = await (isBundledAsset(url) ? fetch(url) : gateFetch(url));
           if (!res.ok) throw new Error(`${res.status}`);
           const buf = await res.arrayBuffer();
           stats.bytes[key] = buf.byteLength;
