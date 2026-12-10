@@ -6,11 +6,15 @@
  * licence text is in `packages/mcu/THIRD-PARTY-NOTICES.md`. Only its public API is used.
  */
 import {
+  ADCMuxInputType,
+  ADCReference,
+  AVRADC,
   AVRIOPort,
   AVRTimer,
   AVRUSART,
   CPU,
   PinState,
+  adcConfig,
   avrInstruction,
   portBConfig,
   portCConfig,
@@ -24,6 +28,29 @@ import {
 export const ATMEGA328P_FLASH_BYTES = 0x8000;
 /** The Uno's 16 MHz resonator. */
 export const ATMEGA328P_CLOCK_HZ = 16_000_000;
+/** AVcc on the Uno is tied to the 5 V rail (through an inductor); the board model's VCC. */
+export const ATMEGA328P_AVCC_V = 5;
+/** The internal bandgap reference, `analogReference(INTERNAL)`: 1.1 V typical (1.0-1.2 V per chip). */
+export const ATMEGA328P_BANDGAP_V = 1.1;
+/** ADC0-ADC5 are the pads A0-A5. ADC6/ADC7 exist only on the 32-pin packages, not on the Uno. */
+export const ATMEGA328P_ADC_PADS = 6;
+
+/**
+ * The ideal 10-bit transfer function of the ATmega328P ADC: code = Vin * 1024 / Vref, with the
+ * code transitions half an LSB below each multiple (the datasheet defines the offset error
+ * against a first transition "at 0.5 LSB"), saturating at 0 and 1023. A real chip adds up to
+ * +-2 LSB absolute error (datasheet "ADC Characteristics"); that error is not modelled.
+ */
+export function adcCode(volts: number, referenceV: number): number {
+  return Math.min(1023, Math.max(0, Math.round((volts / referenceV) * 1024)));
+}
+
+/** Why the core refused to go on: it never guesses a conversion result. */
+export type AvrUnsupported =
+  /** `analogReference(EXTERNAL)`: the voltage on the AREF pin is not part of the model. */
+  | 'adc_reference_external'
+  /** ADC6/ADC7 (not on the Uno) or the internal temperature sensor. */
+  | 'adc_input';
 
 export type AvrPortName = 'B' | 'C' | 'D';
 export type AvrPinState = 'low' | 'high' | 'input' | 'input-pullup';
@@ -45,6 +72,10 @@ export interface AvrCoreEvents {
   onSerialByte?(byte: number, cycle: number): void;
   /** The byte accepted by `serialReceive` is now in UDR0 (the receiver is free for the next one). */
   onSerialReceived?(): void;
+  /** The program started an ADC conversion on ADC`channel` (0-5); the voltage is taken now. */
+  onAnalogRead?(channel: number, cycle: number): void;
+  /** The program asked for something that is not modelled. The core has halted; do not run it on. */
+  onUnsupported?(reason: AvrUnsupported): void;
 }
 
 /** `disabled` = the sketch has not enabled the receiver: on real hardware that byte is lost. */
@@ -65,6 +96,13 @@ export interface AvrCore {
   reset(): void;
   /** The logic level the outside world puts on a pin (what PINx reads while the pin is an input). */
   setInput(port: AvrPortName, bit: number, high: boolean): void;
+  /**
+   * The voltage on ADC`channel` (0-5) from now on. A conversion takes the value present when it
+   * starts (the chip samples 1.5 ADC clocks = 12 us later at the Arduino prescaler; not modelled)
+   * and delivers the result 13 ADC clocks after the start (25 for the first one after enabling):
+   * 104 us at the Arduino core's prescaler of 128.
+   */
+  setAnalogInput(channel: number, volts: number): void;
   /** Start shifting one byte into USART0 at the baud rate the sketch configured. */
   serialReceive(byte: number): AvrSerialReceive;
   /** The real USART0 baud rate from UBRR0 / U2X0 (9600 is really 9615, 115200 really 117647). */
@@ -84,14 +122,24 @@ const PORTS = [
 ] as const;
 
 /**
- * ATmega328P: CPU, GPIO ports B/C/D, timers 0/1/2 (`millis`, `delay`) and USART0. The ADC is not
- * instantiated yet (Phase 5): a sketch that calls `analogRead` never completes the conversion.
+ * ATmega328P: CPU, GPIO ports B/C/D, timers 0/1/2 (`millis`, `delay`, PWM on the OCnx pins),
+ * USART0 and the ADC (single conversions on ADC0-5 against AVcc or the 1.1 V bandgap).
  *
  * Known limits of avr8js 0.21.1 that this adapter does not hide:
  *  - USART0 does not take over the D0/D1 pads, so no pad event shows the serial line itself.
  *  - The receiver has no second buffer level and no overrun flag: a sketch that keeps interrupts
  *    off for longer than one frame loses the older byte silently (the Arduino core reads in time).
  *  - `serialReceive` assumes the sender uses the frame format the sketch configured.
+ *  - Timer pin changes are applied at instruction boundaries: an OCnx edge can be reported a few
+ *    cycles late (the chip's are exact). `UnoHost` allows for it when it measures a waveform.
+ *  - Fast PWM (timer 0: D5, D6 with `analogWrite`) is high for OCR counts per 256; the datasheet
+ *    says OCR + 1 (the compare takes effect one timer clock after the match). So D5/D6 are one
+ *    timer count (4 us of 1024 us, 0.39 % duty) narrower than on the chip. Measured with the
+ *    `pwm_out` fixture; not corrected here (it would need a change in the fork).
+ *  - The ADC has no auto trigger (ADATE, free-running mode): only conversions the program starts
+ *    by setting ADSC happen. `analogRead` works that way; a free-running sketch gets one result.
+ *  - The ADC does not model the sample-and-hold capacitor: the source resistance and a channel
+ *    change shortly before a conversion have no effect on the result (see `McuHost.setAnalog`).
  */
 export class Avr8jsCore implements AvrCore {
   private cpu!: CPU;
@@ -100,6 +148,8 @@ export class Avr8jsCore implements AvrCore {
   private readonly states = new Map<string, AvrPinState>();
   private ports!: Record<AvrPortName, AVRIOPort>;
   private usart!: AVRUSART;
+  /** Volts on ADC0-5. They belong to the circuit, so they outlive `reset` (unlike `setInput`). */
+  private readonly analog: number[] = new Array<number>(ATMEGA328P_ADC_PADS).fill(0);
 
   constructor(
     private readonly flash: Uint8Array,
@@ -149,6 +199,12 @@ export class Avr8jsCore implements AvrCore {
     this.ports[port].setPin(bit, high);
   }
 
+  setAnalogInput(channel: number, volts: number): void {
+    if (!Number.isInteger(channel) || channel < 0 || channel >= ATMEGA328P_ADC_PADS)
+      throw new Error('avr_adc_channel');
+    this.analog[channel] = volts;
+  }
+
   serialReceive(byte: number): AvrSerialReceive {
     if (!this.usart.rxEnable) return 'disabled';
     if (this.usart.rxBusy) return 'busy';
@@ -158,6 +214,12 @@ export class Avr8jsCore implements AvrCore {
 
   get serialBaud(): number {
     return this.usart.baudRate;
+  }
+
+  /** Stop here, with the conversion unfinished: the caller reports it instead of a made-up value. */
+  private refuse(reason: AvrUnsupported): void {
+    this.limit = 0;
+    this.events.onUnsupported?.(reason);
   }
 
   /** A fresh CPU with fresh peripherals: avr8js `CPU.reset()` alone keeps RAM and timer state. */
@@ -188,6 +250,26 @@ export class Avr8jsCore implements AvrCore {
     };
     usart.onRxComplete = () => {
       if (cpu === this.cpu) this.events.onSerialReceived?.();
+    };
+    const adc = new AVRADC(cpu, adcConfig);
+    // Our own conversion instead of the avr8js default (which floors, reads 0 V on unknown inputs
+    // and invents a temperature): same public hook, same timing (`sampleCycles`).
+    adc.onADCRead = (input) => {
+      if (cpu !== this.cpu) return;
+      const reference = adc.referenceVoltageType;
+      let referenceV: number;
+      if (reference === ADCReference.AVCC) referenceV = ATMEGA328P_AVCC_V;
+      else if (reference === ADCReference.Internal1V1) referenceV = ATMEGA328P_BANDGAP_V;
+      else return this.refuse('adc_reference_external');
+      let volts: number;
+      if (input.type === ADCMuxInputType.Constant) volts = input.voltage;
+      else if (input.type === ADCMuxInputType.SingleEnded && input.channel < ATMEGA328P_ADC_PADS) {
+        volts = this.analog[input.channel]!;
+        this.events.onAnalogRead?.(input.channel, this.cycles);
+        if (cpu !== this.cpu) return; // reset from inside the callback: this conversion is gone
+      } else return this.refuse('adc_input');
+      const code = adcCode(volts, referenceV);
+      cpu.addClockEvent(() => adc.completeADCRead(code), adc.sampleCycles);
     };
     this.ports = ports;
     this.usart = usart;

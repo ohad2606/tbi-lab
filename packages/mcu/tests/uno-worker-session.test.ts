@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { UnoWorkerSession, type UnoWorkerMessage, type UnoWorkerRequest } from '../src/index.js';
 import { UnoBench, type Bench } from '../src/avr/unoBench.js';
-import { FakeClock, MS, blinkHexText, buttonSerialHexText } from './helpers.js';
+import { RunLoop, McuHostError, type McuHost } from '../src/index.js';
+import { FakeClock, MS, blinkHexText, buttonSerialHexText, fixtureHexText } from './helpers.js';
 
 type Of<T extends UnoWorkerMessage['type']> = Extract<UnoWorkerMessage, { type: T }>;
 
@@ -251,5 +252,41 @@ describe('Uno worker session: button -> digitalRead -> LED, and Serial (closed l
     expect(bench.solve()).toMatchObject({ buttonLevel: 0 });
     bench.setButton(false);
     expect(bench.solve().buttonLevel).toBe('undefined'); // floating: no value is claimed
+  });
+});
+
+describe('Uno worker session: what the bench cannot answer', () => {
+  it('analogRead on the Phase 4 bench (nothing on A0) is a fault, and no reading is printed', () => {
+    const { clock, out, session, of } = setup(0.05);
+    session.handle({ type: 'start', hex: fixtureHexText('analog_serial') });
+    clock.runUntil(50);
+    expect(of('fault')).toEqual([
+      { type: 'fault', code: 'mcu_unsupported_analog', timeNs: 92062.5 },
+    ]);
+    expect(of('serial')).toEqual([]);
+    expect(out.at(-1)).toMatchObject({ type: 'state', state: 'stopped' });
+    expect(clock.pending).toBe(0);
+  });
+
+  it('run loop: a host that refuses inside runUntil pauses the loop and reports the error once', () => {
+    const clock = new FakeClock(0.05);
+    const errors: unknown[] = [];
+    let timeNs = 0;
+    const host = {
+      get timeNs() {
+        return timeNs;
+      },
+      runUntil(t: number) {
+        if (t > 3 * MS) throw new McuHostError('mcu_unsupported_analog', 'adc_input');
+        timeNs = t;
+      },
+    } as McuHost;
+    const loop = new RunLoop(host, clock, { onError: (e) => errors.push(e) });
+    loop.start();
+    clock.runUntil(100);
+    expect(errors).toEqual([new McuHostError('mcu_unsupported_analog', 'adc_input')]);
+    expect(loop.isRunning).toBe(false);
+    expect(timeNs).toBe(3 * MS);
+    expect(clock.pending).toBe(0);
   });
 });

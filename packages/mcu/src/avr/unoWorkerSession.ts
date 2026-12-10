@@ -89,10 +89,16 @@ export class UnoWorkerSession {
         if (this.serialOut.length === 0) this.serialAtNs = timeNs;
         this.serialOut.push(...bytes);
       },
+      // The Phase 4 bench has nothing on the analog pads: a conversion there has no meaning yet.
+      // Stops the CPU inside that instruction, so no reading reaches the sketch.
+      onAnalogRead: (event) => {
+        if (event.volts === null) this.fault('mcu_unsupported_analog');
+      },
     });
     this.loop = new RunLoop(this.host, clock, {
       onSpeed: (speed, timeNs) => this.post({ type: 'speed', speed, timeNs }),
       onYield: () => this.flushSerial(),
+      onError: (error) => this.fault(faultCode(error)),
     });
   }
 

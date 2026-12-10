@@ -36,6 +36,9 @@ export class FakeClock implements RunLoopClock {
 export const buttonSerialHexText = (): string =>
   readFileSync(new URL('./fixtures/button_serial/button_serial.hex', import.meta.url), 'utf8');
 
+export const fixtureHexText = (name: string): string =>
+  readFileSync(new URL(`./fixtures/${name}/${name}.hex`, import.meta.url), 'utf8');
+
 /** A few hand-assembled AVR instructions (16-bit words), so serial tests need no toolchain. */
 export const asm = {
   ldi: (r: number, k: number): number[] => [
