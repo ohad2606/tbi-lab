@@ -526,7 +526,9 @@ describe('the gate run (fake git and runners)', () => {
   });
   it('the app config has no fake-service default the gate does not refuse', () => {
     const config = readFileSync(new URL('../../playwright.app.config.ts', import.meta.url), 'utf8');
-    const names = [...config.matchAll(/process\.env\.(TBI_\w+) \?\? 'http/g)].map((m) => m[1]);
+    const names = [...config.matchAll(/process\.env\.(TBI_\w+) \?\? (?:'http|origin\()/g)].map(
+      (m) => m[1],
+    );
     expect(names).toContain('TBI_FEEDBACK_RUNTIME_PROXY');
     for (const name of new Set(names)) {
       const { deps, ran } = fake({ env: { ...ENV, [name]: undefined } });
