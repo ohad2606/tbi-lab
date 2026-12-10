@@ -62,12 +62,44 @@ describe('public dist scan (D2, D3)', () => {
     ['sourceMappingURL', '//# sourceMappingURL=a.js.map'],
     ['__TBI_BUILD__', 'typeof __TBI_BUILD__'],
     ['private IPv4', 'host="http://192.168.1.20:7400"'],
-    ['mail address', 'const m="someone@gmail.com"'],
+    ['mail address', 'const m="someone@' + 'gmail.com"'],
     ['home path', 'p="/home/someone/x"'],
+    ['quoted route base', 'a.get("/admin-api")'],
+    ['EventSource', 'new EventSource(u)'],
+    ['"/v1 URL fragment', 'const u=`${base}/v1/programs`'],
+    ['"/v1 URL fragment', 'x.post("/v1/chat")'],
+    ['token', 'k="github_pat_' + 'A'.repeat(30) + '"'],
+    ['token', 'k="gho_' + 'a'.repeat(30) + '"'],
+    ['token', 'k="sk-' + 'ant-' + 'a'.repeat(30) + '"'],
+    ['token', 'k="AK' + 'IA' + 'A'.repeat(16) + '"'],
+    ['token', 'k="xo' + 'xb-' + '1'.repeat(20) + '"'],
+    ['token', 'k="AI' + 'za' + 'a'.repeat(35) + '"'],
+    ['secret literal', 'o={client_' + 'secret:1}'],
+    ['secret literal', 'o={"cookie_' + 'secret":1}'],
+    ['secret literal', 'u="x?pass' + 'word=hunter2"'],
   ])('flags %s', (what, code) => {
     const found = scanPublicDist(dist({ 'assets/a.js': code }));
     expect(found.length).toBeGreaterThan(0);
     expect(found.some((f) => f.problem.includes(what))).toBe(true);
+  });
+
+  it('catches a planted minified client (routes built from a base, no leading path)', () => {
+    const code =
+      'var a=e=>fetch(`${e.base}/v1/programs`,{method:"POST"}),b=new EventSource(e+"/x");';
+    const found = scanPublicDist(dist({ 'assets/index-abc.js': code }));
+    expect(found.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('reads extra patterns from TBI_PUBLIC_SCAN_EXTRA (a file outside the repo)', () => {
+    const extra = join(mkdtempSync(join(tmpdir(), 'scan-extra-')), 'extra.txt');
+    writeFileSync(extra, '# private names\nzebra-' + 'corp\n');
+    process.env.TBI_PUBLIC_SCAN_EXTRA = extra;
+    try {
+      const found = scanPublicDist(dist({ 'assets/a.js': 'x="Zebra-' + 'Corp"' }));
+      expect(found.some((f) => f.problem.includes('extra pattern'))).toBe(true);
+    } finally {
+      delete process.env.TBI_PUBLIC_SCAN_EXTRA;
+    }
   });
 
   it('flags a source map file and a version.json', () => {

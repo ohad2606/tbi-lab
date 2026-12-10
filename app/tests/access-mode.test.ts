@@ -91,10 +91,11 @@ describe('server-backed features are off in the anonymous build', () => {
 /** Every file that may send a request, as a reviewed list (ops D5). Add one only with a review. */
 const FETCH_ALLOWLIST = [
   'app/src/gate.ts', // gateFetch: the one background fetch; refuses in the anonymous build
+  'app/src/views/scene3d/assets/library.ts', // plain same-origin fetch of the BUNDLED glb only (isBundledAsset); other URLs use gateFetch
   'app/src/updateCheck.ts', // calls the injected fetch (UpdateBanner passes gateFetch); not mounted anonymously
 ];
 const REQUEST_APIS =
-  /(?<![\w$.])fetch\s*\(|\.fetch\s*\(|\bXMLHttpRequest\b|\bEventSource\b|\bWebSocket\b|sendBeacon|importScripts\s*\(|serviceWorker\s*\.\s*register/;
+  /(?<![\w$.])fetch\s*\(|\.fetch\s*\(|\[\s*['"`]fetch['"`]\s*\]|\bnew\s+Image\s*\(|(?<![\w$.])import\s*\(\s*[^'"`\s)]|rel\s*=\s*["']prefetch["']|\bXMLHttpRequest\b|\bEventSource\b|\bWebSocket\b|sendBeacon|importScripts\s*\(|serviceWorker\s*\.\s*register/;
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -117,12 +118,8 @@ describe('request call sites', () => {
       'packages/engine/src',
       'packages/mcu/src',
     ]) {
-      let files: string[];
-      try {
-        files = sources(join(root, dir));
-      } catch {
-        continue; // a package that does not exist on this base
-      }
+      // A missing directory fails the test: the scan must never silently cover less.
+      const files = sources(join(root, dir));
       for (const file of files) {
         const code = readFileSync(file, 'utf8')
           .split('\n')

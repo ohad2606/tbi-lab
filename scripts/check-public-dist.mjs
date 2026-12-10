@@ -20,6 +20,11 @@ export const FORBIDDEN_STRINGS = [
   ['/oauth2', new RegExp(ROUTE_START + '/oauth2')],
   ['/admin-api', new RegExp(ROUTE_START + '/admin-api')],
   ['/assist', new RegExp(ROUTE_START + '/assist')],
+  // Route markers that survive minification: a quoted base ("/runtime", `/build/`), a streaming
+  // client and the "/v1" tail clients append to a base URL (`${base}/v1/...`).
+  ['quoted route base', /["'`]\/(?:build|runtime|assist|admin-api|oauth2)["'`/]/],
+  ['EventSource', /\bEventSource\b/],
+  ['"/v1 URL fragment', /\}\/v1\b|["'`]\/v1\b/],
   ['sourceMappingURL', /sourceMappingURL/],
   ['__TBI_BUILD__', /__TBI_BUILD__/],
   ['VITE_FEEDBACK_URL', /VITE_FEEDBACK_URL/],
@@ -41,7 +46,35 @@ export const PRIVATE_PATTERNS = [
   ],
   ['home path', /\/home\/[a-z][a-z0-9_-]*\//i],
   ['secret key', /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{20,}/],
+  [
+    'token (github, anthropic, aws, slack, google)',
+    new RegExp(
+      [
+        String.raw`\bgithub_pat_[A-Za-z0-9_]{20,}`,
+        String.raw`\bgho_[A-Za-z0-9]{20,}`,
+        String.raw`\bsk-ant-[A-Za-z0-9_-]{10,}`,
+        String.raw`\bAKIA[0-9A-Z]{16}\b`,
+        String.raw`\bxox[abpr]-[A-Za-z0-9-]{10,}`,
+        String.raw`\bAIza[0-9A-Za-z_-]{35}`,
+      ].join('|'),
+    ),
+  ],
+  ['secret literal', /client_secret|cookie[_-]secret|password\s*=\s*["'`]?[^\s"'`&;,)]{3,}/i],
 ];
+
+/**
+ * Optional extra patterns kept OUTSIDE the repo (private names must never be committed): if
+ * TBI_PUBLIC_SCAN_EXTRA points to a file, each non-empty line not starting with # is a regex.
+ */
+function extraPatterns() {
+  const file = process.env.TBI_PUBLIC_SCAN_EXTRA;
+  if (!file) return [];
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => ['extra pattern', new RegExp(l, 'i')]);
+}
 
 const TEXT = /\.(?:js|mjs|css|html|json|svg|txt|webmanifest|map)$/i;
 
@@ -56,6 +89,7 @@ function* walk(dir) {
 /** @returns {{file: string, problem: string}[]} */
 export function scanPublicDist(dir) {
   const findings = [];
+  const privatePatterns = [...PRIVATE_PATTERNS, ...extraPatterns()];
   for (const path of walk(dir)) {
     const file = relative(dir, path);
     const base = file.split('/').pop();
@@ -66,7 +100,7 @@ export function scanPublicDist(dir) {
     for (const [name, re] of FORBIDDEN_STRINGS) {
       if (re.test(text)) findings.push({ file, problem: `contains "${name}"` });
     }
-    for (const [name, re] of PRIVATE_PATTERNS) {
+    for (const [name, re] of privatePatterns) {
       if (re.test(text)) findings.push({ file, problem: `private data: ${name}` });
     }
   }

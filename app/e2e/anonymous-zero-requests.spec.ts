@@ -59,6 +59,11 @@ test('a fresh visit: edit, run (module Worker), examples, save, 3D, details: zer
   context,
 }) => {
   const urls = record(context);
+  // The ESP32 board model (bundled glb, same origin) must load without gateFetch (loaded once, with the first 3D view).
+  const glbStatus: number[] = [];
+  page.on('response', (r) => {
+    if (/esp32-devkitc-v4[^/]*\.glb$/.test(r.url())) glbStatus.push(r.status());
+  });
   await page.clock.install();
   await page.goto('/');
 
@@ -103,6 +108,7 @@ test('a fresh visit: edit, run (module Worker), examples, save, 3D, details: zer
   await page.clock.fastForward(11 * 60 * 1000);
   await sleep(page, 300);
 
+  expect(glbStatus).toEqual([200]);
   const bad = violations(urls, files(), ORIGIN);
   expect(bad, `requests that are not files of the bundle:\n${bad.join('\n')}`).toEqual([]);
   // The detector saw real traffic (the bundle's own files), so an empty list is not "recorded nothing".
