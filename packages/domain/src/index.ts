@@ -18,6 +18,7 @@ export * from './canonical.js';
 export * from './package.js';
 export * from './library.js';
 export * from './boards/esp32DevkitcWroom32.js';
+export * from './boards/boardDef.js';
 export * from './firmware.js';
 export * from './program.js';
 export * from './connectivity.js';
