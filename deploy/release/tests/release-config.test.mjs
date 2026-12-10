@@ -39,12 +39,25 @@ const RC4_SETTINGS = Object.keys(loadProfile(RC4).vite);
 describe('release profile vs source', () => {
   it('the DEV-Lab and RC6 profiles pin exactly the settings this source reads, Active Minutes absent', () => {
     expect([...sourceViteSettings(ROOT).keys()].sort()).toEqual(
-      [...RC4_SETTINGS, 'VITE_ADMIN_UI'].sort(),
+      [...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI'].sort(),
     );
     expect(RC4_SETTINGS).toHaveLength(9);
     expect(validate(loadProfile(DEV_LAB), ROOT, GIT)).toEqual([]);
     expect(validate(loadProfile(FEEDBACK), ROOT, GIT)).toEqual([]);
     expect(validate(loadProfile(ADMIN), ROOT, GIT)).toEqual([]);
+  });
+
+  it('PHASE8 Q1: a release profile may pin VITE_ACCESS_MODE only to null (anonymous needs the owner)', () => {
+    const p = loadProfile(FEEDBACK);
+    expect(p.vite.VITE_ACCESS_MODE).toBeNull();
+    const src = tree({
+      'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI']),
+    });
+    expect(validate(p, src, TOOLS)).toEqual([]);
+    for (const bad of ['anonymous', 'anon', '1'])
+      expect(validate({ ...p, vite: { ...p.vite, VITE_ACCESS_MODE: bad } }, src, TOOLS)).toContain(
+        'VITE_ACCESS_MODE must be null in a release profile (an anonymous build needs owner approval)',
+      );
   });
 
   it('DEV branding only in the DEV-Lab profile, which differs from rc4 only by it and the admin pins', () => {
@@ -57,7 +70,7 @@ describe('release profile vs source', () => {
     expect(loadProfile(ADMIN).vite.VITE_TBI_ENV).toBeNull();
     // No administration on DEV-Lab: the app's and the host's modes are pinned off.
     expect(devLab.vite.VITE_ADMIN_UI).toBe('off');
-    const { VITE_ADMIN_UI: _ui, ...devVite } = devLab.vite;
+    const { VITE_ADMIN_UI: _ui, VITE_ACCESS_MODE: _am, ...devVite } = devLab.vite;
     expect({
       ...devLab,
       release: rc4.release,
@@ -76,7 +89,9 @@ describe('release profile vs source', () => {
     expect(validate({ ...rc4, vite: { ...rc4.vite, VITE_TBI_ENV: 'dev' } }, src, TOOLS)).toEqual([
       'VITE_TBI_ENV must be null outside a DEV-Lab profile (release rc4)',
     ]);
-    const srcAdmin = tree({ 'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ADMIN_UI']) });
+    const srcAdmin = tree({
+      'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI']),
+    });
     expect(
       validate({ ...devLab, vite: { ...devLab.vite, VITE_TBI_ENV: null } }, srcAdmin, TOOLS),
     ).toEqual(['VITE_TBI_ENV must be "dev" in a DEV-Lab profile']);
@@ -90,7 +105,7 @@ describe('release profile vs source', () => {
     const p = loadProfile(FEEDBACK);
     const settings = Object.keys(p.vite);
     expect([...sourceViteSettings(ROOT).keys()].sort()).toEqual([...settings].sort());
-    expect(settings).toHaveLength(10);
+    expect(settings).toHaveLength(11);
     expect(validate(p, ROOT, GIT)).toEqual([]);
     expect(p.release).toBe('rc6-feedback');
     expect(p.release).toMatch(/^[A-Za-z0-9][A-Za-z0-9._+~-]{0,63}$/);
@@ -118,7 +133,9 @@ describe('release profile vs source', () => {
       TBI_ADMIN_DIR: '/var/lib/tbi-admin',
       TBI_RUNTIME_HEALTH: 'unix:/run/@N@-runtime/health.sock',
     });
-    const src = tree({ 'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ADMIN_UI']) });
+    const src = tree({
+      'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI']),
+    });
     expect(validate(p, src, TOOLS)).toEqual([]);
     const { admin: _a, ...noAdmin } = p;
     expect(validate(noAdmin, src, TOOLS)).toContain(
@@ -162,8 +179,10 @@ describe('release profile vs source', () => {
       'TBI_OWNER_PRINCIPAL_FILE',
       'TBI_OBSERVATIONS_DIR',
     ].map((k) => `host.${k} must be pinned (a value or null) with the admin switch`);
+    const accessUnpinned = expect.stringMatching(/^unpinned setting VITE_ACCESS_MODE \(read by /);
     for (const p of [RC4, RC4_REPORTS])
       expect(validate(loadProfile(p), ROOT, GIT)).toEqual([
+        accessUnpinned,
         'unpinned setting VITE_ADMIN_UI (read by app/src/deployment.ts)',
         'VITE_ADMIN_UI must be pinned to "off", "reports" or "full"',
         ...pins,
@@ -171,17 +190,20 @@ describe('release profile vs source', () => {
     const tbiEnv = 'VITE_TBI_ENV must be pinned (null, or "dev" for DEV-Lab)';
     const tbiUnpinned = expect.stringMatching(/^unpinned setting VITE_TBI_ENV \(read by /);
     expect(validate(loadProfile(RC4_S23), ROOT, GIT)).toEqual([
+      accessUnpinned,
       tbiUnpinned,
       tbiEnv,
       'VITE_ADMIN_UI must be pinned to "off", "reports" or "full"',
       ...pins.slice(2),
     ]);
     for (const p of [RC4_S23_FEEDBACK, RC4_S23_ADMIN])
-      expect(validate(loadProfile(p), ROOT, GIT)).toEqual([tbiUnpinned, tbiEnv]);
+      expect(validate(loadProfile(p), ROOT, GIT)).toEqual([accessUnpinned, tbiUnpinned, tbiEnv]);
   });
 
   it('Sprint 23C: the app and host admin modes are pinned together; inconsistent combinations are refused', () => {
-    const src = tree({ 'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ADMIN_UI']) });
+    const src = tree({
+      'app/src/a.ts': reads([...RC4_SETTINGS, 'VITE_ACCESS_MODE', 'VITE_ADMIN_UI']),
+    });
     const p = loadProfile(FEEDBACK);
     const v = (vite, host) =>
       validate({ ...p, vite: { ...p.vite, ...vite }, host: { ...p.host, ...host } }, src, TOOLS);

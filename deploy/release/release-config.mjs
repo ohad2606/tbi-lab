@@ -145,6 +145,12 @@ export function validate(profile, srcdir, tools = currentTools()) {
     if (v === '')
       err(`${name}: use null for "unset" (an empty string can override a code default)`);
   }
+  // PHASE8 Q1 (class A): an anonymous (no sign-in) public build needs owner approval, so a release
+  // profile may only pin VITE_ACCESS_MODE to null (the normal signed-in build).
+  if ('VITE_ACCESS_MODE' in pinned && pinned.VITE_ACCESS_MODE !== null)
+    err(
+      'VITE_ACCESS_MODE must be null in a release profile (an anonymous build needs owner approval)',
+    );
   for (const p of excluded.paths ?? [])
     if (existsSync(join(srcdir, p))) err(`excluded path ${p} is present in the source`);
 
