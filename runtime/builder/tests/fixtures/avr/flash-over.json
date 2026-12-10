@@ -1,7 +1,7 @@
 {
- "success": false,
- "compiler_out": "Sketch uses 34764 bytes (107%) of program storage space. Maximum is 32256 bytes.\nGlobal variables use 190 bytes (9%) of dynamic memory, leaving 1858 bytes for local variables. Maximum is 2048 bytes.\n",
- "compiler_err": "Sketch too big; see https://support.arduino.cc/hc/en-us/articles/360013825179 for tips on reducing it.\n",
- "builder_result": {},
- "error": "Error during build: text section exceeds available space in board"
+  "success": false,
+  "compiler_out": "Sketch uses 34764 bytes (107%) of program storage space. Maximum is 32256 bytes.\nGlobal variables use 190 bytes (9%) of dynamic memory, leaving 1858 bytes for local variables. Maximum is 2048 bytes.\n",
+  "compiler_err": "Sketch too big; see https://support.arduino.cc/hc/en-us/articles/360013825179 for tips on reducing it.\n",
+  "builder_result": {},
+  "error": "Error during build: text section exceeds available space in board"
 }
