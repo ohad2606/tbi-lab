@@ -47,7 +47,14 @@ const recorded = (name: string, caps: readonly string[] | undefined = CAPS) => {
 };
 const wrap = (code: string) => `void setup() { ${code} }\nvoid loop() {}\n`;
 /** The vectors the core itself always or usually links (millis; Serial). */
-const CORE = ['main', '__vector_16', '__vector_18', '__vector_19', 'Serial'];
+const CORE = [
+  'main',
+  '__vector_16',
+  '__vector_18',
+  '__vector_19',
+  'Serial',
+  '_ZTV14HardwareSerial',
+];
 
 describe('runtime v2: the student sketches build (recorded real ELF symbols)', () => {
   it.each([
@@ -220,7 +227,7 @@ describe('runtime capability list v2 and the cache key', () => {
       'eeprom',
       'interrupt',
     ]);
-    expect(AVR_FEATURES_ANALYZER).toBe(4);
+    expect(AVR_FEATURES_ANALYZER).toBe(5);
     expect(AVR_FEATURE_CODES).toContain('interrupt_peripheral');
   });
 

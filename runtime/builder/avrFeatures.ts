@@ -27,7 +27,7 @@ import type { FeatureReport } from './protocol.js';
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 4;
+export const AVR_FEATURES_ANALYZER = 5;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -136,6 +136,52 @@ function sourceVectors(code: string): string[] {
   for (const m of code.matchAll(/\b__vector_(\d{1,3})\b|\b_VECTOR\s*\(\s*(\d{1,3})\s*\)/g))
     found.add(vectorFacility(Number(m[1] ?? m[2])));
   if (/\b__vector_default\b/.test(code)) found.add('interrupt_peripheral');
+  // v5 (ops C20): a vector name built by token pasting or from a macro argument (its number is
+  // not in the text), and the core Serial's vtable named by the program itself (it would fake
+  // the core-handler exemption in elfVector): a handler of unknown vector, refused.
+  if (
+    /\b__vector_\s*##|##\s*__vector_|\b_VECTOR\s*\(\s*[^\s\d)]/.test(code) ||
+    /\b_ZTV\w*/.test(code)
+  )
+    found.add('interrupt_peripheral');
+  return [...found];
+}
+
+/**
+ * v5 (ops C20): the text of the program's string literals (comments dropped). An asm label
+ * (`__asm__("__vector_18")`) names a symbol only inside a literal, which `codeOnly` blanks.
+ */
+function literalText(source: string): string {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const c = source[i]!;
+    const n = source[i + 1];
+    if (c === '/' && n === '/') {
+      const end = source.indexOf('\n', i);
+      i = end < 0 ? source.length : end;
+    } else if (c === '/' && n === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end < 0 ? source.length : end + 2;
+    } else if (c === '"' || c === "'") {
+      let k = i + 1;
+      while (k < source.length && source[k] !== c && source[k] !== '\n')
+        k += source[k] === '\\' ? 2 : 1;
+      out += ` ${source.slice(i + 1, Math.min(k, source.length))} `;
+      i = source[k] === c ? k + 1 : k;
+    } else i++;
+  }
+  return out;
+}
+
+/** v5 (ops C20): vector and vtable symbols named in string literals (asm labels). */
+function literalVectors(sources: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const src of sources) {
+    const text = literalText(src);
+    for (const m of text.matchAll(/__vector_(\d{1,3})\b/g)) found.add(vectorFacility(Number(m[1])));
+    if (/__vector_default|_ZTV/.test(text)) found.add('interrupt_peripheral');
+  }
   return [...found];
 }
 
@@ -143,7 +189,7 @@ function sourceVectors(code: string): string[] {
  * v4: the facility of a strong vector symbol of the final ELF (weak ones, the toolchain's
  * `__bad_interrupt` defaults, never reach the analysis), or null for the core's own handlers:
  * TIMER0_OVF (millis; wiring.c is always linked, so a program's own one cannot link), the
- * USART0 handlers when the core's `Serial` object (or HardwareSerial vtable) is linked, and TIMER2_COMPA when the core's
+ * USART0 handlers when the core's `Serial` object and HardwareSerial vtable are linked (v5), and TIMER2_COMPA when the core's
  * Tone.cpp is linked (its tables `tone_pins` and `timer2_toggle_count` are present: `tone` then).
  */
 function elfVector(name: string, symbols: ReadonlySet<string>): string | null {
@@ -152,7 +198,9 @@ function elfVector(name: string, symbols: ReadonlySet<string>): string | null {
   if (!m) return null;
   const n = Number(m[1]);
   if (n === 16) return null;
-  if ((n === 18 || n === 19) && (symbols.has('Serial') || symbols.has('_ZTV14HardwareSerial')))
+  // v5 (ops C20): the core's handlers only with the core Serial object AND its vtable linked
+  // (a Serial.print sketch keeps both after LTO: recorded symbols, p3 runtime test).
+  if ((n === 18 || n === 19) && symbols.has('Serial') && symbols.has('_ZTV14HardwareSerial'))
     return null;
   if (n === 7 && symbols.has('_ZL9tone_pins') && symbols.has('timer2_toggle_count')) return 'tone';
   return vectorFacility(n);
@@ -322,6 +370,7 @@ export function analyzeAvrFeatures(input: {
   if (changesAdcReference(code)) found.add('adc_advanced');
   for (const f of includedFacilities(input.sources, input.files)) found.add(f);
   for (const f of sourceVectors(code)) found.add(f);
+  for (const f of literalVectors(input.sources)) found.add(f);
   const symbols = new Set(input.symbols);
   for (const s of symbols) {
     for (const [re, f] of SYMBOLS) if (re.test(s)) found.add(f);
