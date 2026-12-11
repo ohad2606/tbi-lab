@@ -299,10 +299,19 @@ function readModifyWrite(cpu: CPU, addr: number): boolean {
   return !!store && store.addr === addr && store.reg === load.reg;
 }
 
+/** How many instructions after a TIFR1 load `readsIcf1` follows the loaded register. */
+const ICF1_WINDOW = 8;
+
 /**
  * Whether the instruction reading TIFR1 (at `cpu.pc`) can see ICF1. Only forms that provably
- * ignore bit 5 pass: SBIS/SBIC on another bit, a load followed by SBRS/SBRC on another bit or by
- * ANDI without bit 5, or a read-modify-write. Any other read (the whole byte kept) counts.
+ * ignore bit 5 pass: SBIS/SBIC on another bit, a read-modify-write, or a load whose register is
+ * followed (within `ICF1_WINDOW` instructions of straight-line code) by SBRS/SBRC on another bit
+ * or an ANDI without bit 5, and not tested on bit 5 or stored whole before that. The window ends
+ * at a jump, branch, call, return, skip, or when the register is overwritten (LDI/IN/LDS/MOV/CLR).
+ * A load with no such use found counts as reading ICF1.
+ * Not detected: the byte copied to another register or stored and tested later, a test of bit 5
+ * beyond the window or after a branch, or ICF1 tested by arithmetic. ICF1 then reads 0 and the
+ * sketch waits for a capture that never comes.
  */
 function readsIcf1(cpu: CPU, tifr: number): boolean {
   const op = cpu.progMem[cpu.pc] ?? 0;
@@ -310,12 +319,53 @@ function readsIcf1(cpu: CPU, tifr: number): boolean {
   if (readModifyWrite(cpu, tifr)) return false;
   const load = moveAt(cpu, cpu.pc, true);
   if (!load) return true;
-  const next = cpu.progMem[cpu.pc + load.words] ?? 0;
-  if ((next & 0xfc08) === 0xfc00 && ((next >> 4) & 0x1f) === load.reg)
-    return (next & 7) === ICF1_BIT; // SBRC / SBRS
-  const imm = immediateAt(cpu, cpu.pc + load.words);
-  if (imm && imm.and && imm.reg === load.reg) return !!(imm.k & TIFR1_ICF1);
-  return true;
+  const reg = load.reg;
+  let pc = cpu.pc + load.words;
+  let proven = false; // a use of the byte that ignores bit 5 was seen
+  for (let n = 0; n < ICF1_WINDOW; n++, pc++) {
+    const w = cpu.progMem[pc] ?? 0;
+    const rd = (w >> 4) & 0x1f;
+    const rr = (w & 0xf) | ((w >> 5) & 0x10);
+    if ((w & 0xfc08) === 0xfc00 && rd === reg) {
+      if ((w & 7) === ICF1_BIT) return true; // SBRC / SBRS on ICF1
+      proven = true;
+      continue;
+    }
+    const imm = immediateAt(cpu, pc);
+    if (imm && imm.reg === reg) {
+      if (imm.and) return !!(imm.k & TIFR1_ICF1); // ANDI: bit 5 kept, or cleared (done)
+      continue; // ORI keeps bit 5; the register stays live
+    }
+    const store = moveAt(cpu, pc, false);
+    if (store) {
+      if (store.reg === reg) return true; // whole byte stored
+      pc += store.words - 1;
+      continue;
+    }
+    const other = moveAt(cpu, pc, true);
+    if (other) {
+      if (other.reg === reg) return !proven; // overwritten
+      pc += other.words - 1;
+      continue;
+    }
+    if (
+      ((w & 0xf000) === 0xe000 && 16 + (rd & 0xf) === reg) || // LDI
+      ((w & 0xfc00) === 0x2c00 && rd === reg) || // MOV into reg
+      ((w & 0xfc00) === 0x2400 && rd === reg && rr === reg) // CLR
+    )
+      return !proven;
+    if (
+      (w & 0xe000) === 0xc000 || // RJMP / RCALL
+      (w & 0xf800) === 0xf000 || // BRBS / BRBC
+      (w & 0xfe0c) === 0x940c || // JMP / CALL
+      (w & 0xffef) === 0x9508 || // RET / RETI
+      w === 0x9409 || // IJMP
+      w === 0x9509 || // ICALL
+      (w & 0xfc00) === 0x1000 // CPSE
+    )
+      return !proven;
+  }
+  return !proven;
 }
 
 /** Run `check` before the hook avr8js already put on `addr` (public `writeHooks`). */
@@ -357,10 +407,12 @@ const PORTS = [
  *    pull-ups `Wire.begin` sets.
  *  - SPI, Timer 1 input capture and the TWI peripheral role stop the core (`onUnsupported`).
  *    Input capture is found from the registers a sketch writes or reads (see `guardInputCapture`),
- *    including a TIFR1 read that can see ICF1. The instruction pattern is read from flash, so a
- *    TIFR1 read whose bit test the compiler moved away from the load also stops (never a miss).
+ *    including a TIFR1 read that can see ICF1. The instruction pattern is read from flash and the
+ *    loaded register is followed for a few instructions (see `readsIcf1` for what it misses: the
+ *    byte copied away, or bit 5 tested after a branch or far from the load).
  *  - The watchdog and the analog comparator stop the core too (`guardWatchdog`,
  *    `guardAnalogComparator`). `ACSR |= _BV(ACD)` runs on (a recognised read-modify-write).
+ *    Not detected: ACO tested later from the register of such a read-modify-write (pathological).
  *  - EEPROM: an erase-and-write takes 2 x 1.8 ms = 3.6 ms (avr8js adds the erase and the write
  *    times); the datasheet gives 3.4 ms for the atomic operation. Erase-only and write-only modes
  *    take 1.8 ms, as on the chip. No wear-out and no power-loss corruption are modelled.

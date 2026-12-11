@@ -233,6 +233,36 @@ describe('Uno peripherals: modelled or an explicit stop', () => {
         'mcu_unsupported_input_capture',
       );
     });
+    it('ICF1 tested from the reused loaded byte stops the run', () => {
+      // in r24,TIFR1; sbrs r24,0; inc; sbrs r24,5 (the byte is reused, ICF1 tested later)
+      const error = runAsm(
+        asm.in(24, 0x16),
+        asm.sbrs(24, 0),
+        asm.inc(16),
+        asm.sbrs(24, 5),
+        asm.inc(16),
+      );
+      expect(error?.code).toBe('mcu_unsupported_input_capture');
+      // ... and after an ORI that keeps bit 5
+      expect(
+        runAsm(asm.in(24, 0x16), asm.sbrc(24, 1), asm.ori(24, 0x01), asm.sbrc(24, 5))?.code,
+      ).toBe('mcu_unsupported_input_capture');
+    });
+    it('reused TIFR1 byte tested only on OCF1A / TOV1, then overwritten, runs on', () => {
+      expect(
+        runAsm(
+          asm.in(24, 0x16),
+          asm.sbrs(24, 0),
+          asm.inc(16),
+          asm.sbrs(24, 1),
+          asm.inc(16),
+          asm.andi(24, 0x03),
+          asm.in(24, 0x16), // overwritten: this read is a new load
+          asm.sbrs(24, 0),
+          asm.inc(16),
+        ),
+      ).toBeNull();
+    });
     it('polling TOV1 / OCF1A in TIFR1 (other bits) runs on', () => {
       const error = runAsm(
         asm.sbis(0x16, 0),
