@@ -306,12 +306,13 @@ test('the application menu: keyboard, Escape, click outside, Tab; contents; clos
     'Help and user guide',
     'Welcome and first steps',
     'Export project',
+    'Copy link to this project',
   ]);
   await expect(page.getByTestId('sign-out')).toHaveCount(0); // not configured in this build
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('menu-new-project')).toBeFocused();
   await page.keyboard.press('End');
-  await expect(page.getByTestId('export-current')).toBeFocused();
+  await expect(page.getByTestId('menu-copy-link')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('menu-projects')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -354,6 +355,7 @@ test('the application menu: keyboard, Escape, click outside, Tab; contents; clos
         'עזרה ומדריך למשתמש',
         'ברוכים הבאים וצעדים ראשונים',
         'ייצוא פרויקט',
+        'העתקת קישור לפרויקט הזה',
       ]);
     await page.keyboard.press('Escape');
   }
@@ -509,13 +511,13 @@ test('menu keyboard contract holds when animation frames arrive late (slow runne
     await page.keyboard.press('Enter');
     // End immediately: the last item keeps focus (nothing steals it back later).
     await page.keyboard.press('End');
-    await expect(page.getByTestId('export-current')).toBeFocused();
+    await expect(page.getByTestId('menu-copy-link')).toBeFocused();
     await page.waitForTimeout(600);
-    await expect(page.getByTestId('export-current')).toBeFocused();
+    await expect(page.getByTestId('menu-copy-link')).toBeFocused();
     await page.keyboard.press('Home');
     await expect(page.getByTestId('menu-projects')).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(page.getByTestId('export-current')).toBeFocused();
+    await expect(page.getByTestId('menu-copy-link')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('menu-projects')).toBeFocused();
     await page.keyboard.press('Escape');

@@ -1007,6 +1007,31 @@ export const en = {
   'import.error.read': 'The file could not be read. Nothing was imported.',
   'import.error.storage':
     "The project could not be saved in this browser's storage. Nothing was imported; try again.",
+  'menu.copyLink': 'Copy link to this project',
+  'link.confirm.projectTitle': 'Open the shared project "{name}"?',
+  'link.confirm.exampleTitle': 'Open the example "{name}"?',
+  'link.confirm.projectBody':
+    'This link carries a whole project. Parts in it: {count}. It will be saved in this browser as a new copy. Nothing runs until you press Run.',
+  'link.confirm.exampleBody':
+    'It will be saved in this browser as a new project. Nothing runs until you press Run.',
+  'link.confirm.open': 'Open a copy',
+  'link.confirm.cancel': 'Cancel',
+  'link.opened': 'Opened a copy of "{name}". It is saved in this browser.',
+  'link.unknown':
+    'This link points to an example that does not exist in this version of TBI Lab. Nothing was opened.',
+  'link.error.damaged': 'This link is damaged or incomplete, so nothing was opened.',
+  'link.error.tooLarge': 'This link holds more than a small project can, so nothing was opened.',
+  'link.copy.title': 'Link to this project',
+  'link.copy.copied':
+    'Link copied. It contains the whole project and its code: anyone who has it can open a copy.',
+  'link.copy.fieldBody':
+    'The browser did not allow copying, so copy the link yourself (it is selected: press Ctrl+C). It contains the whole project and its code: anyone who has it can open a copy.',
+  'link.copy.fieldLabel': 'Link to this project',
+  'link.copy.tooLong':
+    'This project is too long for a link. Download the file instead and share the file.',
+  'link.copy.failed': 'The link could not be made. Try again, or download the file instead.',
+  'link.copy.download': 'Download the file',
+  'link.copy.close': 'Close',
   'example.error': 'This example could not be opened.',
   'example.ohms-law.title': "Ohm's law",
   'example.ohms-law.summary':

@@ -1,4 +1,5 @@
 import { FirstRunHost } from './FirstRun.js';
+import { LinkHost } from './LinkHost.js';
 import { CapabilitiesHost } from './Capabilities.js';
 import { ProblemReportHost } from './ProblemReport.js';
 import { ShortcutsHost } from './ShortcutsDialog.js';
@@ -119,6 +120,7 @@ export function App() {
       <VersionStatus />
       <CapabilitiesHost />
       <FirstRunHost />
+      <LinkHost />
       <ProblemReportHost />
       <ShortcutsHost />
       <BoardChangeHost />

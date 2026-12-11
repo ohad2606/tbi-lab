@@ -13,6 +13,7 @@ import { SimulationDispatcher } from './sim/dispatch.js';
 import { SimulationController, type WorkerLike } from './sim/controller.js';
 import { AppStore, type Preferences } from './state/app.js';
 import { App } from './ui/App.js';
+import { holdStartupLink } from './ui/LinkHost.js';
 import { StoreContext } from './ui/context.js';
 import './styles.css';
 import { randomId } from './ids.js';
@@ -112,6 +113,8 @@ async function main() {
     repairLayout: repairManual,
     routeLayout: routeAutomatic,
   });
+  // A shared link in the address is read once and removed before anything else can fail (R6).
+  holdStartupLink();
   render(
     <StoreContext.Provider value={store}>
       <App />

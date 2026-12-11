@@ -1731,6 +1731,33 @@ select {
   margin-block-start: 1rem;
 }
 
+/* Shared links (Phase 8 S4): the question and the copy-link fallback. Reflows at 320 px. */
+.link-dialog {
+  max-inline-size: min(30rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+}
+
+.link-dialog .dialog-actions {
+  flex-wrap: wrap;
+}
+
+.link-dialog .button {
+  min-block-size: 24px;
+  min-inline-size: 24px;
+}
+
+.link-field {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 24px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--muted);
+  background: var(--panel);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
 /* Palette groups: a quiet label, not another heading level of noise. */
 .palette-group + .palette-group {
   margin-block-start: 0.6rem;

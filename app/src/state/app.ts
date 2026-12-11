@@ -65,6 +65,7 @@ import {
   type ProjectIndexEntry,
   type ProjectStorage,
 } from '../persistence/store.js';
+import { buildProjectLink, type BuiltLink } from '../links.js';
 import {
   findExample,
   loadExampleDocument,
@@ -938,6 +939,53 @@ export class AppStore {
       },
     });
     return true;
+  }
+
+  /**
+   * Phase 8 S4 (R5): a project that came from a shared link is saved ONLY after the user confirmed.
+   * Always a copy with a new identity and a free name (never overwrites); it is opened, never run.
+   */
+  async openSharedProject(shared: ProjectDocument): Promise<boolean> {
+    this.deps.simulation?.stop();
+    await this.autosave?.flush();
+    let doc: ProjectDocument;
+    try {
+      const name = this.uniqueName(shared.name, await this.libraryNames());
+      doc = this.layoutOnOpen(copyAsNewProject(shared, this.newIdentity(name)));
+      await this.deps.storage!.add(doc);
+    } catch (e) {
+      this.storageFailure(e, 'import.error.storage');
+      return false;
+    }
+    this.deps.prefs.set(PREF_LAST_PROJECT, doc.projectId);
+    this.clearHistory();
+    this.set({
+      screen: 'editor',
+      doc,
+      readOnly: null,
+      unreadable: null,
+      selection: emptySelection(),
+      notice: { key: 'link.opened', params: { name: isolateUserText(doc.name) }, tone: 'info' },
+    });
+    await this.refreshProjects().catch(() => undefined);
+    return true;
+  }
+
+  /** The share link of the open project (R7), or why there is none. */
+  makeProjectLink(where: { origin: string; pathname: string }): Promise<BuiltLink> {
+    const doc = this.stateValue.doc;
+    if (!doc) return Promise.resolve({ ok: false, reason: 'failed' });
+    const exportedAt = (this.deps.clock ?? { now: () => new Date() }).now().toISOString();
+    return buildProjectLink(doc, where, { appVersion: APP_VERSION, exportedAt });
+  }
+
+  /**
+   * Show a status notice that is announced EVERY time, also when the same message repeats: the
+   * previous one is cleared first, so the live region sees a new insertion.
+   */
+  announceNotice(notice: Notice): void {
+    this.set({ notice: null });
+    setTimeout(() => this.set({ notice }), 30);
   }
 
   /** Start a new local project from a curated example. */

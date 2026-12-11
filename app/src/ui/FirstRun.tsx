@@ -29,6 +29,10 @@ export function openFirstRun(): void {
 
 /** Skip or Esc hides the automatic welcome for this page session only. */
 let skippedThisSession = false;
+/** A shared link is being opened: the welcome would be a second question at once. */
+export function suppressFirstRunThisSession(): void {
+  skippedThisSession = true;
+}
 
 /** Mounted once (App): opens itself for a new device, on request for everyone. */
 export function FirstRunHost() {

@@ -47,6 +47,7 @@ export default defineConfig({
       testIgnore: [
         '**/anonymous-*.spec.ts',
         '**/a11y-anonymous.spec.ts',
+        '**/a11y-links.spec.ts',
         '**/a11y-uno-dev.spec.ts',
         '**/uno-canvas.spec.ts',
         '**/uno-canvas-run.spec.ts',
@@ -58,7 +59,7 @@ export default defineConfig({
     {
       // Phase 8 S1: the public (anonymous) bundle on a plain static preview; zero server requests.
       name: 'anonymous',
-      testMatch: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts'],
+      testMatch: ['**/anonymous-*.spec.ts', '**/a11y-anonymous.spec.ts', '**/a11y-links.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1400, height: 860 },
