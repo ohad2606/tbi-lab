@@ -10,7 +10,8 @@
 import type { MutableRef } from 'preact/hooks';
 import { boundsOf, drawnBoxes, fitCamera, overlayBoxes } from './fitCamera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
-import { revealDelta, type Box } from './revealDelta.js';
+import { FOCUS_MARGIN, revealDelta, type Box } from './revealDelta.js';
+import { placementCamera, type Reserve } from './placementCamera.js';
 import { ScrollNote } from './scrollNote.js';
 import { placeSpot } from '../geometry/placeSpot.js';
 import { panCamera } from './viewPan.js';
@@ -187,6 +188,13 @@ const MAX_SCALE = 4;
 const DRAG_THRESHOLD_PX = 4;
 /** World units kept clear around the keyboard wiring candidate. */
 const KB_TARGET_MARGIN = 40;
+/**
+ * Fixed strips the placement pan keeps clear (screen px): the view controls (a column at the right
+ * edge, a row on top in a short view) and the hint. Constants, not measurements, so the pan is the
+ * same on every run (UNO-FU3).
+ */
+const PLACE_RESERVE: Reserve = { left: 0, top: 0, right: 56, bottom: 72 };
+const PLACE_RESERVE_SHORT: Reserve = { left: 0, top: 44, right: 0, bottom: 0 };
 /** World units a pin's hit target and a part's focus ring reach beyond the part's box. */
 const FIT_REACH = 10;
 /** How long after a project's opening fit its example probes may still arrive. */
@@ -508,6 +516,27 @@ export function Canvas({
     return r.ok ? r.id : null;
   };
 
+  /** Pan once, from world boxes only: the new part and, where they fit, the existing parts stay in view. */
+  const panToPlaced = (type: ComponentTypeId, at: Point) => {
+    const r = addComponent(doc, type, at);
+    if (!r.ok || size.w <= 0) return;
+    const added = r.doc.components.find((c) => c.id === r.id);
+    if (!added) return;
+    const others = doc.components.map((c) => componentBox(doc, c));
+    setCamera((c) => {
+      const next = placementCamera(
+        c,
+        size,
+        componentBox(r.doc, added),
+        others,
+        size.h < SHORT_VIEW_PX ? PLACE_RESERVE_SHORT : PLACE_RESERVE,
+        FOCUS_MARGIN,
+      );
+      if (next !== c && c === fitChoice.current) fitChoice.current = next;
+      return next;
+    });
+  };
+
   apiRef.current = {
     clearStatus() {
       // While wiring from the keyboard, the status is the current instruction: it stays.
@@ -529,7 +558,10 @@ export function Canvas({
       // nothing and touches no other part's terminal.
       const at = placeSpot(doc, type, center);
       const id = place(type, at);
-      if (id) focusComponent(id);
+      if (id) {
+        panToPlaced(type, at);
+        focusComponent(id);
+      }
     },
   };
 

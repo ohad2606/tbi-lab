@@ -40,6 +40,11 @@ export const KNOWN_FAULTS = [
   'hex_empty',
   'unknown_request',
   'mcu_not_loaded',
+  'mcu_stopped',
+  'mcu_image_too_large',
+  'mcu_time_in_past',
+  'mcu_unknown_pad',
+  'mcu_bad_value',
 ] as const;
 
 export type UnoFaultCode = (typeof KNOWN_FAULTS)[number];

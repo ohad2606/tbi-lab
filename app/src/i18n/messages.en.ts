@@ -1499,6 +1499,17 @@ export const en = {
   'uno.fault.hex_empty': 'The program file is empty.',
   'uno.fault.unknown_request': 'The board received a request it does not understand.',
   'uno.fault.mcu_not_loaded': 'No program is loaded. Press Run.',
+  'uno.warning.servo_signal':
+    'The signal wire of {components} has no valid signal, so the servo does not move. Check that your program starts the servo ({call}) on the pin you wired.',
+  'uno.fault.mcu_stopped': 'The board is stopped and cannot run any more. Press Reset, then Run.',
+  'uno.fault.mcu_image_too_large':
+    'The program is too big for the board memory. Make it shorter, then press Run.',
+  'uno.fault.mcu_time_in_past':
+    'The simulator got a moment that is already over. This is a problem in the simulator, not a mistake of yours. Press Reset, then Run.',
+  'uno.fault.mcu_unknown_pad':
+    'A pin was used that this board does not have, or cannot use here. Check the pin numbers in your program and wiring, then press Run.',
+  'uno.fault.mcu_bad_value':
+    'A pin got a value that is not a valid number (for example a voltage or a resistance). Check the values in your circuit, then press Run.',
   'uno.fault.pad_current_over_abs_max':
     'A board pin would carry more than its {maxMa} absolute maximum (is the {led} on {pinD13} missing a resistor?). Add a resistor of about {ohm220} in series with the {led}, then press Run.',
   'uno.fault.unknown': 'The board reported a problem. Press Run to try again.',
@@ -2383,7 +2394,7 @@ export const en = {
   'limitation.servo_supply_range':
     'Simulated only with a 4.8–6.0 V supply; outside that range the servo holds still.',
   'limitation.servo_mapping':
-    '1.0–2.0 ms pulses map to 0–180° (also on the ESP32). Uno run (Servo library): 544–2400 µs map to 0–180°, so the same pulse shows a different angle on the two boards. Real SG90 units vary (some travel about 150°). 10 µs deadband, 600°/s, no torque or load.',
+    'Servo pulses of 1.0–2.0 ms turn the horn from 0° to 180°. This is the default, also on the ESP32. On the Uno, the Servo library uses 544–2400 µs for 0–180°. So the same pulse shows a different angle on the two boards. Real SG90 servos differ from each other. Some turn only about 150°. The model ignores changes under 10 µs. The horn turns at 600°/s. There is no torque and no load.',
   'limitation.servo_frames':
     'Pulses of 400–2600 µs are accepted with frames up to 50 ms apart; the response to frames much shorter than 20 ms is not specified by the manufacturer.',
   'limitation.esp32_pwm':

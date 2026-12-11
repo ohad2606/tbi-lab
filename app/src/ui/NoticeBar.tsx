@@ -11,6 +11,10 @@ import { useAppState, useStore, useT } from './context.js';
 import { TOOLBAR_BUILD_ID, programBoardOf, requestCodeView } from './buildAction.js';
 import { AnonNote, AnonStatus } from './AnonNote.js';
 import { TabOutdatedBanner } from './StorageNotices.js';
+import { servoSilentIds, servoSilentText } from '../uno/servoNotice.js';
+
+/** A floating servo wire is normal for a moment at start-up: the notice waits this long (ms). */
+const SERVO_SILENT_MS = 1500;
 
 const damage = (w: RatingWarning[]) => w.filter((x) => x.kind === 'absolute');
 const operating = (w: RatingWarning[]) => w.filter((x) => x.kind !== 'absolute');
@@ -28,6 +32,18 @@ export function NoticeBar() {
   const store = useStore();
   const t = useT();
   const running = sim.status === 'running' ? sim.outcome : null;
+  // Uno run only (the ESP32 reports the same fact in its panel): a powered servo whose wire is never driven.
+  const silent =
+    running?.ok && doc && running.engineVersion === 'uno'
+      ? servoSilentIds(doc.components, running.components)
+      : [];
+  const silentKey = silent.join('|');
+  const [silentShown, setSilentShown] = useState('');
+  useEffect(() => {
+    if (!silentKey) return setSilentShown('');
+    const h = setTimeout(() => setSilentShown(silentKey), SERVO_SILENT_MS);
+    return () => clearTimeout(h);
+  }, [silentKey]);
   return (
     <div class="banners">
       {/* K11 live regions live INSIDE this one grid row: as separate children of .app (an explicit
@@ -118,6 +134,11 @@ export function NoticeBar() {
               {t('rating.unrated.note')}
             </span>
           )}
+        </div>
+      )}
+      {silentKey !== '' && silentShown === silentKey && (
+        <div class="banner banner-warning" role="status" data-testid="uno-servo-silent">
+          {servoSilentText(t, silent)}
         </div>
       )}
       {running?.ok && running.notConnected.length > 0 && (
