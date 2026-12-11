@@ -293,6 +293,31 @@ describe('S5b: what arduino-cli linked (C-S5b-5)', () => {
     },
   );
 
+  it('no used_libraries list and a managed library requested: internal (fail closed)', async () => {
+    const { out } = await build(setup(() => undefined).provider);
+    expect(out.failure).toBe('internal');
+    expect(out.diagnostics[0]!.message).toBe('Build service: sandbox output rejected.');
+  });
+
+  it('no used_libraries list, no managed library: the name check is unchanged', async () => {
+    const mk = (names: string[]) => {
+      const s = setup(() => undefined);
+      const answer = s.runner.answer;
+      s.runner.answer = (J) => {
+        mkdirSync(join(J, 'build', 'libraries'), { recursive: true });
+        for (const n of names) mkdirSync(join(J, 'build', 'libraries', n));
+        return answer(J);
+      };
+      return s.provider;
+    };
+    const sketch = '#include <Wire.h>\nvoid setup(){}\nvoid loop(){}\n';
+    const ok = await build(mk(['Wire']), [], sketch);
+    expect(ok.out.ok, JSON.stringify(ok.out.diagnostics)).toBe(true);
+    const bad = await build(mk(['Wire', 'Servo']), [], sketch);
+    expect(bad.out.failure).toBe('internal');
+    expect(bad.out.diagnostics[0]!.message).toBe('Build service: unexpected library in the build.');
+  });
+
   it('a managed library linked although the request did not pin it: internal', async () => {
     const { out } = await build(setup(expected).provider, []);
     expect(out.failure).toBe('internal');
