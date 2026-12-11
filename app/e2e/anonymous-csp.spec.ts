@@ -11,6 +11,7 @@ import { extname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { TEST_PORTS, origin, portBaseSuffix } from '../../scripts/test-ports';
 import { PUBLIC_CSP } from '../publicHtml.config';
+import { projectFragment } from './links-helpers.js';
 
 test.use({
   storageState: { cookies: [], origins: [] },
@@ -89,6 +90,21 @@ async function watch(page: Page) {
     ...consoleCsp,
   ];
 }
+
+test('shared links under the sample headers: decode, question, copy link: 0 violations', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const violations = await watch(page);
+  await page.goto('/' + projectFragment('CSP link'));
+  await page.getByTestId('link-confirm-open').click();
+  await expect(page.getByTestId('canvas')).toBeVisible();
+  await page.getByTestId('app-menu-button').click();
+  await page.getByTestId('menu-copy-link').click();
+  await expect(page.getByTestId('notice')).toHaveAttribute('data-key', 'link.copy.copied');
+  expect(await violations()).toEqual([]);
+});
 
 test('a real session under the sample headers: 0 violations, no request to another origin', async ({
   page,

@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { origin, portBaseSuffix } from '../../scripts/test-ports';
 import { goToProjects } from './helpers.js';
+import { openLink, projectFragment } from './links-helpers.js';
 
 // A fresh device: no stored flags, no cookies, no service worker (the welcome dialog shows).
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
@@ -115,6 +116,34 @@ test('a fresh visit: edit, run (module Worker), examples, save, 3D, details: zer
   const bad = violations(urls, files(), ORIGIN);
   expect(bad, `requests that are not files of the bundle:\n${bad.join('\n')}`).toEqual([]);
   // The detector saw real traffic (the bundle's own files), so an empty list is not "recorded nothing".
+  expect(urls.length).toBeGreaterThan(5);
+});
+
+test('links (S4, R8): #example, an unknown id and a #p= round trip make zero server requests', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const urls = record(context);
+  await openLink(page, '#example=led-current');
+  await expect(page.getByTestId('canvas')).toBeVisible();
+  await openLink(page, '#example=not-a-real-example');
+  await expect(page.getByTestId('notice')).toHaveAttribute('data-key', 'link.unknown');
+  await openLink(page, projectFragment('Zero requests'));
+  await page.getByTestId('link-confirm-open').click();
+  await expect(page.getByTestId('canvas')).toBeVisible();
+  // Copy the link of the open project, then open it again (the whole round trip, still local).
+  await page.getByTestId('app-menu-button').click();
+  await page.getByTestId('menu-copy-link').click();
+  await expect(page.getByTestId('notice')).toHaveAttribute('data-key', 'link.copy.copied');
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+  await page.goto('about:blank');
+  await page.goto(url);
+  await expect(page.getByTestId('link-confirm')).toBeVisible();
+  await page.getByTestId('link-confirm-cancel').click();
+  await sleep(page, 300);
+  const bad = violations(urls, files(), ORIGIN);
+  expect(bad, `requests that are not files of the bundle:\n${bad.join('\n')}`).toEqual([]);
   expect(urls.length).toBeGreaterThan(5);
 });
 

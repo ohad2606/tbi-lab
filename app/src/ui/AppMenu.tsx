@@ -12,6 +12,7 @@ import { BUILD_INFO } from '../buildInfo.js';
 import { useAppState, useStore, useT } from './context.js';
 import { downloadProject } from './download.js';
 import { forgetSessionConsents } from './signOut.js';
+import { openCopyLink } from './LinkHost.js';
 import { openGuide } from './GuideDialog.js';
 import { openProblemReport } from './ProblemReport.js';
 import { openBoardChange } from './BoardChangeDialog.js';
@@ -264,6 +265,23 @@ export function AppMenu({ chooseImport }: { chooseImport: () => void }) {
               onClick={run(() => void downloadProject(store, doc.projectId))}
             >
               {t('menu.export')}
+            </button>
+          )}
+          {doc && !state.readOnly && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-testid="menu-copy-link"
+              aria-haspopup="dialog"
+              aria-labelledby="menu-copy-link-label"
+              aria-describedby="menu-copy-link-hint"
+              onClick={run(() => openCopyLink(button.current))}
+            >
+              <span id="menu-copy-link-label">{t('menu.copyLink')}</span>
+              <span id="menu-copy-link-hint" class="menu-hint">
+                {t('menu.copyLinkHint')}
+              </span>
             </button>
           )}
           {FEEDBACK_URL && (
