@@ -220,8 +220,10 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.press('Enter');
     await page.getByTestId('uno-run').focus();
     await page.keyboard.press('Enter');
-    const status = page.getByTestId('uno-status');
-    await expect(status).toHaveAttribute('data-status', 'failed', { timeout: 15_000 });
+    await expect(page.getByTestId('uno-status')).toHaveAttribute('data-status', 'failed', {
+      timeout: 15_000,
+    });
+    const status = page.getByTestId('uno-fault');
     await expect(status).toContainText('D13');
     await expect(status).toContainText('40 mA');
     await expect(status).toContainText(lang === 'he' ? 'נגד' : 'resistor');
