@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LOCALES, isolateLtr, translate } from '../i18n/i18n.js';
-import { servoSilentIds, servoSilentText } from './servoNotice.js';
+import { LOCALES, isolateLtr, translate } from '../src/i18n/i18n.js';
+import { servoSilentIds, servoSilentText } from '../src/ui/servoNotice.js';
 
 const servo = (state: Record<string, unknown>) => ({ type: 'component.servo_sg90', state });
 

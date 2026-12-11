@@ -11,7 +11,7 @@ import { useAppState, useStore, useT } from './context.js';
 import { TOOLBAR_BUILD_ID, programBoardOf, requestCodeView } from './buildAction.js';
 import { AnonNote, AnonStatus } from './AnonNote.js';
 import { TabOutdatedBanner } from './StorageNotices.js';
-import { servoSilentIds, servoSilentText } from '../uno/servoNotice.js';
+import { servoSilentIds, servoSilentText } from './servoNotice.js';
 
 /** A floating servo wire is normal for a moment at start-up: the notice waits this long (ms). */
 const SERVO_SILENT_MS = 1500;

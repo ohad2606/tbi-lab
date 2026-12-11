@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeReserve } from './placeReserve.js';
+import { placeReserve } from '../src/ui/placeReserve.js';
 
 const ctl = { left: 700, right: 788, bottom: 150 };
 describe('placeReserve', () => {
