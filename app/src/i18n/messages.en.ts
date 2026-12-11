@@ -1423,6 +1423,12 @@ export const en = {
   'uno.serial.sent': 'Sent: {text}',
   'uno.serial.notRunning': 'Nothing was sent: the program is not running. Press Run.',
   'uno.serial.nothingToSend': 'Nothing to send: type some text first.',
+  'uno.serial.notDelivered.stopped.one': '1 byte was not delivered: the board was not running.',
+  'uno.serial.notDelivered.stopped': '{count} bytes were not delivered: the board was not running.',
+  'uno.serial.notDelivered.full.one':
+    "1 byte was not delivered: the board's input buffer was full ({size} bytes).",
+  'uno.serial.notDelivered.full':
+    "{count} bytes were not delivered: the board's input buffer was full ({size} bytes).",
   'uno.serial.clear': 'Clear',
   'uno.serial.cleared': 'Serial monitor cleared.',
   'uno.speed.slow':

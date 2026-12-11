@@ -250,6 +250,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
       <UnoSerialMonitor
         serial={view.serial}
         baud={view.baud}
+        inputDropped={view.inputDropped}
         running={view.status === 'running'}
         onSend={(text) => sim.sendSerial(text)}
         onClear={() => sim.clearSerial()}

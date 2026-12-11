@@ -419,3 +419,107 @@ for (const lang of ['en', 'he'] as const) {
     expect(found).toEqual([]);
   });
 }
+
+// Phase 7 S3 follow-up: typed input the board did not get is shown and said (never silent), EN and HE.
+// The real board drains typed bytes faster than a page can type them, and the stopped case only arises
+// from a start/stop race (the field itself refuses to send while stopped), so the worker's own message
+// `serialInputDropped` is posted to the real Worker object the page created; everything from there on
+// (run host, monitor, live region) is the real code. The counter model is unit-tested.
+const D = {
+  en: {
+    stopped: /^\u2066?12\u2069? bytes were not delivered: the board was not running\.$/,
+    full: /\u2066?3000\u2069? bytes were not delivered: the board's input buffer was full \(\u20664096\u2069 bytes\)\./,
+  },
+  he: {
+    stopped: /^\u2066?12\u2069? בתים לא נמסרו ללוח: הלוח לא היה פעיל\.$/,
+    full: /\u2066?3000\u2069? בתים לא נמסרו ללוח: מאגר הקלט של הלוח היה מלא/,
+  },
+} as const;
+for (const lang of ['en', 'he'] as const) {
+  test(`input the board did not receive is shown and spoken at most once a second, ${lang}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const Real = Worker;
+      (window as any).__workers = [];
+      (window as any).Worker = class extends Real {
+        constructor(url: string | URL, opts?: WorkerOptions) {
+          super(url, opts);
+          (window as any).__workers.push(this);
+        }
+      };
+    });
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await page.evaluate(() => {
+      (window as any).__said = [];
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid=uno-serial-speech]')?.textContent?.trim();
+        if (text) (window as any).__said.push(text);
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const post = (stopped: number, overflow: number) =>
+      page.evaluate(
+        ([s, o]) => {
+          const w = (window as any).__workers.at(-1) as Worker;
+          w.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'serialInputDropped', stopped: s, overflow: o, timeNs: 1 },
+            }),
+          );
+        },
+        [stopped, overflow],
+      );
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await tabTo(page, 'uno-run');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('uno-stop')).toBeEnabled();
+    // The run's worker can start a moment after Stop is enabled (CI run 48720535946, he): wait for it.
+    await expect
+      .poll(() => page.evaluate(() => ((window as any).__workers as Worker[]).length))
+      .toBeGreaterThan(0);
+    const notice = page.getByTestId('uno-serial-notdelivered');
+    await expect(notice).toHaveCount(0); // zero: nothing shown
+    await tabTo(page, 'uno-serial-input');
+
+    await post(12, 0);
+    await expect(notice).toHaveText(D[lang].stopped);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__said as string[]))
+      .toContainEqual(expect.stringMatching(D[lang].stopped));
+    expect(await focused(page)).toBe('uno-serial-input'); // focus never moves by itself
+
+    // A paste that overflows again and again: the sentence follows, the speech is throttled.
+    const t0 = Date.now();
+    for (let i = 1; i <= 12; i++) {
+      await post(12, i * 250);
+      await page.waitForTimeout(200);
+    }
+    const secs = (Date.now() - t0) / 1000;
+    await expect(notice).toContainText(D[lang].full);
+    const said = await page.evaluate(() => (window as any).__said as string[]);
+    const spoken = said.filter((x) => /\d/.test(x)).filter((x, i, a) => x !== a[i - 1]);
+    expect(spoken.length).toBeGreaterThanOrEqual(1);
+    expect(spoken.length).toBeLessThanOrEqual(Math.ceil(secs) + 1);
+    await expect(page.getByTestId('uno-serial-speech')).toHaveAttribute('aria-live', 'polite');
+
+    // axe with the notice on screen.
+    await page.evaluate(axeSource);
+    const found = await page.evaluate(async () => {
+      const r = await (window as any).axe.run(document.querySelector('[data-testid=uno-dev]'), {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      });
+      return r.violations.flatMap((v: any) =>
+        v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')}`),
+      );
+    });
+    expect(found).toEqual([]);
+
+    // Readable after Stop; a new Run clears the counts.
+    await page.getByTestId('uno-stop').click();
+    await expect(notice).toBeVisible();
+    await page.getByTestId('uno-run').click();
+    await expect(notice).toHaveCount(0);
+  });
+}

@@ -17,6 +17,7 @@ import type { MessageKey } from '../i18n/messages.en.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
+import { AnnounceThrottle, droppedSentences, type InputDropped } from './serialDropped.js';
 import { newLinesToSpeak, type SerialSnapshot } from './serialBuffer.js';
 
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -39,6 +40,7 @@ export interface SerialViewProps {
   serial: SerialSnapshot;
   baud: string | null;
   running: boolean;
+  inputDropped: InputDropped;
   speak: boolean;
   input: string;
   logRef?: { current: HTMLPreElement | null };
@@ -53,6 +55,7 @@ export interface SerialViewProps {
 export function UnoSerialMonitorView(p: SerialViewProps): VNode {
   const { t, serial } = p;
   const first = serial.completed - serial.lines.length;
+  const notDelivered = droppedSentences(t, p.inputDropped);
   const empty = serial.lines.length === 0 && serial.partial === '' && serial.dropped === 0;
   return (
     <section class="uno-serial" aria-labelledby="uno-serial-h" data-testid="uno-serial">
@@ -139,6 +142,13 @@ export function UnoSerialMonitorView(p: SerialViewProps): VNode {
       <p id="uno-serial-send-hint" class="muted small">
         {t('uno.serial.sendHint')}
       </p>
+      {notDelivered.length > 0 && (
+        <div class="small" data-testid="uno-serial-notdelivered">
+          {notDelivered.map((s) => (
+            <p key={s}>{s}</p>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -147,12 +157,14 @@ export function UnoSerialMonitor({
   serial,
   baud,
   running,
+  inputDropped,
   onSend,
   onClear,
 }: {
   serial: SerialSnapshot;
   baud: string | null;
   running: boolean;
+  inputDropped: InputDropped;
   onSend: (text: string) => boolean;
   onClear: () => void;
 }) {
@@ -191,6 +203,18 @@ export function UnoSerialMonitor({
     return () => clearInterval(id);
   }, [speak]);
 
+  // Not delivered (board not running / buffer full): the sentence is always visible; it is spoken once
+  // per change, at most once a second with the latest totals, in the speech region (polite).
+  const dropSay = useRef<AnnounceThrottle | null>(null);
+  dropSay.current ??= new AnnounceThrottle((text) => announceSpeech(text));
+  useEffect(() => {
+    const say = dropSay.current;
+    const sentences = droppedSentences(tRef.current, inputDropped);
+    if (sentences.length === 0) say?.reset();
+    else say?.push(sentences.join(' '));
+  }, [inputDropped.stopped, inputDropped.overflow]);
+  useEffect(() => () => dropSay.current?.cancel(), []);
+
   const send = () => {
     const text = input;
     if (!running) {
@@ -213,6 +237,7 @@ export function UnoSerialMonitor({
         serial={serial}
         baud={baud}
         running={running}
+        inputDropped={inputDropped}
         speak={speak}
         input={input}
         logRef={log}
