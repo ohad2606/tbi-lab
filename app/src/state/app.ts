@@ -56,6 +56,7 @@ import {
   resolveBoardChoice,
   type BoardChoice,
 } from './boardChoice.js';
+import { applyBoardChange, boardOf, planBoardChange } from './boardChange.js';
 import { Autosave, type SaveState } from '../persistence/autosave.js';
 import {
   ProjectExistsError,
@@ -775,6 +776,54 @@ export class AppStore {
     this.deps.prefs.set(PREF_ONBOARDING, dismissed ? 'dismissed' : '');
   }
 
+  /** Structural edits wait for a stopped run (the palette's lock); same test for Change board. */
+  runBlocksBoardChange(): boolean {
+    const s = this.stateValue.sim.status;
+    return s === 'running' || s === 'starting' || s === 'stopping';
+  }
+
+  /** Activating "Change board…" during a run: say why, in the polite notice (again each time). */
+  announceBoardChangeBlocked(): void {
+    const notice: Notice = { key: 'board.change.running', tone: 'info' };
+    this.set({ notice: null });
+    setTimeout(() => this.set({ notice }), 30);
+  }
+
+  /**
+   * Flow C: replace the project's one board (UNO-BOARD-PICKER-SPEC §4) as ONE undo step: board,
+   * wires and code come back together on Undo. Returns whether it was applied.
+   */
+  changeBoard(choice: BoardChoice): boolean {
+    const doc = this.stateValue.doc;
+    const board = doc ? boardOf(doc) : null;
+    if (!doc || !board || this.stateValue.readOnly) return false;
+    if (this.runBlocksBoardChange()) {
+      this.announceBoardChangeBlocked();
+      return false;
+    }
+    const option = boardOptions(true).find((o) => o.choice === choice)!;
+    const result = applyBoardChange(doc, planBoardChange(doc, board.id, option.type));
+    const ok = this.apply(
+      result,
+      result.ok && result.boardId
+        ? { ...emptySelection(), components: [result.boardId] }
+        : emptySelection(),
+      { allowOverlap: true },
+    );
+    if (ok && result.ok) {
+      const name = translate(this.stateValue.locale, option.nameKey);
+      const n = result.removedCount;
+      this.set({
+        notice: {
+          key: (n === 1 ? 'board.change.done.one' : 'board.change.done') as MessageKey,
+          params: { board: option.ltrName ? isolateLtr(name) : name, n },
+          tone: 'info',
+        },
+      });
+    }
+    return ok;
+  }
+
   /** The board last chosen for a new project on this device; unknown or unavailable = no board. */
   lastBoardChoice(unoAvailable: boolean): BoardChoice {
     return resolveBoardChoice(this.deps.prefs.get(PREF_BOARD_CHOICE), unoAvailable);
@@ -967,6 +1016,8 @@ export class AppStore {
        * OS-04 overlap gate does not apply (an undo must always be able to go back).
        */
       restore?: boolean;
+      /** A replacement in place (Change board): the new part may touch its neighbours; routes are still redone. */
+      allowOverlap?: boolean;
       /** The caller announces a refusal itself: its notice is shown but is not a live region. */
       quiet?: boolean;
       /** The one wire the user is moving, for the connection announcement. */
@@ -1002,7 +1053,8 @@ export class AppStore {
       layoutGeometryKey(current) !== layoutGeometryKey(result.doc)
     )
       result = { ...result, doc: this.deps.routeLayout(result.doc) };
-    const overlap = options.restore ? null : newOverlap(current, result.doc);
+    const overlap =
+      options.restore || options.allowOverlap ? null : newOverlap(current, result.doc);
     if (overlap) {
       // Sprint 13 OS-04: a part added, moved or rotated onto another part's body is refused
       // (one rule for the Circuit and 3D views, geometry/overlap.ts); the layout stays as it was.
