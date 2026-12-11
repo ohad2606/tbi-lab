@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOCALES, translate } from '../i18n/i18n.js';
+import { LOCALES, isolateLtr, translate } from '../i18n/i18n.js';
 import { servoSilentIds, servoSilentText } from './servoNotice.js';
 
 const servo = (state: Record<string, unknown>) => ({ type: 'component.servo_sg90', state });
@@ -45,7 +45,12 @@ describe('servoSilentText', () => {
       expect(text).toContain('servo1');
       expect(text).toContain('⁦'); // isolateLtr wraps the id
       expect(text).not.toMatch(/\{\w+\}/);
-      expect(text).not.toBe(translate(loc, 'mcu.warning.generic', { code: 'x' }));
+      expect(text).toBe(
+        translate(loc, 'uno.warning.servo_signal', {
+          components: isolateLtr('servo1'),
+          call: isolateLtr('Servo.attach'),
+        }),
+      );
     }
   });
 });

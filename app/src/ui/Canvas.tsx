@@ -11,7 +11,8 @@ import type { MutableRef } from 'preact/hooks';
 import { boundsOf, drawnBoxes, fitCamera, overlayBoxes } from './fitCamera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
 import { FOCUS_MARGIN, revealDelta, type Box } from './revealDelta.js';
-import { placementCamera, type Reserve } from './placementCamera.js';
+import { placementCamera } from './placementCamera.js';
+import { placeReserve } from './placeReserve.js';
 import { ScrollNote } from './scrollNote.js';
 import { placeSpot } from '../geometry/placeSpot.js';
 import { panCamera } from './viewPan.js';
@@ -188,13 +189,6 @@ const MAX_SCALE = 4;
 const DRAG_THRESHOLD_PX = 4;
 /** World units kept clear around the keyboard wiring candidate. */
 const KB_TARGET_MARGIN = 40;
-/**
- * Fixed strips the placement pan keeps clear (screen px): the view controls (a column at the right
- * edge, a row on top in a short view) and the hint. Constants, not measurements, so the pan is the
- * same on every run (UNO-FU3).
- */
-const PLACE_RESERVE: Reserve = { left: 0, top: 0, right: 56, bottom: 72 };
-const PLACE_RESERVE_SHORT: Reserve = { left: 0, top: 44, right: 0, bottom: 0 };
 /** World units a pin's hit target and a part's focus ring reach beyond the part's box. */
 const FIT_REACH = 10;
 /** How long after a project's opening fit its example probes may still arrive. */
@@ -523,13 +517,27 @@ export function Canvas({
     const added = r.doc.components.find((c) => c.id === r.id);
     if (!added) return;
     const others = doc.components.map((c) => componentBox(doc, c));
+    // Real sizes, rounded up to 8 px (placeReserve): follows text size and a wrapped hint.
+    const wrap = svgRef.current?.parentElement;
+    const wr = wrap?.getBoundingClientRect();
+    const cr = wrap?.querySelector(':scope > .canvas-controls')?.getBoundingClientRect();
+    const reserve = placeReserve({
+      rootPx: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+      controls:
+        wr && cr
+          ? { left: cr.left - wr.left, right: cr.right - wr.left, bottom: cr.bottom - wr.top }
+          : null,
+      viewW: size.w,
+      hintH: wrap?.querySelector(':scope > .canvas-hint')?.getBoundingClientRect().height ?? 0,
+      short: size.h < SHORT_VIEW_PX,
+    });
     setCamera((c) => {
       const next = placementCamera(
         c,
         size,
         componentBox(r.doc, added),
         others,
-        size.h < SHORT_VIEW_PX ? PLACE_RESERVE_SHORT : PLACE_RESERVE,
+        reserve,
         FOCUS_MARGIN,
       );
       if (next !== c && c === fitChoice.current) fitChoice.current = next;
