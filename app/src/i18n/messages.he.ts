@@ -1320,6 +1320,13 @@ export const he: Record<MessageKey, string> = {
   'uno.announce.reset': 'בוצע איפוס. הלוח במצב הדלקה ראשוני.',
   'uno.led.on': 'דולק',
   'uno.led.off': 'כבוי',
+  'uno.lcd.name': 'צג LCD, 16 עמודות ושתי שורות',
+  'uno.lcd.line1': 'צג LCD, שורה 1: {text}',
+  'uno.lcd.line2': 'צג LCD, שורה 2: {text}',
+  'uno.lcd.notice.unpowered': 'אין מתח לצג.',
+  'uno.lcd.notice.displayOff': 'הצג כבוי: התוכנית כיבתה את התווים.',
+  'uno.lcd.notice.noBacklight': 'התאורה האחורית כבויה.',
+  'uno.lcd.undefined': 'תא המסומן ב-▯ מכיל תו שאין לו תמונה בצג הזה.',
   'uno.fault.worker_timeout':
     'הלוח לא התחיל לעבוד תוך 5 שניות ולכן נעצר. לחצו על „הרצה” כדי לנסות שוב.',
   'uno.fault.worker_crashed':

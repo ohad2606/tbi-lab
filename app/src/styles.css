@@ -5825,6 +5825,63 @@ select {
   }
 }
 
+/* Uno LCD 16x2 (devices' own artwork: dark text #18200c on #a9c94a lit / #c3cbb0 unlit, >= 9:1). */
+.uno-lcd {
+  margin: 0.75rem 0;
+  max-width: 26rem;
+  container-type: inline-size;
+}
+.uno-lcd-glass {
+  background: #c3cbb0;
+  color: #18200c;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  padding: 0.5rem;
+  font:
+    600 min(1.25rem, 4.6cqw) ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    Consolas,
+    monospace;
+}
+.uno-lcd-lit {
+  background: #a9c94a;
+}
+.uno-lcd-row {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 1px;
+}
+.uno-lcd-cell {
+  text-align: center;
+  line-height: 1.6;
+  background: rgba(0, 0, 0, 0.1);
+  white-space: pre;
+  min-width: 0;
+}
+.uno-lcd-undefined {
+  outline: 1px dashed #18200c;
+  outline-offset: -2px;
+}
+.uno-lcd-notice {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+@media (forced-colors: active) {
+  .uno-lcd-glass,
+  .uno-lcd-lit {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+  .uno-lcd-cell {
+    background: transparent;
+  }
+  .uno-lcd-undefined {
+    outline-color: CanvasText;
+  }
+}
+
 /* G3 / DEC-49: connect two points without dragging (WCAG 2.5.8). Global focus ring applies. */
 .connect-form {
   display: grid;
