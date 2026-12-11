@@ -1190,6 +1190,31 @@ export class EngineSession {
       if (d instanceof RegulatedOutput) return d.nodeNames().slice(1); // out and ref only
       return e.nodes;
     };
+    // The same holds when the supply rail still reaches GND, but only through resistors, diodes,
+    // LEDs and contacts (a power LED or a bleeder on a rail switched off live): such a network
+    // with no source in it sits at 0 V, so V(vcc) - V(gnd) = 0 and the module is unpowered; its
+    // stale working current would instead be forced backwards through that load (no solution
+    // through a reverse-biased LED). Checked with GND cut out of the graph: an island of a supply
+    // pin counts as fed when it holds any other element (a supply, a module output, a part device
+    // that is not a plain resistor) or an MCU pad, so only provably passive islands qualify.
+    const passive = (e: Element) =>
+      e.kind === 'switch' || e.kind === 'device' || made.get(e.key) instanceof Resistor;
+    const sourceless = (c: ComponentInstance, needs: string[]): boolean => {
+      const cut = new UnionFind();
+      const fed: string[] = pinNodes.map(({ node }) => node);
+      for (const e of elements) {
+        if (!e.active || e.component === c || unsupplied.has(e.component.id)) continue;
+        const d = made.get(e.key);
+        if (d instanceof ConstantSink) continue; // a load: neither a path nor a source
+        const ns = (d instanceof RegulatedOutput ? d.nodeNames().slice(1) : e.nodes).filter(
+          (n) => n !== REF,
+        );
+        for (const n of ns.slice(1)) cut.union(ns[0]!, n);
+        if (!passive(e)) fed.push(...ns);
+      }
+      const live = new Set(fed.map((n) => cut.find(n)));
+      return needs.every((n) => n === REF || !live.has(cut.find(n)));
+    };
     const unsupplied = new Set<string>();
     for (let grew = true; grew;) {
       grew = false;
@@ -1206,7 +1231,7 @@ export class EngineSession {
           for (const n of ns.slice(1)) uf.union(ns[0]!, n);
         }
         for (const { node } of pinNodes) uf.union(node, REF);
-        if (needs.some((n) => n !== REF && uf.find(n) !== uf.find(REF))) {
+        if (needs.some((n) => n !== REF && uf.find(n) !== uf.find(REF)) || sourceless(p.c, needs)) {
           unsupplied.add(p.c.id);
           grew = true;
         }

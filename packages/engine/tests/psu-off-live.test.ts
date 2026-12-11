@@ -99,3 +99,108 @@ describe('HC-SR04 behind ESP32 pads: PSU output switched off live', () => {
     });
   }
 });
+
+/**
+ * Follow-up (day2202 row, 2026-12-11): the supply rail also feeds a passive load — a power LED
+ * through 330 Ω, or a 1 kΩ bleeder. Switched off (PSU output or a series toggle switch), the rail
+ * still reaches GND through that load, so the module is not "isolated"; but only resistors, LEDs
+ * and contacts are left on it, which can deliver no current: the rail sits at 0 V and the module is
+ * unpowered. Before: the stale powered state forced its 15 mA working current backwards through
+ * the reverse-biased LED: no_convergence. (The bleeder cases settled before too, through a
+ * discarded pass with the rail 15 V below GND; they guard the new check. The ESP32-pad cases also
+ * solved before; they guard that pads keep counting as sources.)
+ */
+describe('Supply switched off live, the rail still loaded by passive parts', () => {
+  const loads = {
+    'power LED + 330 Ω': (b: Bench, p: string, vcc: string) => {
+      const r = b.add('component.resistor');
+      const d = b.add('component.led');
+      b.ohms(r, 330).wire(`${p}.${vcc}`, `${r}.a`).wire(`${r}.b`, `${d}.anode`);
+      b.wire(`${d}.cathode`, 'GND1.ref');
+    },
+    '1 kΩ bleeder': (b: Bench, p: string, vcc: string) => {
+      const r = b.add('component.resistor');
+      b.ohms(r, 1000).wire(`${p}.${vcc}`, `${r}.a`).wire(`${r}.b`, 'GND1.ref');
+    },
+  };
+  const build = (
+    type: (typeof cases)[number][0],
+    vcc: string,
+    load: keyof typeof loads,
+    sw: boolean,
+  ) => {
+    const b = new Bench();
+    const p = b.add(type);
+    b.psu(5, 0.2).wire(`${p}.gnd`, 'GND1.ref').wire('PSU1.negative', 'GND1.ref');
+    let s = '';
+    if (sw) {
+      s = b.add('component.toggle_switch');
+      b.set(s, 'closed', true).wire('PSU1.positive', `${s}.a`).wire(`${s}.b`, `${p}.${vcc}`);
+    } else b.wire('PSU1.positive', `${p}.${vcc}`);
+    loads[load](b, p, vcc);
+    return { b, p, s };
+  };
+  const switchOff = (e: EngineSession, sw: string, rev: number) =>
+    sw
+      ? e.applyControl(sw, { closed: false }, rev)
+      : e.applyPsuControl('PSU1', { outputEnabled: false }, rev);
+  for (const [type, vcc] of cases)
+    for (const load of Object.keys(loads) as (keyof typeof loads)[])
+      for (const sw of [false, true])
+        it(`${type}, ${load}, ${sw ? 'series switch opened' : 'PSU output off'}: unpowered at 0 V, as a cold solve`, () => {
+          const { b, p, s } = build(type, vcc, load, sw);
+          const live = new EngineSession(b.snapshot());
+          expect(ok(live.solve()).components[p]!.state).toMatchObject({ powered: true });
+          expect(switchOff(live, s, 1)).toBeNull();
+          const off = ok(live.solve());
+          expect(off.components[p]!.state).toMatchObject({ powered: false });
+          expect(off.components[p]!.currents!.supply).toBe(0);
+          expect(off.components[p]!.terminals![vcc]).toBe(0);
+          const cold = new EngineSession(b.snapshot());
+          expect(switchOff(cold, s, 1)).toBeNull();
+          expect(ok(cold.solve()).components).toEqual(off.components);
+          // Back on: powered again.
+          expect(
+            sw
+              ? live.applyControl(s, { closed: true }, 2)
+              : live.applyPsuControl('PSU1', { outputEnabled: true }, 2),
+          ).toBeNull();
+          expect(ok(live.solve()).components[p]!.state).toMatchObject({ powered: true });
+        });
+});
+
+describe('HC-SR04 behind ESP32 pads, a power LED on its rail: PSU output switched off live', () => {
+  for (const echo of ['low', 'high'] as const)
+    it(`ECHO ${echo}: unpowered, ECHO undriven, GPIO18 at 0 V, as a cold solve`, () => {
+      const bb = boardBench((b, u) => {
+        const s = b.add('sensor.hc_sr04');
+        const r1 = b.add('component.resistor');
+        const r2 = b.add('component.resistor');
+        const r3 = b.add('component.resistor');
+        const d = b.add('component.led');
+        b.psu(5, 0.2).wire('PSU1.positive', `${s}.vcc`).wire(`${s}.gnd`, 'GND1.ref');
+        b.wire(`${s}.trig`, `${u}.gpio5`).ohms(r1, 1000).ohms(r2, 2000).ohms(r3, 330);
+        b.wire(`${s}.echo`, `${r1}.a`).wire(`${r1}.b`, `${u}.gpio18`);
+        b.wire(`${r1}.b`, `${r2}.a`).wire(`${r2}.b`, 'GND1.ref');
+        b.wire(`${s}.vcc`, `${r3}.a`)
+          .wire(`${r3}.b`, `${d}.anode`)
+          .wire(`${d}.cathode`, 'GND1.ref');
+      });
+      const run = (live: boolean) => {
+        const s = new EngineSession(bb.projected, { pins: bb.pins });
+        s.setPinMode(5, 'output-low');
+        expect(s.setPartRuntime('U2', 'echo', 'high')).toBeNull();
+        if (live)
+          expect(ok(s.solve()).components.U2!.state).toEqual({ powered: true, output: 'high' });
+        expect(s.applyPsuControl('PSU1', { outputEnabled: false }, 1)).toBeNull();
+        return ok(s.solve());
+      };
+      const off = run(true);
+      expect(off.components.U2!.state).toEqual({ powered: false, output: 'off' });
+      expect(off.components.U2!.currents).toEqual({ supply: 0, output: 0 });
+      expect(off.pins!.find((p) => p.gpio === 18)!.voltage).toBeCloseTo(0, 12);
+      const cold = run(false);
+      expect(cold.components).toEqual(off.components);
+      expect(cold.pins).toEqual(off.pins);
+    });
+});
