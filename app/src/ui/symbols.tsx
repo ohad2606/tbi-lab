@@ -7,7 +7,7 @@
  */
 
 import {
-  CATALOG,
+  UNO_HEADER_PADS,
   ESP32_DEVKITC_WROOM32,
   boardPinPosition,
   boardTerminalId,
@@ -108,12 +108,6 @@ const contacts = () => (
  * (power, EN, flash, UART0 console, the other GND pins) are short dashed stubs that stop at the
  * board edge, so they visibly cannot be wired. Pin names are drawn by the canvas, upright.
  */
-const UNO_TERMINAL_STUBS = CATALOG['board.arduino_uno_r3'].terminals.map((t) => ({
-  id: t.id,
-  x: t.offset.x,
-  y: t.offset.y,
-}));
-
 function esp32Board() {
   return (
     <>
@@ -136,6 +130,83 @@ function esp32Board() {
           />
         );
       })}
+    </>
+  );
+}
+
+/**
+ * Arduino Uno R3, top view (PLAN-UNO Phase 7 S2 part 1). Our own drawing in world units (1 in = 200),
+ * numbers after reference/uno-mechanical.md D0 v1: the USB-B and the barrel jack on the short left
+ * edge, digital header on the top edge, power and analog headers on the bottom edge, DIP-28 body,
+ * reset button, the four small LEDs and the ICSP header. Pads that carry a terminal are the same
+ * square pad as everywhere (`terminal-mark` is drawn by the canvas); pads the engine does not model
+ * are dashed and have no terminal. No text here (symbols carry none): the canvas draws the silkscreen.
+ */
+const UNO_HEADERS = [
+  { x0: -130, x1: 70, y: -210 }, // top, header A (D8-D13, GND, AREF, SDA, SCL)
+  { x0: 90, x1: 250, y: -210 }, // top, header B (D0-D7)
+  { x0: -50, x1: 110, y: 190 }, // bottom, power
+  { x0: 130, x1: 250, y: 190 }, // bottom, analog
+] as const;
+export const UNO_LEDS = [
+  { id: 'l', x: -50, y: -122, label: 'L' },
+  { id: 'tx', x: -50, y: -78, label: 'TX' },
+  { id: 'rx', x: -50, y: -60, label: 'RX' },
+  { id: 'on', x: 190, y: -78, label: 'ON' },
+] as const;
+function unoBoard() {
+  return (
+    <>
+      <path
+        class="symbol-body uno-body"
+        d="M -264 -210 H 264 A 6 6 0 0 1 270 -204 V 186 L 246 210 H -264 A 6 6 0 0 1 -270 204 V -204 A 6 6 0 0 1 -264 -210 Z"
+      />
+      {[
+        [-160, 190],
+        [-150, -190],
+        [250, 150],
+        [250, -70],
+      ].map(([x, y]) => (
+        <circle key={`${x},${y}`} class="uno-hole" cx={x} cy={y} r={12.6} />
+      ))}
+      <rect class="uno-usb" x={-320} y={-137} width={124} height={93} rx={3} />
+      <path class="uno-usb-tongue" d="M -304 -110 L -269 -104 V -77 L -304 -71 Z" />
+      <rect class="uno-jack" x={-284} y={113} width={106} height={71} rx={5} />
+      <circle class="uno-jack-socket" cx={-252} cy={148} r={24} />
+      <rect class="uno-reset" x={-244} y={-202} width={47} height={47} rx={4} />
+      <circle class="uno-reset-cap" cx={-220} cy={-179} r={14} />
+      <rect class="uno-mcu" x={-45} y={61} width={280} height={39} rx={3} />
+      <rect class="uno-icsp-bar" x={223} y={-38} width={38} height={56} rx={2} />
+      {[-30, -10, 10].flatMap((y) =>
+        [229, 249].map((x) => (
+          <rect key={`${x},${y}`} class="uno-icsp-pad" x={x - 6} y={y - 6} width={12} height={12} />
+        )),
+      )}
+      {UNO_LEDS.map((l) => (
+        <rect key={l.id} class="uno-led" x={l.x - 8} y={l.y - 5} width={16} height={10} rx={1} />
+      ))}
+      {UNO_HEADERS.map((h) => (
+        <rect
+          key={`${h.x0},${h.y}`}
+          class="uno-bar"
+          x={h.x0}
+          y={h.y}
+          width={h.x1 - h.x0}
+          height={20}
+          rx={2}
+        />
+      ))}
+      {UNO_HEADER_PADS.map((p) => (
+        <rect
+          key={p.id}
+          class={p.terminal ? 'uno-pad' : 'uno-pad uno-pad-unavailable'}
+          x={p.x - 6}
+          y={p.y - 6}
+          width={12}
+          height={12}
+          rx={1}
+        />
+      ))}
     </>
   );
 }
@@ -637,18 +708,11 @@ export const SYMBOLS: Record<ComponentTypeId, SymbolDef> = {
     bbox: [-80, -196, 80, 196],
     draw: esp32Board,
   },
-  // S2a placeholder: a plain box with its pin stubs; the Uno artwork arrives with the picker.
   'board.arduino_uno_r3': {
-    bbox: [-80, -200, 80, 100],
-    draw: () => (
-      <>
-        <rect x={-60} y={-206} width={120} height={312} rx={6} class="symbol-body" />
-        {UNO_TERMINAL_STUBS.map((s) => (
-          <line key={s.id} x1={s.x < 0 ? -60 : 60} y1={s.y} x2={s.x} y2={s.y} />
-        ))}
-      </>
-    ),
+    bbox: [-325, -215, 275, 215],
+    draw: unoBoard,
   },
+
   'component.resistor': {
     bbox: [-40, -10, 40, 10],
     draw: () => (

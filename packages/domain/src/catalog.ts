@@ -8,7 +8,7 @@
 
 import type { ComponentTypeId, ParamValue, Point, UnitId } from './schema.js';
 import { ESP32_DEVKITC_WROOM32, type BoardPin } from './boards/esp32DevkitcWroom32.js';
-import { ARDUINO_UNO_R3_BOARD, isBoardId } from './boards/boardDef.js';
+import { isBoardId } from './boards/boardDef.js';
 import { FIRMWARE_ARTIFACTS, PROGRAM_FIRMWARE } from './firmware.js';
 
 export interface TerminalDef {
@@ -155,21 +155,64 @@ const ESP32_TERMINALS: TerminalDef[] = ESP32_DEVKITC_WROOM32.pins.flatMap((pin) 
 });
 
 /**
- * Arduino Uno R3 terminals (PLAN-UNO Phase 7 S2a): the BoardDef's 20 pins (`d0`-`d13`, `a0`-`a5`,
- * the same ids as `BoardPinDef.terminal`) and one GND. Digital pins on the right edge, analog pins
- * and GND on the left; the geometry is a placeholder until the board artwork (picker slice).
+ * Arduino Uno R3 header layout (PLAN-UNO Phase 7 S2 part 1; our own drawing, header positions after
+ * reference/uno-mechanical.md D0 v1, snapped to the 20-unit grid: 1 header pitch = 20 world units;
+ * the real 0.16 in gap between D7 and D8 is drawn as 40 units, analog and power headers keep the
+ * real 0.2 in gap). Origin = board centre, x right, y down; the canvas is never mirrored.
+ *
+ * Connectable terminals: the 20 BoardDef pins (`d0`-`d13`, `a0`-`a5`, same ids as
+ * `BoardPinDef.terminal`) and ONE ground, the GND beside D13 (`gnd`, catalog `groundTerminal`).
+ * Every other pad (5V, 3V3, VIN, RESET, AREF, IOREF, NC, the SDA/SCL copies, the two further GND
+ * pads) is drawn but has no terminal: the engine does not model it yet, so it cannot be wired.
  */
-const UNO_TERMINALS: TerminalDef[] = [
-  ...ARDUINO_UNO_R3_BOARD.pins.map((pin, i): TerminalDef => {
-    const analog = pin.analogIn;
-    return {
-      id: pin.terminal,
-      offset: { x: analog ? -80 : 80, y: -200 + BOARD_PIN_PITCH * (analog ? i - 14 : i) },
-      labelKey: `pin.${pin.terminal}`,
-    };
-  }),
-  { id: 'gnd', offset: { x: -80, y: -200 + BOARD_PIN_PITCH * 6 }, labelKey: 'pin.gnd' },
+export interface UnoHeaderPad {
+  /** Stable id of the pad (also the key of its accessible name). */
+  id: string;
+  /** Silkscreen text, language-neutral. */
+  label: string;
+  x: number;
+  y: number;
+  /** The catalog terminal on this pad, absent for a pad that is drawn but not simulated. */
+  terminal?: string;
+  pwm?: boolean;
+}
+export const UNO_TOP_Y = -200;
+export const UNO_BOTTOM_Y = 200;
+const UNO_PWM = new Set([3, 5, 6, 9, 10, 11]);
+export const UNO_HEADER_PADS: readonly UnoHeaderPad[] = [
+  ...Array.from({ length: 14 }, (_, d): UnoHeaderPad => ({
+    id: `d${d}`,
+    label: UNO_PWM.has(d) ? `~${d}` : String(d),
+    // Header B: D7..D0 (x 100..240); header A: D8..D13 (x 60..-40) after the 40-unit gap.
+    x: d < 8 ? 240 - 20 * d : 60 - 20 * (d - 8),
+    y: UNO_TOP_Y,
+    terminal: `d${d}`,
+    pwm: UNO_PWM.has(d),
+  })),
+  { id: 'gnd', label: 'GND', x: -60, y: UNO_TOP_Y, terminal: 'gnd' },
+  { id: 'aref', label: 'AREF', x: -80, y: UNO_TOP_Y },
+  { id: 'sda', label: 'SDA', x: -100, y: UNO_TOP_Y },
+  { id: 'scl', label: 'SCL', x: -120, y: UNO_TOP_Y },
+  ...Array.from({ length: 6 }, (_, n): UnoHeaderPad => ({
+    id: `a${n}`,
+    label: `A${n}`,
+    x: 140 + 20 * n,
+    y: UNO_BOTTOM_Y,
+    terminal: `a${n}`,
+  })),
+  { id: 'vin', label: 'VIN', x: 100, y: UNO_BOTTOM_Y },
+  { id: 'gnd2', label: 'GND', x: 80, y: UNO_BOTTOM_Y },
+  { id: 'gnd3', label: 'GND', x: 60, y: UNO_BOTTOM_Y },
+  { id: '5v', label: '5V', x: 40, y: UNO_BOTTOM_Y },
+  { id: '3v3', label: '3V3', x: 20, y: UNO_BOTTOM_Y },
+  { id: 'reset', label: 'RESET', x: 0, y: UNO_BOTTOM_Y },
+  { id: 'ioref', label: 'IOREF', x: -20, y: UNO_BOTTOM_Y },
+  { id: 'nc', label: 'NC', x: -40, y: UNO_BOTTOM_Y },
 ];
+
+const UNO_TERMINALS: TerminalDef[] = UNO_HEADER_PADS.flatMap((p) =>
+  p.terminal ? [{ id: p.terminal, offset: { x: p.x, y: p.y }, labelKey: `pin.${p.terminal}` }] : [],
+);
 
 /**
  * 1088AS 8x8 LED matrix pin map (Velleman VMP502 info sheet): pin n (1..16) -> the row (cathode) or
@@ -1101,7 +1144,7 @@ export const CATALOG: Record<ComponentTypeId, ComponentTypeDef> = {
   },
 };
 
-/** Palette order. The Uno is deliberately absent until the picker (DEC-66). */
+/** Palette order. The Uno is not listed: the app adds it to the palette only under the Uno dev flag (DEC-66). */
 export const CATALOG_ORDER: readonly ComponentTypeId[] = [
   'instrument.lab_psu',
   'component.ground',
