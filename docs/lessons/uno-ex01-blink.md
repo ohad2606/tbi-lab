@@ -15,8 +15,8 @@
 - נגד, בערך 220 Ω
 
 ### חיווט, פין אחרי פין
-1. D13 לקצה אחד של הנגד.
-2. הקצה השני של הנגד לאנודה (הפין החיובי) של הנורית.
+1. D13 ל„הדק a” של הנגד.
+2. „הדק b” של הנגד לאנודה (הפין החיובי) של הנורית.
 3. הקתודה של הנורית ל-GND בלוח.
 
 דרך המקלדת: פתחו „חיבורים (רשימת טקסט)”. תחת „חיבור שתי נקודות” בחרו ב„נקודה ראשונה” רכיב ופין, ב„נקודה שנייה” רכיב ופין, ולחצו „חיבור”. התוצאה זהה לגרירת חוט בעכבר. חזרו על זה שלוש פעמים. הרשימה למטה („רשתות”) מראה מה מחובר למה, כך שאפשר לבדוק את החיווט בקריאה.
@@ -45,12 +45,12 @@ void loop() { digitalWrite(13, HIGH); delay(500); digitalWrite(13, LOW); delay(5
 ### מה רואים ושומעים
 - טקסט ליד הלוח אומר „L: דולק” או „L: כבוי”, כך שהמצב ברור גם בלי לראות את הנורית (לא רק צבע).
 - קורא מסך מקריא את שינויי המצב: „מתחיל”, „פועל”, „נעצר”. ההבהוב עצמו לא מוקרא, כדי לא להציף.
-- הבהוב של פעם בשנייה (חצי שנייה דולק, חצי שנייה כבוי) הוא איטי בהרבה מהסף של 3 הבהובים בשנייה, ולכן בטוח למי שרגיש להבהובים. אם משנים את ההשהיה לערך קצר מאוד, זה כבר לא כך (ראו הערה למורה).
+- הבהוב אחד בשנייה (חצי שנייה דולק, חצי שנייה כבוי) מתחת לסף של WCAG 2.3.1 (3 הבהובים בשנייה). לא מדדנו את הנורית שעל המסך. הסף חל על כל המחזור, דולק וכבוי יחד: מחזור קצר מ-⅓ שנייה חורג ממנו. בהשהיות שוות זה אומר השהיה קצרה מכ-0.167 שנייה לכל חצי (ראו הערה למורה).
 
 ### כשזה לא עובד: התקלה היא השיעור
 1. הסירו את הנגד: חברו את D13 ישר לאנודה של הנורית (והקתודה נשארת על GND).
 2. לחצו „הרצה”.
-3. ההרצה נעצרת והסטטוס הופך ל„נעצר בגלל תקלה”. מופיע הסבר שמסתיים בערך כך: דרך אחד מפיני הלוח היה עובר זרם גדול מהמקסימום המוחלט שלו, 40 mA (אולי חסר נגד לנורית LED שב-D13?), הוסיפו נגד של כ-220 Ω בטור לנורית ולחצו „הרצה”. קורא המסך מקריא את התקלה פעם אחת, והקוד `pad_current_over_abs_max` מופיע לידה.
+3. ההרצה נעצרת והסטטוס הופך ל„נעצר בגלל תקלה”. מופיע ההסבר, וזה כל הטקסט: „דרך אחד מפיני הלוח היה עובר זרם גדול מהמקסימום המוחלט שלו, 40 mA (אולי חסר נגד לנורית LED שב-D13?). הוסיפו נגד של כ-220 Ω בטור לנורית LED ולחצו על „הרצה”.” קורא המסך מקריא את התקלה פעם אחת, והקוד `pad_current_over_abs_max` מופיע לידה.
 4. החזירו את הנגד ולחצו „הרצה” שוב. ההבהוב חוזר.
 
 מה שהתלמידים רואים הוא ההסבר הכתוב והעצירה. אין ציור של נורית שרופה.
@@ -69,7 +69,7 @@ void loop() { digitalWrite(13, HIGH); delay(500); digitalWrite(13, LOW); delay(5
 | 25–35 | התקלה: להסיר את הנגד ולקרוא את ההסבר. |
 | 35–45 | סיכום, שאלה 1, החזרת הנגד. |
 
-- **שינוי ההשהיה:** בלוח הבדיקה אי אפשר לערוך את התוכנית היום, ולכן השאלה על שינוי `delay` היא שאלה לדיון בלבד, לא ניסוי בכלי. אל תבטיחו לתלמידים שהם יוכלו להריץ גרסה משלהם. אם בעתיד יהיה עריכה, כדאי להזהיר מהשהיה קצרה מ-0.17 שנייה (יותר מ-3 הבהובים בשנייה).
+- **שינוי ההשהיה:** בלוח הבדיקה אי אפשר לערוך את התוכנית היום, ולכן השאלה על שינוי `delay` היא שאלה לדיון בלבד, לא ניסוי בכלי. אל תבטיחו לתלמידים שהם יוכלו להריץ גרסה משלהם. אם בעתיד יהיה עריכה, כדאי להזהיר ממחזור (דולק וכבוי יחד) קצר מ-⅓ שנייה, כלומר השהיות שוות הקצרות מכ-0.167 שנייה (יותר מ-3 הבהובים בשנייה).
 - **מה אומת ומה לא:** המבחנים האוטומטיים שלנו בודקים שהזרם בנורית שבמעגל מחושב בזמן ההרצה, ושבלי נגד ההרצה נעצרת עם ההסבר שלמעלה. לא בדקנו ידנית את ההבהוב של הנורית החיצונית על הקנבס ולא הרצנו את כל השיעור עם קורא מסך. רשימת הבדיקה הידנית נמצאת ב-`docs/a11y/uno-lesson-sr-checklist.md`. אין בה ובדף הזה הצהרה על עמידה בתקן נגישות.
 - **דרישות:** Chrome או Edge בשולחן עבודה. הלוח רץ בדפדפן, ושום דבר לא נשלח החוצה.
 
@@ -88,8 +88,8 @@ Wire an LED and a resistor to an Uno board, run a blink, and understand why the 
 - Resistor, about 220 Ω
 
 ### Wiring, pin by pin
-1. D13 to one end of the resistor.
-2. The other end of the resistor to the LED anode (the positive pin).
+1. D13 to terminal a of the resistor.
+2. Terminal b of the resistor to the LED anode (the positive pin).
 3. The LED cathode to GND on the board.
 
 Keyboard path: open "Connections (text list)". Under "Connect two points" choose a part and a pin for "First point", a part and a pin for "Second point", and press "Connect". The result is the same as dragging a wire with the mouse. Do this three times. The "Nets" list below shows what is connected to what, so you can check the wiring by reading.
@@ -118,12 +118,12 @@ All buttons are ordinary buttons: Tab to reach them, Space or Enter to press.
 ### What you see and hear
 - A line of text next to the board says "L: on" or "L: off", so the state is clear without seeing the LED (it is not colour only).
 - A screen reader announces state changes: "Starting", "Running", "Stopped". The blinking itself is not announced, so the reader is not flooded.
-- One blink per second (half a second on, half off) is far below the limit of 3 flashes per second, so it is safe for people sensitive to flashing. With a very short delay this would no longer hold (see the teacher note).
+- One blink per second (half a second on, half off) is below the WCAG 2.3.1 threshold (3 flashes per second). We did not measure the LED on the screen. The limit applies to the whole on-plus-off period: a period shorter than 1/3 second exceeds it, which for equal delays means each delay shorter than about 0.167 s (see the teacher note).
 
 ### When it does not work: the failure is the lesson
 1. Remove the resistor: wire D13 straight to the LED anode (the cathode stays on GND).
 2. Press "Run".
-3. The run stops and the status becomes "Stopped by a fault". An explanation appears that ends roughly like this: a board pin would carry more than its 40 mA absolute maximum (is the LED on D13 missing a resistor?). Add a resistor of about 220 Ω in series with the LED, then press Run. A screen reader announces the fault once, and the code `pad_current_over_abs_max` is shown beside it.
+3. The run stops and the status becomes "Stopped by a fault". This explanation appears, and this is the whole text: "A board pin would carry more than its 40 mA absolute maximum (is the LED on D13 missing a resistor?). Add a resistor of about 220 Ω in series with the LED, then press Run." A screen reader announces the fault once, and the code `pad_current_over_abs_max` is shown beside it.
 4. Put the resistor back and press "Run" again. The blinking returns.
 
 What students see is the written explanation and the stop. There is no picture of a burnt LED.
@@ -142,6 +142,6 @@ What students see is the written explanation and the stop. There is no picture o
 | 25–35 | The failure: remove the resistor and read the explanation. |
 | 35–45 | Recap, question 1, put the resistor back. |
 
-- **Changing the delay:** the program cannot be edited in the test board today, so "change `delay`" is a discussion question, not an experiment in the tool. Do not promise students they can run their own version. If editing arrives later, warn against a delay shorter than about 0.17 s (more than 3 flashes per second).
+- **Changing the delay:** the program cannot be edited in the test board today, so "change `delay`" is a discussion question, not an experiment in the tool. Do not promise students they can run their own version. If editing arrives later, warn against a whole on-plus-off period shorter than 1/3 second, that is equal delays shorter than about 0.167 s (more than 3 flashes per second).
 - **What is verified and what is not:** our automated tests check that the LED current of the circuit is solved while it runs, and that without a resistor the run stops with the explanation above. We did not check by hand how the external LED on the canvas looks while blinking, and we did not run the whole lesson with a screen reader. The manual checklist is `docs/a11y/uno-lesson-sr-checklist.md`. Neither it nor this sheet claims accessibility-standard compliance.
 - **Requirements:** Chrome or Edge on a desktop. The board runs in the browser and nothing is sent out.

@@ -16,9 +16,9 @@
 
 ### חיווט, פין אחרי פין
 1. הקוטב השלילי של הספק ל-GND בלוח.
-2. הקוטב החיובי של הספק לקצה B של הפוטנציומטר.
-3. קצה A של הפוטנציומטר ל-GND בלוח.
-4. המגב (wiper) של הפוטנציומטר ל-A0.
+2. הקוטב החיובי של הספק ל„קצה B (פין 3)” של הפוטנציומטר.
+3. „קצה A (פין 1)” של הפוטנציומטר ל-GND בלוח.
+4. „זרוע W (פין 2)” של הפוטנציומטר (ה-wiper) ל-A0.
 5. הקוטב החיובי של הספק גם ל-A3. התוכנית קוראת גם את A3, וכך המספר השני בכל שורה קבוע ושווה ל-1023.
 
 דרך המקלדת: פתחו „חיבורים (רשימת טקסט)”. תחת „חיבור שתי נקודות” בחרו ב„נקודה ראשונה” רכיב ופין, ב„נקודה שנייה” רכיב ופין, ולחצו „חיבור”. חזרו על זה לכל אחד מחמשת החיבורים. הרשימה „רשתות” מראה מה מחובר למה.
@@ -53,7 +53,7 @@ void loop() {
 3. בקבוצה „תוכנית להרצה” בחרו „קריאת פוטנציומטר”.
 4. לחצו „הרצה”.
 5. בצג הטורי ראו שורות כמו `512 1023 112`. המספר הראשון הוא A0, והוא הקריאה של הפוטנציומטר. במרכז הוא בערך 512 (ייתכן הפרש של ספרה או שתיים).
-6. בחרו את הפוטנציומטר על הקנבס (Tab ואז Enter). בשדה „מחוון” השתמשו במקשים: End לקצה העליון (בערך 1023), Home לקצה התחתון (בערך 0), חצים לצעדים קטנים. השינוי נקלט בזמן ההרצה, בלי עצירה והרצה מחדש.
+6. בחרו את הפוטנציומטר על הקנבס (Tab ואז Enter). בשדה „מחוון” השתמשו במקשים: End לקצה העליון (בערך 1023), Home לקצה התחתון (בערך 0), חצים לצעדים קטנים. השינוי נקלט בזמן ההרצה, בלי עצירה והרצה מחדש. הקריאה החיה מופיעה בצג הטורי ואינה מוכרזת מעצמה: מהמחוון לוחצים Tab עד שמגיעים לצג הטורי וקוראים אותו שם.
 7. לחצו „עצירה”.
 
 אם הקנבס ריק מלוח Uno, לוח הבדיקה מציג מחוון משלו בשם „פוטנציומטר על A0”. חצים מזיזים ב-0.1 V, PageUp ו-PageDown ב-0.5 V, והוא מראה מתח וגם „הלוח אמור לקרוא בערך N מתוך 1023”.
@@ -66,14 +66,12 @@ void loop() {
 
 ### כשזה לא עובד: התקלה היא השיעור
 תנו לתלמידים לנחש לפני שמריצים, ואז לבדוק:
-1. **מוודאים שהתמונה נכונה:** שימו את המחוון על End ואז על Home. המספר הראשון חייב להגיע לכ-1023 ולכ-0. אם הוא נשאר במקום, A0 לא מחובר למגב: בדקו ב„חיבורים (רשימת טקסט)” לאיזו רשת A0 שייך.
-2. **ניתוק A3:** נתקו את A3 מהספק. מה יקרה למספר השני? (לא אומת באפליקציה. בבדיקת הלוח עצמה פין אנלוגי שלא הוגדר נקרא כ-0.) תנו לתלמידים לנסות ולדווח.
-3. **מגב על פין אחר:** חברו את המגב ל-A1 במקום ל-A0 והריצו. התוכנית קוראת רק את A0 ו-A3. מה יקרה למספר הראשון? (גם זה לא אומת באפליקציה.)
-
-תקלה מוכנה מראש עם הודעה ייעודית **אין** בשיעור הזה. הצעה מהתוכנית המקורית, מגב ל-D2 וקריאה דיגיטלית, דורשת תוכנית אחרת ועדיין לא קיימת.
+1. **מוודאים שהתמונה נכונה:** שימו את המחוון על End ואז על Home. המספר הראשון חייב להגיע לכ-1023 ולכ-0. אם הוא נשאר במקום, A0 לא מחובר לזרוע: בדקו ב„חיבורים (רשימת טקסט)” לאיזו רשת A0 שייך.
+2. **ניתוק A3:** נתקו את A3 מהספק ולחצו „הרצה”. ההרצה נעצרת, הסטטוס הוא „נעצר בגלל תקלה” ומופיע ההסבר: „התוכנית קוראת כניסה אנלוגית שהסימולטור לא יכול למדוד כאן (שום דבר לא מחובר אליה, מתח ייחוס חיצוני ב-AREF, או ערוץ פנימי). ההרצה נעצרה כדי לא להציג קריאה מומצאת.” הלוח לא ממציא מספר לכניסה שאין עליה מתח מוגדר. החזירו את החיבור ולחצו „הרצה”.
+3. **זרוע על פין אחר:** חברו את הזרוע ל-A1 במקום ל-A0 והריצו. התוכנית קוראת את A0, ועכשיו שום דבר לא מחובר אליו, ולכן מופיעה אותה תקלה: „נעצר בגלל תקלה” ואותו הסבר. שאלו את התלמידים מה משותף לשני המקרים (כניסה שאין עליה מתח).
 
 ### שאלות לכיתה
-1. מה המספר שמצפים לראות כשהמגב באמצע, ולמה? (המתח באמצע הוא חצי מ-5 V.)
+1. מה המספר שמצפים לראות כשהזרוע באמצע, ולמה? (המתח באמצע הוא חצי מ-5 V.)
 2. איך מהקריאה (למשל 512) מחשבים את המתח בוולטים? (קריאה חלקי 1023 כפול 5.)
 3. למה בכל שורה יש מספר שלישי, ומה הוא מודד?
 
@@ -88,7 +86,7 @@ void loop() {
 
 - **נתונים אמיתיים:** הקריאה במרכז היא בערך 512, בטווח של מספר ספרות. אנחנו בודקים אוטומטית שהקריאה ב-A0 עוקבת אחרי המחוון בטווח של 2 ספרות. אל תצפו למספר מדויק.
 - **עומס:** השורות רבות מאוד (כל 2 מילישניות בזמן אמת). על מחשב חלש הלוח רץ לאט מהזמן האמיתי, ומוצגת הודעה על כך. הצג הטורי שומר רק את השורות החדשות ביותר.
-- **מה לא אומת:** הניסוי של A3 והמגב על A1 לא נבדקו באפליקציה (ראו למעלה). לא הרצנו את השיעור הזה ידנית עם קורא מסך. הרשימה הידנית היא `docs/a11y/uno-lesson-sr-checklist.md` (שלבים H3 ו-H5), ואין בה ובדף הזה הצהרה על עמידה בתקן נגישות.
+- **מה לא אומת:** לא הרצנו את השיעור הזה ידנית עם קורא מסך. הרשימה הידנית היא `docs/a11y/uno-lesson-sr-checklist.md` (שלבים H3 ו-H5), ואין בה ובדף הזה הצהרה על עמידה בתקן נגישות.
 - **דרישות:** Chrome או Edge בשולחן עבודה.
 
 ### הרחבה לכיתה (עדיין לא ניתנת להרצה באפליקציה)
@@ -123,9 +121,9 @@ Understand that the board measures a voltage and turns it into a number from 0 t
 
 ### Wiring, pin by pin
 1. Supply negative to GND on the board.
-2. Supply positive to end B of the potentiometer.
-3. Potentiometer end A to GND on the board.
-4. Potentiometer wiper to A0.
+2. Supply positive to "End B (pin 3)" of the potentiometer.
+3. Potentiometer "End A (pin 1)" to GND on the board.
+4. Potentiometer "Wiper W (pin 2)" to A0.
 5. Supply positive also to A3. The program reads A3 too, so the second number on every line is steady and equals 1023.
 
 Keyboard path: open "Connections (text list)". Under "Connect two points" choose a part and a pin for "First point", a part and a pin for "Second point", and press "Connect". Repeat for each of the five connections. The "Nets" list shows what is connected to what.
@@ -160,7 +158,7 @@ In plain words: the board reads the voltage on A0 and on A3 and turns each into 
 3. In the "Program to run" group choose "Potentiometer reading".
 4. Press "Run".
 5. In the serial monitor you see lines like `512 1023 112`. The first number is A0, the potentiometer reading. At the middle it is about 512 (a count or two off is normal).
-6. Select the potentiometer on the canvas (Tab, then Enter). In its "slider" field use keys: End for the top (about 1023), Home for the bottom (about 0), arrow keys for small steps. The change is picked up while it runs, with no Stop and Run.
+6. Select the potentiometer on the canvas (Tab, then Enter). In its "slider" field use keys: End for the top (about 1023), Home for the bottom (about 0), arrow keys for small steps. The change is picked up while it runs, with no Stop and Run. The live reading appears in the serial monitor and is not announced by itself: from the slider press Tab until you reach the serial monitor, and read it there.
 7. Press "Stop".
 
 If the canvas has no Uno board, the test board shows its own slider, "Potentiometer on A0". Arrow keys move it by 0.1 V, PageUp and PageDown by 0.5 V, and it shows the voltage and "The board should read about N out of 1023".
@@ -174,10 +172,8 @@ If the canvas has no Uno board, the test board shows its own slider, "Potentiome
 ### When it does not work: the failure is the lesson
 Let students guess before running, then check:
 1. **Check the picture is right:** put the slider on End, then on Home. The first number must reach about 1023 and about 0. If it stays put, A0 is not on the wiper: check in "Connections (text list)" which net A0 belongs to.
-2. **Unplug A3:** disconnect A3 from the supply. What happens to the second number? (Not verified in the app. In the board-level test an analog pin that was never set reads 0.) Let students try and report.
-3. **Wiper on another pin:** wire the wiper to A1 instead of A0 and run. The program reads only A0 and A3. What happens to the first number? (Also not verified in the app.)
-
-This lesson has **no** prepared fault with its own message. The idea from the original plan, wiper on D2 with a digital read, needs a different program that does not exist yet.
+2. **Unplug A3:** disconnect A3 from the supply and press "Run". The run stops, the status is "Stopped by a fault", and this explanation appears: "The program reads an analog input the simulator cannot measure here (nothing connected to it, an external AREF reference, or an internal channel). The run was stopped instead of showing a made-up reading." The board does not invent a number for an input with no defined voltage. Put the wire back and press "Run".
+3. **Wiper on another pin:** wire the wiper to A1 instead of A0 and run. The program reads A0, and now nothing is connected to it, so the same fault appears: "Stopped by a fault" and the same explanation. Ask students what the two cases share (an input with no voltage on it).
 
 ### Questions for the class
 1. What number do you expect with the wiper in the middle, and why? (The voltage is half of 5 V.)
@@ -195,7 +191,7 @@ This lesson has **no** prepared fault with its own message. The idea from the or
 
 - **Real numbers:** the middle reading is about 512, give or take a count or two. Our automated tests check that the A0 reading follows the slider within 2 counts. Do not expect an exact number.
 - **Load:** lines are very frequent (every 2 ms of board time). On a weak computer the board runs slower than real time and a notice says so. The serial monitor keeps only the newest lines.
-- **Not verified:** the A3 and wiper-on-A1 experiments were not run in the app (see above). We did not run this lesson by hand with a screen reader. The manual checklist is `docs/a11y/uno-lesson-sr-checklist.md` (steps H3 and H5), and neither it nor this sheet claims accessibility-standard compliance.
+- **Not verified:** we did not run this lesson by hand with a screen reader. The manual checklist is `docs/a11y/uno-lesson-sr-checklist.md` (steps H3 and H5), and neither it nor this sheet claims accessibility-standard compliance.
 - **Requirements:** Chrome or Edge on a desktop.
 
 ### Extension for the class (not runnable in the app yet)
