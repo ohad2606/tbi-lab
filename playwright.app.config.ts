@@ -51,6 +51,7 @@ export default defineConfig({
         '**/uno-canvas.spec.ts',
         '**/uno-canvas-run.spec.ts',
         '**/a11y-uno-lesson.spec.ts',
+        '**/uno-3d.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 860 } },
     },
@@ -72,6 +73,7 @@ export default defineConfig({
         '**/uno-canvas.spec.ts',
         '**/uno-canvas-run.spec.ts',
         '**/a11y-uno-lesson.spec.ts',
+        '**/uno-3d.spec.ts',
       ],
       use: {
         ...devices['Desktop Chrome'],

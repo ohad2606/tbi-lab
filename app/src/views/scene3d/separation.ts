@@ -94,6 +94,7 @@ const BOARD = 5;
 /** How anchored a part is (higher stays closer to its 2D position). */
 const CLASS: Partial<Record<ModelKey, number>> = {
   'board.esp32_devkitc': BOARD,
+  'board.arduino_uno_r3': BOARD,
   'instrument.psu': 4,
   'ground.post': 3,
   'sensor.pir': 2,
