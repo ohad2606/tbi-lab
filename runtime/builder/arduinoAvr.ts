@@ -511,7 +511,10 @@ export class ArduinoAvrProvider implements BuildProvider {
     const libraries =
       used?.map((l) => l.name ?? '').filter(Boolean) ?? safeList(job.dir, ['build', 'libraries']);
     if (!libraries) return this.internal('sandbox output rejected', '');
-    // Without the JSON list (an older output shape) the names alone are checked the same way.
+    // Without the JSON list (an older output shape) a managed library cannot be told from a
+    // planted one by its name alone (ops C-S5b hardening): fail closed. A build without managed
+    // libraries keeps the name check.
+    if (!used && managed.length > 0) return this.internal('sandbox output rejected', '');
     if (
       !used &&
       !libraries.every((n) => CORE_LIBRARIES.has(n) || managed.some((m) => m.name === n))
