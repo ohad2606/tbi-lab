@@ -1,9 +1,9 @@
 # SAMPLE ONLY (Phase 8 S3, DEC-56): response headers for the static no-sign-in bundle (app/dist-public).
 # Netlify/Cloudflare "_headers" syntax; Caddyfile.sample has the same for Caddy. Nothing here is
 # deployed or uploaded; the owner has not chosen a host. The Content-Security-Policy value is the
-# same string as the <meta> in the built index.html (a test compares them).
+# same string as the <meta> in the built index.html plus the header-only frame-ancestors 'none' (a test compares them).
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
