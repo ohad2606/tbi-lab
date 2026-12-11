@@ -529,6 +529,11 @@ function ParamField({
         value={current && typeof current === 'object' ? current.value : null}
         disabled={disabled}
         {...(def.step ? { step: def.step } : {})}
+        {...(c.type === 'component.potentiometer' &&
+        def.key === 'position' &&
+        doc?.components.some((x) => x.type === 'board.arduino_uno_r3')
+          ? { extraHint: t('uno.pot.liveHint') }
+          : {})}
         {...(def.environment
           ? { slider: def.environment.scale ?? 'linear' }
           : def.slider

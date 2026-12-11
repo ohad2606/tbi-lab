@@ -48,6 +48,8 @@ export interface ValueControlProps {
   disabled: boolean;
   /** An environment parameter: show a slider on this scale. */
   slider?: 'linear' | 'log';
+  /** Extra help read with the range (the describedby text), e.g. where to see the live effect. */
+  extraHint?: string;
   /** The value's resolution (catalog `step`): a typed value is rounded to it and shown so. */
   step?: number;
   /**
@@ -280,6 +282,7 @@ export function ValueControl(p: ValueControlProps) {
       ) : (
         <p class="muted small" id={`${p.id}-hint`} data-testid={`${p.id}-hint`}>
           <LtrMessage k="inspector.range" params={range} />
+          {p.extraHint ? ` ${p.extraHint}` : ''}
         </p>
       )}
     </div>

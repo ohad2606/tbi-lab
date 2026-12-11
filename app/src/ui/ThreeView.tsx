@@ -12,13 +12,14 @@ import { ScrollNote } from './scrollNote.js';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { viewerPan } from '../views/scene3d/camera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
-import { CATALOG, emptySelection } from '@tbi-lab/domain';
+import { CATALOG, emptySelection, type ComponentTypeId } from '@tbi-lab/domain';
 import { sceneObstacles, type SceneDescription } from '../views/scene3d/scene.js';
 import { deriveCheckedScene } from '../views/scene3d/checked.js';
 import { actuators, pick } from '../views/scene3d/pick.js';
 import { controlKind, controlState, pressControl, toggleControl } from './controls.js';
 import { createHolds } from './holds.js';
 import { toggledStateKey } from './partState.js';
+import { partsSummary } from './partsSummary.js';
 import { useAnnounce } from './useAnnounce.js';
 import type { Obstacle } from '../views/scene3d/route3d.js';
 import type { Viewer, ViewerStats } from '../views/scene3d/renderer.js';
@@ -112,13 +113,15 @@ export function ThreeView() {
     return s;
   }, [doc]);
   // The text alternative of the drawing: which parts it shows (read as the view's description).
-  const partsText = doc?.components.length
-    ? t('view3d.parts', {
-        list: doc.components
-          .map((c) => `${isolateLtr(c.id)} ${catalogText(locale, CATALOG[c.type].nameKey)}`)
-          .join(', '),
-      })
-    : '';
+  const partsText = useMemo(
+    () =>
+      partsSummary(
+        doc?.components.map((c) => c.type) ?? [],
+        (type) => catalogText(locale, CATALOG[type as ComponentTypeId].nameKey),
+        t,
+      ),
+    [doc?.components, locale, t],
+  );
   const shownProject = useRef<string | null>(null);
 
   // Load the renderer once per opening; release everything on close.

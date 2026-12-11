@@ -25,12 +25,17 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 
 ### H2. כפתור לחוץ: החזקה ב-Space ונעילה (2.5.1, 2.1.1)
 - פעולה: בנו מעגל עם כפתור (SW1) על הלוח והריצו „שלום טורי”. Tab לכפתור על הקנבס, החזיקו Space, ושחררו.
-- צפוי: „הכפתור {ref} נלחץ.” (`uno.button.pressed`) ואז „הכפתור {ref} שוחרר.” (`uno.button.released`), אחת לכל לחיצה ושחרור ולא לכל קצה אות. לחיצות מהירות רצופות לא מציפות: לכל היותר משפט אחד לכל כ-0.7 שנייה. עדיין **pending S4:** חלופת „נעילה לשנייה”, אין טקסט.
+- צפוי: „הכפתור {ref} נלחץ.” (`uno.button.pressed`) ואז „הכפתור {ref} שוחרר.” (`uno.button.released`), אחת לכל לחיצה ושחרור ולא לכל קצה אות. לחיצות מהירות רצופות לא מציפות. „שוחרר” עלול להתאחר עד כ-700 אלפיות השנייה (`BUTTON_SPEECH_MS`) אחרי שחרור הכפתור, כי המשפט הקודם עוד בהמתנה. לחיצה קצרה מאוד שמתחילה ונגמרת בתוך ההמתנה הזו, אחרי משפט שכבר נאמר, יכולה להיות שקטה לגמרי: הקורא לא שמע שהכפתור נלחץ, ולכן גם לא יאמר ששוחרר. הלחיצה הראשונה אחרי שקט נאמרת מיד. עדיין **pending S4:** חלופת „נעילה לשנייה”, אין טקסט.
 - [ ] עבר  [ ] נכשל
 
 ### H3. פוטנציומטר במקשים (2.1.1, 2.5.7, 1.3.1, 4.1.2)
 - פעולה: Tab לשדה „פוטנציומטר על A0” (`uno.pot.label`, ה-pin לפי הקוד). השתמשו ב: חצים, PageUp, PageDown, Home, End.
 - צפוי: הקורא אומר את הערך כ-„{volts} וולט” (`uno.pot.valuetext`). חצים מזיזים ב-0.1 וולט, PageUp/PageDown ב-0.5 (לפי `uno.pot.hint`). בתיאור: „המתח על {pin}: {volts}.” (`uno.pot.readout`) ו-„הלוח אמור לקרוא בערך {count} מתוך 1023.” (`uno.pot.count`). אין אפשרות גרירה בלבד. אין רעש חי בכל תזוזה.
+- [ ] עבר  [ ] נכשל
+
+### H3b. פוטנציומטר על הקנבס בזמן הרצה (2.1.1, 4.1.3)
+- פעולה: עם הפוטנציומטר על הקנבס, הריצו „קריאת פוטנציומטר”. בחרו אותו (Enter) ועברו ב-Tab למחוון. שמו הנגיש הוא „מיקום ה-wiper (מ-A), מחוון” (`param.wiperPosition` ו-`valueControl.slider`). המחוון הזה (ובכלל הרצת Uno על הקנבס) קיים רק בבנייה למפתחים עם `VITE_UNO_DEV=1`; בגרסת ייצור אין אותו. לחצו End ואז Home, בלי עצירה והרצה.
+- צפוי: הקורא אומר את הערך החדש לכל מקש (הערך הנגיש של המחוון). תיאור המחוון אומר שהקריאה החיה ביומן הצג הטורי ושמגיעים אליו ב-Tab (`uno.pot.liveHint`). היומן (קראו ידנית) מראה A0 סביב 1023 ואחר כך סביב 0, תוך שנייה. אזור ההכרזות לא אומר דבר על הקריאה, והפוקוס נשאר על המחוון.
 - [ ] עבר  [ ] נכשל
 
 ### H4. טקסט חלופי לסרוו, לכל היותר פעם בשנייה (1.1.1, 1.3.1, 4.1.3)
@@ -92,7 +97,7 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 
 ### E2. Push button: hold with Space, and latch (2.5.1, 2.1.1)
 - Action: build a circuit with a push button (SW1) on the canvas and run "Hello Serial". Tab to the button on the canvas, hold Space, release.
-- Expected: "Button {ref} pressed." (`uno.button.pressed`) then "Button {ref} released." (`uno.button.released`), once per press and release, not per signal edge. Fast repeated presses do not flood: at most one sentence per about 0.7 s. Still **pending S4:** the "latch for 1 s" alternative has no text yet.
+- Expected: "Button {ref} pressed." (`uno.button.pressed`) then "Button {ref} released." (`uno.button.released`), once per press and release, not per signal edge. Fast repeated presses do not flood. "Released" can lag up to about 700 ms (`BUTTON_SPEECH_MS`) after the button is let go, because the previous sentence is still holding the wait. A very quick tap that starts and ends inside that wait, after a sentence was already said, can be completely silent: the reader never heard "pressed", so it never says "released". The first press after quiet is said at once. Still **pending S4:** the "latch for 1 s" alternative has no text yet.
 - [ ] Pass  [ ] Fail
 
 ### E3. Potentiometer slider keys (2.1.1, 2.5.7, 1.3.1, 4.1.2)
@@ -101,8 +106,8 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 - [ ] Pass  [ ] Fail
 
 ### E3b. Canvas potentiometer while running (2.1.1, 4.1.3)
-- Action: with the pot on the canvas, run "Potentiometer reading". Select the pot (Enter), Tab to its position slider, press End, then Home, with no Stop or Run.
-- Expected: the reader says the new value for each key (slider value text). The serial log (read it by hand) shows A0 near 1023, then near 0, within a second. The live region says nothing about the reading (Serial is not read aloud by default), and focus stays on the slider.
+- Action: with the pot on the canvas, run "Potentiometer reading". Select the pot (Enter), Tab to its position slider, whose accessible name is "Wiper position (from A), slider" (`param.wiperPosition` and `valueControl.slider`). This slider (and the whole Uno run on the canvas) exists only in the dev build with `VITE_UNO_DEV=1`; a production build has none. Press End, then Home, with no Stop or Run.
+- Expected: the reader says the new value for each key (slider value text). The slider's description says the live reading is in the Serial monitor log, reached with Tab (`uno.pot.liveHint`). The serial log (read it by hand) shows A0 near 1023, then near 0, within a second. The live region says nothing about the reading (Serial is not read aloud by default), and focus stays on the slider.
 - [ ] Pass  [ ] Fail
 
 ### E4. Servo text alternative, at most once per second (1.1.1, 1.3.1, 4.1.3)

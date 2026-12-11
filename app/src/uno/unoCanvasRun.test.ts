@@ -279,24 +279,42 @@ describe('UnoSimHost.control: the canvas potentiometer moves while the program r
       if (m.type === 'serial') text += new TextDecoder().decode(m.bytes);
       worker.onmessage?.({ data: m });
     }, clock);
+    const frames = {
+      queue: [] as (() => void)[],
+      request(fn: () => void) {
+        this.queue.push(fn);
+        return this.queue.length;
+      },
+      cancel() {
+        this.queue.length = 0;
+      },
+      /** The animation frame arrives. */
+      tick() {
+        const q = this.queue.splice(0);
+        for (const f of q) f();
+      },
+    };
     const host = new UnoSimHost(
       new UnoSimulation({ createWorker: () => worker, loadHex: async () => hex }),
+      frames,
     );
     const a0 = () => Number(text.split('\r\n').slice(0, -1).at(-1)!.split(' ')[0]);
-    return { clock, host, sent, a0 };
+    return { clock, host, sent, a0, frames };
   }
 
   it('a new wiper position changes what analogRead sees, with no restart', async () => {
-    const { clock, host, sent, a0 } = rig();
+    const { clock, host, sent, a0, frames } = rig();
     const { doc, pot } = potDoc();
     await host.run(doc);
     clock.runFor(60);
     expect(Math.abs(a0() - 512)).toBeLessThanOrEqual(2);
     const rev = doc.revision.localRevision;
     expect(host.control(pot, { params: { position: 100 } }, rev + 1)).toBe(true);
+    frames.tick();
     clock.runFor(60);
     expect(a0()).toBeGreaterThanOrEqual(1020);
     expect(host.control(pot, { params: { position: 0 } }, rev + 2)).toBe(true);
+    frames.tick();
     clock.runFor(60);
     expect(a0()).toBeLessThanOrEqual(3);
     expect(sent.filter((m) => m.type === 'start')).toHaveLength(1);
@@ -304,7 +322,7 @@ describe('UnoSimHost.control: the canvas potentiometer moves while the program r
   });
 
   it('refuses a stale revision, other parts, other controls, and a stopped board', async () => {
-    const { clock, host, sent } = rig();
+    const { clock, host, sent, frames } = rig();
     const { doc, pot, led } = potDoc();
     const rev = doc.revision.localRevision;
     expect(host.control(pot, { params: { position: 10 } }, rev + 1)).toBe(false); // not running
@@ -318,8 +336,53 @@ describe('UnoSimHost.control: the canvas potentiometer moves while the program r
     expect(host.control(pot, { params: { gain: 2 } }, rev + 5)).toBe(false);
     expect(host.control(pot, { closed: true }, rev + 5)).toBe(false);
     expect(host.control(pot, { params: { position: NaN } }, rev + 5)).toBe(false);
+    frames.tick();
     expect(sent.filter((m) => m.type === 'control')).toHaveLength(1);
     host.stop();
     expect(host.control(pot, { params: { position: 30 } }, rev + 9)).toBe(false);
+  });
+
+  it('refuses a position outside 0..100 (and NaN, Infinity): nothing is sent', async () => {
+    const { clock, host, sent, frames } = rig();
+    const { doc, pot } = potDoc();
+    await host.run(doc);
+    clock.runFor(10);
+    const rev = doc.revision.localRevision;
+    for (const bad of [-0.01, 100.01, 1000, -5, NaN, Infinity, -Infinity])
+      expect(host.control(pot, { params: { position: bad } }, rev + 1)).toBe(false);
+    frames.tick();
+    expect(sent.filter((m) => m.type === 'control')).toHaveLength(0);
+    expect(host.control(pot, { params: { position: 0 } }, rev + 1)).toBe(true); // edges are valid
+    expect(host.control(pot, { params: { position: 100 } }, rev + 2)).toBe(true);
+  });
+
+  it('coalesces slider moves: one message per animation frame, the last value wins', async () => {
+    const { clock, host, sent, a0, frames } = rig();
+    const { doc, pot } = potDoc();
+    await host.run(doc);
+    clock.runFor(60);
+    const rev = doc.revision.localRevision;
+    const controls = () => sent.filter((m) => m.type === 'control');
+    for (let i = 1; i <= 20; i++)
+      expect(host.control(pot, { params: { position: i * 5 } }, rev + i)).toBe(true);
+    expect(controls()).toHaveLength(0); // nothing yet: the frame has not come
+    frames.tick();
+    expect(controls()).toHaveLength(1);
+    expect(controls()[0]).toMatchObject({
+      component: pot,
+      control: { params: { position: 100 } },
+      projectRevision: rev + 20,
+    });
+    clock.runFor(60);
+    expect(a0()).toBeGreaterThanOrEqual(1020);
+    // a later frame is a new batch
+    expect(host.control(pot, { params: { position: 50 } }, rev + 21)).toBe(true);
+    frames.tick();
+    expect(controls()).toHaveLength(2);
+    // a move followed by Stop is never sent
+    expect(host.control(pot, { params: { position: 10 } }, rev + 22)).toBe(true);
+    host.stop();
+    frames.tick();
+    expect(controls()).toHaveLength(2);
   });
 });

@@ -19,6 +19,23 @@ import type { UnoSimulation, UnoSolved } from './unoSimulation.js';
 
 const NOTHING_SOLVED: UnoSolved = { components: {}, warnings: [], pads: [] };
 
+/** Runs a callback on the next animation frame; `cancel` drops it. Injectable for tests. */
+export interface FrameScheduler {
+  request(fn: () => void): unknown;
+  cancel(handle: unknown): void;
+}
+
+const defaultFrames: FrameScheduler = {
+  request: (fn) =>
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => fn())
+      : setTimeout(fn, 16),
+  cancel: (h) =>
+    typeof cancelAnimationFrame === 'function' && typeof h === 'number'
+      ? cancelAnimationFrame(h)
+      : clearTimeout(h as ReturnType<typeof setTimeout>),
+};
+
 export class UnoSimHost implements SimulationHost {
   private readonly pressed = new Set<string>();
   private revision = 0;
@@ -26,7 +43,14 @@ export class UnoSimHost implements SimulationHost {
   private solves = 0;
   private cache: { solved: UnoSolved | null; pressed: string; state: SimState } | null = null;
 
-  constructor(readonly sim: UnoSimulation) {}
+  /** Slider moves wait here until the next animation frame; the last value per part wins. */
+  private pendingControls = new Map<string, { position: number; revision: number }>();
+  private frame: unknown = null;
+
+  constructor(
+    readonly sim: UnoSimulation,
+    private readonly frames: FrameScheduler = defaultFrames,
+  ) {}
 
   get active(): boolean {
     return this.sim.active;
@@ -94,6 +118,7 @@ export class UnoSimHost implements SimulationHost {
   }
 
   async run(doc: ProjectDocument): Promise<void> {
+    this.dropPending();
     this.pressed.clear(); // a new run starts with every button released
     this.revision = doc.revision.localRevision;
     this.potentiometers = new Map(
@@ -109,15 +134,34 @@ export class UnoSimHost implements SimulationHost {
    */
   control(component: string, control: LiveControl, projectRevision: number): boolean {
     const position = control.params?.position;
+    // A wiper position is a percent: NaN, infinities and anything outside 0..100 are refused.
     if (typeof position !== 'number' || !Number.isFinite(position)) return false;
+    if (position < 0 || position > 100) return false;
     if (Object.keys(control).length !== 1 || Object.keys(control.params ?? {}).length !== 1)
       return false;
     if (this.potentiometers.get(component) !== true) return false;
     if (projectRevision <= this.revision) return false;
-    if (!this.sim.control(component, { params: { position } }, projectRevision)) return false;
+    if (this.sim.view.status !== 'running') return false;
+    // At most one solve per animation frame: the newest value of each part is sent when the frame comes.
+    this.pendingControls.set(component, { position, revision: projectRevision });
+    this.frame ??= this.frames.request(() => this.flushControls());
     this.revision = projectRevision;
     this.cache = null;
     return true;
+  }
+
+  private flushControls(): void {
+    this.frame = null;
+    const pending = [...this.pendingControls];
+    this.pendingControls.clear();
+    for (const [component, { position, revision }] of pending)
+      this.sim.control(component, { params: { position } }, revision);
+  }
+
+  private dropPending(): void {
+    if (this.frame !== null) this.frames.cancel(this.frame);
+    this.frame = null;
+    this.pendingControls.clear();
   }
 
   momentary(component: string, pressed: boolean): boolean {
@@ -132,11 +176,13 @@ export class UnoSimHost implements SimulationHost {
   }
 
   stop(): void {
+    this.dropPending();
     this.pressed.clear();
     this.sim.stop();
   }
 
   dispose(): void {
+    this.dropPending();
     this.sim.dispose();
   }
 }

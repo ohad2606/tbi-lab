@@ -48,13 +48,29 @@ describe('FrameJoiner', () => {
     expect(j.take()).toBe('B');
   });
 
-  it('an empty message clears the frame (the old "say nothing" rule)', () => {
+  it('a repeat moves to the end: A, B, A is said "B. A"', () => {
     const j = new FrameJoiner();
-    j.add('Old news');
-    j.add('');
-    expect(j.take()).toBe('');
+    j.add('A');
+    j.add('B');
+    j.add('A');
+    expect(j.take()).toBe('B. A');
+  });
+
+  it('an empty message in the middle of a frame keeps the queued messages', () => {
+    const j = new FrameJoiner();
+    expect(j.add('Old news')).toBe(true);
+    expect(j.add('')).toBe(false);
+    j.add('Newer');
+    expect(j.take()).toBe('Old news. Newer');
+  });
+
+  it('an empty message alone still opens a frame that says nothing, and later text replaces it', () => {
+    const j = new FrameJoiner();
     expect(j.add('')).toBe(true);
     expect(j.take()).toBe('');
+    expect(j.add('')).toBe(true);
+    j.add('B');
+    expect(j.take()).toBe('B');
   });
 
   it('discard drops what is pending', () => {
