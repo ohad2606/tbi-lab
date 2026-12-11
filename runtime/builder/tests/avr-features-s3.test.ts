@@ -203,7 +203,9 @@ describe('ops B1/N1: linear scans, bounded library names', () => {
     it(`scans in linear time: ${label}`, () => {
       const ms = time(() => analyzeAvrFeatures({ sources: [src], symbols: [], libraries: [] }));
       console.log(`timing ${label}: ${ms.toFixed(1)} ms`);
-      expect(ms).toBeLessThan(label.startsWith('include open') ? 100 : 200);
+      // Limits catch quadratic scans (seconds at this size), not small CI slowdowns: 100 ms flaked
+      // on CI at 101 ms after analyser v9 reads includes in two views (PR #277 run 48662548062).
+      expect(ms).toBeLessThan(label.startsWith('include open') ? 1000 : 2000);
     });
   }
 
