@@ -475,6 +475,10 @@ for (const lang of ['en', 'he'] as const) {
     await tabTo(page, 'uno-run');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('uno-stop')).toBeEnabled();
+    // The run's worker can start a moment after Stop is enabled (CI run 48720535946, he): wait for it.
+    await expect
+      .poll(() => page.evaluate(() => ((window as any).__workers as Worker[]).length))
+      .toBeGreaterThan(0);
     const notice = page.getByTestId('uno-serial-notdelivered');
     await expect(notice).toHaveCount(0); // zero: nothing shown
     await tabTo(page, 'uno-serial-input');
