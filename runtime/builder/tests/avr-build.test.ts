@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { arch } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { UNO_AVR_PROFILE, profileById } from '@tbi-lab/domain';
+import { UNO_AVR_PROFILE, managedLibrary, profileById } from '@tbi-lab/domain';
 import {
   ArduinoAvrProvider,
   MAX_DIAGNOSTICS,
@@ -295,15 +295,23 @@ describe('ArduinoAvrProvider with recorded arduino-cli output', () => {
     expect(MAX_DIAGNOSTICS).toBe(100);
   });
 
-  it('refuses managed libraries and a wrong entry file before running anything', async () => {
+  it('refuses a library that is not a Uno registry entry and a wrong entry file before running anything', async () => {
     const { provider, runner } = setup('ok');
-    const dir = tmp();
     const out = await provider.build({
-      dir,
+      dir: tmp(),
       files: [{ name: 'main.py', text: '' }],
       signal: new AbortController().signal,
     });
     expect(out.failure).toBe('unsupported_input');
+    // S5b (ops C-S5b-2): the blanket refusal became a registry/profile/language check.
+    const py = managedLibrary('micropython.python-lcd')!;
+    const lib = await provider.build({
+      dir: tmp(),
+      files: [{ name: 'sketch.ino', text: '' }],
+      libraries: [py],
+      signal: new AbortController().signal,
+    });
+    expect(lib.failure).toBe('unsupported_input');
     expect(runner.calls).toEqual([]);
   });
 });

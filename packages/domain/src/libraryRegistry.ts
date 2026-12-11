@@ -64,7 +64,8 @@ export const MANAGED_LIBRARIES: readonly ManagedLibrary[] = [
     },
     tree: '53c31b649ae6d79870811a012ae51447094f8e7b2a7f3546c9b55e7ce86585db',
     dependencies: [],
-    profiles: ['esp32-arduino-3.3.12'],
+    // PLAN-UNO S5b (EX-10): validated on the Uno too (real toolchain + PCF8574/HD44780 model).
+    profiles: ['esp32-arduino-3.3.12', 'uno-avr-1.8.8'],
     runtimeCapabilities: ['i2c'],
     components: ['display.lcd1602_i2c'],
     provides: ['LiquidCrystal_PCF8574.h'],

@@ -573,6 +573,8 @@ describe('L2: only artifacts of the current analyser are served', () => {
 
   const staleCases: [string, (b: StoredBuild) => StoredBuild][] = [
     ['(a) AVR analyser 5', (b) => ({ ...b, avrAnalyzer: 5 })],
+    // S5b (ops C-S5b-8): a build analysed before the managed-library rules (v9) is stale.
+    ['(a) AVR analyser 9 (before S5b)', (b) => ({ ...b, avrAnalyzer: 9 })],
     ['(a) an old profile hash', (b) => ({ ...b, profileHash: 'b'.repeat(64) })],
     ['(a) generic analyser 2', (b) => ({ ...b, analyzer: 2 })],
     ['(a) a newer AVR analyser than this process', (b) => ({ ...b, avrAnalyzer: 99 })],
@@ -620,8 +622,9 @@ describe('L2: only artifacts of the current analyser are served', () => {
     expect(
       w.grants
         .buildsOf(A, sha)
-        .map((b) => b.avrAnalyzer)
-        .sort(),
+        .map((b) => b.avrAnalyzer ?? 0)
+        // numeric (v10 sorts before 5 as text)
+        .sort((a, b) => a - b),
     ).toEqual([5, AVR_FEATURES_ANALYZER]);
     expect((await w.a(`/v1/artifacts/${sha}`)).status).toBe(200);
     expect(recheck.mock.calls.at(-1)![2]).toBe(924);
