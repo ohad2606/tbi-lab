@@ -1348,6 +1348,12 @@ export const he: Record<MessageKey, string> = {
   'uno.program.analog_serial':
     'קריאת פוטנציומטר: מדפיסה את המספרים שנקראים ב-A0 וב-A3 (0 עד 1023) ואת הזמן, כמה פעמים בשנייה. הזיזו את המחוון כדי לשנות את A0.',
   'uno.program.name.analog_serial': 'קריאת פוטנציומטר',
+  'uno.program.servo_sweep':
+    'סריקת סרוו: סרוו בפין D9 פונה ל-0, ל-90 ול-180 מעלות, אחר כך לכ-93 מעלות (פולס של 1500 מיקרו-שניות) ונשאר שם.',
+  'uno.program.name.servo_sweep': 'סריקת סרוו',
+  'uno.servo.angle': 'סרוו: {deg} מעלות',
+  'uno.servo.idle': 'סרוו: לא פועל',
+  'uno.servo.waiting': 'סרוו: ממתין לאות הראשון',
   'uno.pot.label': 'פוטנציומטר על {pin}',
   'uno.pot.end': '{value} וולט',
   'uno.pot.valuetext': '{volts} וולט',

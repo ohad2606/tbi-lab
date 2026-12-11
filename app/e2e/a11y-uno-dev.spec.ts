@@ -523,3 +523,90 @@ for (const lang of ['en', 'he'] as const) {
     await expect(notice).toHaveCount(0);
   });
 }
+
+// Phase 7 S3 part 3: servo_sweep. The horn text follows the angle, the live region speaks it at most once a
+// second and never repeats an unchanged angle, and Stop clears it. Keyboard only, EN and HE.
+const SV = {
+  en: { angle: /^Servo: ⁦?\d+⁩? degrees$/, idle: 'Servo: not running' },
+  he: { angle: /^סרוו: ⁦?\d+⁩? מעלות$/, idle: 'סרוו: לא פועל' },
+} as const;
+for (const lang of ['en', 'he'] as const) {
+  test(`servo_sweep: angle text changes, spoken sparingly, Stop clears it, ${lang}`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await page.evaluate(() => {
+      (window as any).__said = [];
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid=uno-announce]')?.textContent?.trim();
+        if (text) (window as any).__said.push([performance.now(), text]);
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      (window as any).__texts = [];
+      setInterval(() => {
+        const text = document.querySelector('[data-testid=uno-servo-text]')?.textContent ?? '';
+        const a = (window as any).__texts;
+        if (text && a[a.length - 1] !== text) a.push(text);
+      }, 20);
+    });
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('uno-program-servo_sweep').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-servo-text')).toHaveText(SV[lang].idle);
+    await tabTo(page, 'uno-run');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('uno-servo-text')).toHaveText(SV[lang].angle, {
+      timeout: 15_000,
+    });
+    // Let the 0.8 s sweep and a couple of seconds of holding pass.
+    await page.waitForTimeout(3500);
+    const texts: string[] = await page.evaluate(() => (window as any).__texts);
+    const angles = texts.filter((x) => SV[lang].angle.test(x));
+    expect(new Set(angles).size, `angle texts: ${texts}`).toBeGreaterThanOrEqual(2);
+    // The drawing follows the text: the horn carries the same number.
+    const deg = await page.getByTestId('uno-servo-horn').getAttribute('data-deg');
+    expect(await page.getByTestId('uno-servo-text').textContent()).toContain(deg!);
+
+    const said: [number, string][] = await page.evaluate(() => (window as any).__said);
+    const servoSaid = said.filter(([, x]) => SV[lang].angle.test(x));
+    expect(servoSaid.length).toBeGreaterThanOrEqual(1);
+    for (let i = 1; i < servoSaid.length; i++) {
+      expect(
+        servoSaid[i]![0] - servoSaid[i - 1]![0],
+        'at most one a second',
+      ).toBeGreaterThanOrEqual(900);
+      expect(servoSaid[i]![1].trim(), 'no repeat of an unchanged angle').not.toBe(
+        servoSaid[i - 1]![1].trim(),
+      );
+    }
+
+    await page.getByTestId('uno-stop').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('uno-servo-text')).toHaveText(SV[lang].idle);
+    expect(await focused(page)).toBe('uno-stop');
+  });
+
+  test(`axe finds no violation on the Uno bench with the servo, ${lang}`, async ({ page }) => {
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('uno-program-servo_sweep').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-servo-box')).toBeVisible();
+    await page.evaluate(axeSource);
+    const found = await page.evaluate(async () => {
+      const r = await (window as any).axe.run(document.querySelector('[data-testid=uno-dev]'), {
+        runOnly: {
+          type: 'tag',
+          values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+        },
+      });
+      return r.violations.flatMap((v: any) =>
+        v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')}`),
+      );
+    });
+    expect(found).toEqual([]);
+  });
+}

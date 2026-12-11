@@ -22,6 +22,7 @@ import type {
 import { EMPTY_SERIAL, SerialBuffer, baudText, type SerialSnapshot } from './serialBuffer.js';
 import { NO_INPUT_DROPPED, sameDropped, takeDropped, type InputDropped } from './serialDropped.js';
 import { positionPercent, type PotCircuit } from './potCircuit.js';
+import { wholeDegrees } from './servoModel.js';
 import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
 export interface UnoWorkerLike {
@@ -47,6 +48,8 @@ export interface UnoView {
   readonly baud: string | null;
   /** Typed bytes that did not reach the board in this run (cumulative); reset by Run. */
   readonly inputDropped: InputDropped;
+  /** The servo horn of the circuit, whole degrees (0-180); null while there is no run or no report yet. */
+  readonly servoDeg: number | null;
   /** Virtual seconds per wall second, one decimal; null before the first report. Below 1 = slow. */
   readonly speed: number | null;
 }
@@ -74,6 +77,7 @@ const INITIAL_VIEW: UnoView = {
   serial: EMPTY_SERIAL,
   baud: null,
   inputDropped: NO_INPUT_DROPPED,
+  servoDeg: null,
   speed: null,
 };
 
@@ -124,6 +128,7 @@ export class UnoSimulation {
       view.serial === this.viewValue.serial &&
       view.baud === this.viewValue.baud &&
       view.inputDropped === this.viewValue.inputDropped &&
+      view.servoDeg === this.viewValue.servoDeg &&
       view.speed === this.viewValue.speed
     )
       return;
@@ -233,7 +238,7 @@ export class UnoSimulation {
     this.clearDisplayThrottle();
     if (this.serialDirty) this.flushSerial(); // what the sketch printed before the fault stays readable
     this.clearSerialThrottle();
-    this.set({ status: 'failed', ledOn: false, fault: code });
+    this.set({ status: 'failed', ledOn: false, fault: code, servoDeg: null });
   }
 
   private ensureWorker(): UnoWorkerLike {
@@ -259,7 +264,7 @@ export class UnoSimulation {
         this.sendPot(); // a slider moved while the board was starting
       } else if (this.viewValue.status !== 'failed') {
         if (this.serialDirty) this.flushSerial();
-        this.set({ status: 'stopped', speed: null });
+        this.set({ status: 'stopped', speed: null, servoDeg: null });
       }
     } else if (m.type === 'pad') {
       // Only while running: a pad edge in flight after Stop must not move the frozen LED.
@@ -274,6 +279,14 @@ export class UnoSimulation {
       // Kept after Stop too: the student may read it then. Same totals = no new view.
       const d = takeDropped(m);
       if (!sameDropped(d, this.viewValue.inputDropped)) this.set({ inputDropped: d });
+    } else if (m.type === 'servos') {
+      // Like a pad edge: a message in flight after Stop must not move the frozen horn. Whole degrees
+      // only, so a slew posts at most 180 view changes and an unchanged angle posts none.
+      const first = m.servos[0];
+      if (this.viewValue.status === 'running' && first) {
+        const deg = wholeDegrees(first.angleDeg);
+        if (deg !== this.viewValue.servoDeg) this.set({ servoDeg: deg });
+      }
     } else if (m.type === 'speed') {
       // One decimal: the notice must not flicker on every slice.
       const speed = Math.round(m.speed * 10) / 10;
@@ -289,7 +302,7 @@ export class UnoSimulation {
    * one the S1 board box runs alone. A document the circuit cannot be built from fails with
    * `circuit_<code>` (no_board is not reachable here: the document has a board).
    */
-  async run(doc?: ProjectDocument, bench?: PotCircuit): Promise<void> {
+  async run(doc?: ProjectDocument, bench?: PotCircuit | { circuit: UnoCircuit }): Promise<void> {
     if (this.disposed || this.active) return;
     const epoch = ++this.epoch;
     this.clearDisplayThrottle();
@@ -304,12 +317,14 @@ export class UnoSimulation {
       serial: EMPTY_SERIAL,
       baud: null,
       inputDropped: NO_INPUT_DROPPED,
+      servoDeg: null,
       speed: null,
     });
     let circuit: UnoCircuit | undefined;
-    this.pot = bench
-      ? { id: bench.potId, revision: bench.revision, tenths: bench.tenths, sent: bench.tenths }
-      : null;
+    this.pot =
+      bench && 'potId' in bench
+        ? { id: bench.potId, revision: bench.revision, tenths: bench.tenths, sent: bench.tenths }
+        : null;
     if (bench)
       circuit = bench.circuit; // the program's own bench circuit wins over the student's
     else if (doc && hasUnoBoard(doc)) {
@@ -367,7 +382,7 @@ export class UnoSimulation {
     if (this.serialDirty) this.flushSerial();
     this.clearSerialThrottle();
     this.worker?.postMessage({ type: 'stop' });
-    this.set({ status: 'stopped', fault: null, speed: null });
+    this.set({ status: 'stopped', fault: null, speed: null, servoDeg: null });
   }
 
   /** Power-on state: the LED is off; a running program restarts from its first instruction. */
@@ -377,6 +392,7 @@ export class UnoSimulation {
     this.set({
       ledOn: false,
       displays: [],
+      servoDeg: null,
       ...(this.viewValue.status === 'failed' ? { status: 'stopped' as const, fault: null } : {}),
     });
     if (this.viewValue.status === 'running' && this.worker)

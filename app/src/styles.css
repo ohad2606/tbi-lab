@@ -6027,6 +6027,67 @@ select {
   }
 }
 
+/* Phase 7 S3 part 3: the bench servo horn. Arc, arm and hub are >= 3:1 on the panel (1.4.11). */
+.uno-servo {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.uno-servo-svg {
+  flex: none;
+  max-inline-size: 100%;
+}
+.uno-servo-arc {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+.uno-servo-arm-group {
+  transform-origin: 60px 60px;
+  transition: transform 120ms linear;
+}
+.uno-servo-arm {
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.uno-servo-hub {
+  fill: var(--muted);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.uno-servo-text {
+  margin: 0;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .uno-servo-arm-group {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  /* Author colours and the --accent fill vanish or turn unreadable: system colours. */
+  .uno-servo-svg {
+    forced-color-adjust: none;
+  }
+  .uno-servo-arc {
+    stroke: CanvasText;
+  }
+  .uno-servo-arm {
+    stroke: Highlight;
+  }
+  .uno-servo-hub {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}
+
 /* Phase 7 S3 part 1: Uno program chooser and serial monitor (dev bench). */
 .uno-programs {
   border: 1px solid var(--border);

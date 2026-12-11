@@ -1399,6 +1399,12 @@ export const en = {
   'uno.program.analog_serial':
     'Potentiometer reading: prints the numbers read on A0 and A3 (0 to 1023) and a time, many times a second. Move the slider to change A0.',
   'uno.program.name.analog_serial': 'Potentiometer reading',
+  'uno.program.servo_sweep':
+    'Servo sweep: a servo on pin D9 turns to 0, 90 and 180 degrees, then to about 93 degrees (a 1500 microsecond pulse), and stays there.',
+  'uno.program.name.servo_sweep': 'Servo sweep',
+  'uno.servo.angle': 'Servo: {deg} degrees',
+  'uno.servo.idle': 'Servo: not running',
+  'uno.servo.waiting': 'Servo: waiting for the first signal',
   'uno.pot.label': 'Potentiometer on {pin}',
   'uno.pot.end': '{value} V',
   'uno.pot.valuetext': '{volts} volts',
