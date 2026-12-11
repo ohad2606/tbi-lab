@@ -1402,9 +1402,10 @@ export const en = {
   'uno.pot.label': 'Potentiometer on {pin}',
   'uno.pot.end': '{value} V',
   'uno.pot.valuetext': '{volts} volts',
-  'uno.pot.readout': 'Voltage on {pin}: {volts}. The board should read about {count} out of 1023.',
+  'uno.pot.readout': 'Voltage on {pin}: {volts}.',
+  'uno.pot.count': 'The board should read about {count} out of 1023.',
   'uno.pot.hint':
-    'Arrow keys move it by 0.1 V, Page Up and Page Down by 0.5 V. Pin {pin} is wired to 5 V and always reads {count}.',
+    'Arrow keys move it by {small}, {pageUp} and {pageDown} by {large}. Pin {pin} is wired to 5 V and always reads {count}.',
   'uno.serial.heading': 'Serial monitor',
   'uno.serial.baud': 'Speed: {baud} baud',
   'uno.serial.baudNone': 'The program has not started Serial yet.',

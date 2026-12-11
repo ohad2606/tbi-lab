@@ -86,6 +86,7 @@ describe('chooser and strings', () => {
         'uno.pot.label',
         'uno.pot.valuetext',
         'uno.pot.readout',
+        'uno.pot.count',
         'uno.pot.hint',
       ] as const)
         expect(lang[k], k).toBeTruthy();
@@ -106,7 +107,7 @@ describe('UnoPotView', () => {
     expect(input.props['aria-valuetext']).toBe('2.5 volts');
     expect(input.props.id).toBeTruthy();
     expect(input.props.dir).toBe('ltr'); // a number line: 0 V at the left, also in Hebrew
-    expect(String(input.props['aria-describedby'])).toContain('uno-pot-readout');
+    expect(String(input.props['aria-describedby'])).toContain('uno-pot-count');
   });
   it('says the voltage and the expected reading in words; Hebrew too', () => {
     const readout = byTestId(view(), 'uno-pot-readout')[0]!;
@@ -188,12 +189,12 @@ describe('the pot circuit runs analog_serial on the Uno', () => {
     await sim.run(undefined, buildPotCircuit(10));
     clock.runUntil(60);
     expect(faults).toEqual([]);
-    expect(Math.abs(last()[0]! - expectedCount(10))).toBeLessThanOrEqual(2);
+    expect(Math.abs(last()[0]! - expectedCount(10))).toBeLessThanOrEqual(1);
     expect(last()[1]).toBe(A3);
     for (const tenths of [0, 25, 37, 50, 3]) {
       sim.setPot(tenths);
       clock.runUntil(clock.t + 60);
-      expect(Math.abs(last()[0]! - expectedCount(tenths)), `at ${tenths}`).toBeLessThanOrEqual(2);
+      expect(Math.abs(last()[0]! - expectedCount(tenths)), `at ${tenths}`).toBeLessThanOrEqual(1);
     }
     expect(faults).toEqual([]);
   });

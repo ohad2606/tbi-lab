@@ -5962,6 +5962,36 @@ select {
   block-size: max(24px, 1.5rem);
   margin: 0;
   accent-color: var(--accent, currentColor);
+  appearance: none;
+  background: transparent;
+}
+/* WCAG 1.4.11: the unfilled native track is pale; draw it in --muted (#4b5563: 7.6:1 on white, 7.1:1 on
+   --panel-alt) and the thumb in --accent with a white rim (5.7:1 on white). */
+.uno-pot-input::-webkit-slider-runnable-track {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.uno-pot-input::-moz-range-track {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.uno-pot-input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block-start: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--accent);
+}
+.uno-pot-input::-moz-range-thumb {
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--accent);
 }
 .uno-pot-input:focus-visible {
   outline: 3px solid var(--focus);

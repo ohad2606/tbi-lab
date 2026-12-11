@@ -5,7 +5,14 @@
  * state change once (never per LED edge); the LED has a text alternative; targets are >= 24 px; no
  * horizontal scroll at 320 CSS px; the bench makes no request to a server of ours.
  */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+  'utf8',
+);
 
 const T = {
   en: {
@@ -301,7 +308,6 @@ for (const lang of ['en', 'he'] as const) {
 }
 
 // Phase 7 S3 part 2: potentiometer slider on A0 with analog_serial, keyboard only, EN and HE.
-// (The repo has no axe-core: names, roles, live regions, sizes and focus are asserted directly.)
 const P = {
   en: { valuetext: (v: string) => `${v} volts`, label: /Potentiometer on .?A0/ },
   he: { valuetext: (v: string) => `${v} וולט`, label: /פוטנציומטר על .?A0/ },
@@ -350,7 +356,7 @@ for (const lang of ['en', 'he'] as const) {
       return null;
     };
     await expect.poll(lastA0, { timeout: 15_000 }).not.toBeNull();
-    expect(Math.abs((await lastA0())!.a0 - 512)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await lastA0())!.a0 - 512)).toBeLessThanOrEqual(1);
     expect((await lastA0())!.a3).toBe(1023);
 
     // Keyboard: Home, End, arrows and Page keys. Focus returns to the slider by Shift+Tab path.
@@ -362,7 +368,7 @@ for (const lang of ['en', 'he'] as const) {
       await expect(pot).toHaveAttribute('aria-valuetext', say.valuetext(volts));
       await expect
         .poll(async () => Math.abs(((await lastA0())?.a0 ?? -99) - count), { timeout: 5_000 })
-        .toBeLessThanOrEqual(2);
+        .toBeLessThanOrEqual(1);
     };
     await page.keyboard.press('Home');
     await reads('0.0', 0);
@@ -386,5 +392,30 @@ for (const lang of ['en', 'he'] as const) {
       .getByTestId('uno-dev')
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const lang of ['en', 'he'] as const) {
+  test(`axe finds no violation on the Uno bench with the pot slider, ${lang}`, async ({ page }) => {
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('uno-program-analog_serial').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-pot')).toBeVisible();
+    await page.evaluate(axeSource);
+    const found = await page.evaluate(async () => {
+      const r = await (window as any).axe.run(document.querySelector('[data-testid=uno-dev]'), {
+        runOnly: {
+          type: 'tag',
+          values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+        },
+      });
+      return r.violations.flatMap((v: any) =>
+        v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')}`),
+      );
+    });
+    expect(found).toEqual([]);
   });
 }
