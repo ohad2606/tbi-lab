@@ -1,0 +1,29 @@
+# Uno milestone demo / הדגמת אבן הדרך: Uno
+
+Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard only, in Hebrew, on a weak PC.
+
+## עברית
+**הרצה אוטומטית (פקודה אחת):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
+(המבחן „a11y-uno-lesson” הוא ההדגמה, בעברית ובאנגלית, עם האטת מעבד פי 4. לא נשלחת אף בקשה לשרת שלנו.)
+
+**ביד** (בנייה למפתחים: `VITE_UNO_DEV=1 npm run dev`, Chrome או Edge, ממשק עברי, בלי עכבר):
+1. פרויקט חדש. ברשימת הרכיבים (בצד) הוסיפו עם Enter: לוח Uno, נגד, נורית, לחצן, פוטנציומטר, סרוו SG90.
+2. פתחו „חיבורים (רשימת טקסט)” וחברו: D13 לנגד, הנגד לנורית, הנורית ל-GND; D2 ללחצן והלחצן ל-GND; הפוטנציומטר בין GND לספק 5 V והמגב ל-A0 (וגם A3 ל-5 V); הסרוו: 5 V, GND, אות ל-D9.
+3. „פתיחת לוח הבדיקה למפתחים”. בחרו „הבהוב”, „הרצה”: הנורית מהבהבת. „עצירה” (נשמע „נעצר” תוך שנייה).
+4. „שלום טורי”, „הרצה”. על הלחצן בקנבס: Space לחוץ ושחרור. נשמע „נלחץ” ו„שוחרר”, וההדפסה מופיעה בצג הטורי.
+5. „קריאת פוטנציומטר”, „הרצה”: A0 מדפיס כ-512. בחרו את הפוטנציומטר (Enter), בשדה „מחוון”: End. עצירה והרצה: כ-1023. Home: כ-0.
+6. „סריקת סרוו”, „הרצה”: הזווית משתנה בטקסט (פעם בשנייה לכל היותר). „עצירה”.
+הפוטנציומטר משתנה בזמן הרצה רק בהרצה הבאה (עדיין אין שינוי חי).
+
+## English
+**Automatic run (one command):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
+(The spec `a11y-uno-lesson` is the demo, Hebrew and English, CPU throttled 4x. It sends no request to a server of ours.)
+
+**By hand** (dev build: `VITE_UNO_DEV=1 npm run dev`, Chrome or Edge, Hebrew UI, no mouse):
+1. New project. In the component list (side panel) add with Enter: Uno board, resistor, LED, push button, potentiometer, SG90 servo.
+2. Open "Connections (text list)" and wire: D13 to the resistor, resistor to LED, LED to GND; D2 to the button, button to GND; potentiometer between GND and the 5 V supply, wiper to A0 (and A3 to 5 V); servo: 5 V, GND, signal to D9.
+3. "Open the developer test board". Choose "Blink", Run: the LED blinks. Stop ("Stopped" is heard within 1 s).
+4. "Hello Serial", Run. On the canvas button: hold Space, release. You hear "pressed" and "released", and the serial monitor prints it.
+5. "Potentiometer reading", Run: A0 prints about 512. Select the potentiometer (Enter), in its slider press End. Stop and Run: about 1023. Home: about 0.
+6. "Servo sweep", Run: the angle text changes (at most once a second). Stop.
+The potentiometer changes while running only at the next run (no live change yet).

@@ -18,13 +18,15 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 - לכל שלב: מלאו תוצאה בפועל וסמנו עבר או נכשל. הערות בשורה מתחת.
 
 ### H1. הרצה, עצירה ואיפוס במקלדת בלבד (2.1.1, 2.4.3, 4.1.3)
-- פעולה: Tab לקבוצה „הרצת Uno” (`uno.controls`). שלושה כפתורים בסדר: „הרצה” (`sim.run`), „עצירה” (`sim.stop`), „איפוס” (`uno.reset`). הפעילו כל אחד ב-Space או Enter.
-- צפוי: אחרי הרצה נשמע „מתחיל” (`uno.status.starting`) ואז „פועל” (`uno.status.running`), פעם אחת כל אחד. אחרי עצירה „נעצר” (`uno.status.stopped`). אחרי איפוס „בוצע איפוס. הלוח במצב הדלקה ראשוני.” (`uno.announce.reset`), בלי הודעה שנייה. הפוקוס נשאר על הכפתור שנלחץ. כפתור לא זמין נשאר ניתן לפוקוס (`aria-disabled`).
+- פעולה: Tab לקבוצה „הרצת Uno” (`uno.controls`). ארבעה כפתורים בסדר: „הרצה” (`sim.run`), „עצירה” (`sim.stop`), „איפוס” (`uno.reset`), „סגירת לוח הבדיקה למפתחים” (`uno.dev.close`). הפעילו את שלושת הראשונים ב-Space או Enter. את הרביעי (סגירה) הפעילו אחרון, בסוף הבדיקה.
+- צפוי: אחרי הרצה נשמע „מתחיל” (`uno.status.starting`) ואז „פועל” (`uno.status.running`), פעם אחת כל אחד. אחרי עצירה „נעצר” (`uno.status.stopped`). אחרי איפוס „בוצע איפוס. הלוח במצב הדלקה ראשוני.” (`uno.announce.reset`), בלי הודעה שנייה. הפוקוס נשאר על הכפתור שנלחץ. כפתור לא זמין נשאר ניתן לפוקוס (`aria-disabled`). הודעות שמגיעות באותו רגע מוקראות יחד (למשל „מתחיל. פועל”), בלי לאבד אף אחת.
+- סגירה: Enter על „סגירת לוח הבדיקה למפתחים”. הלוח נעלם והפוקוס עובר לכפתור „פתיחת לוח הבדיקה למפתחים” (`uno.dev.open`), לא לראש הדף. אין הודעה. פתחו שוב ובדקו שהכל עובד.
 - [ ] עבר  [ ] נכשל
 
 ### H2. כפתור לחוץ: החזקה ב-Space ונעילה (2.5.1, 2.1.1)
-- **pending S4 (not in code yet):** אין כפתור לחיצה בלוח הבדיקה, וגם לא חלופת „נעילה לשנייה”. אין טקסטים ב-i18n. בדקו כשייכנסו.
-- [ ] לא נבדק (ממתין)
+- פעולה: בנו מעגל עם כפתור (SW1) על הלוח והריצו „שלום טורי”. Tab לכפתור על הקנבס, החזיקו Space, ושחררו.
+- צפוי: „הכפתור {ref} נלחץ.” (`uno.button.pressed`) ואז „הכפתור {ref} שוחרר.” (`uno.button.released`), אחת לכל לחיצה ושחרור ולא לכל קצה אות. לחיצות מהירות רצופות לא מציפות: לכל היותר משפט אחד לכל כ-0.7 שנייה. עדיין **pending S4:** חלופת „נעילה לשנייה”, אין טקסט.
+- [ ] עבר  [ ] נכשל
 
 ### H3. פוטנציומטר במקשים (2.1.1, 2.5.7, 1.3.1, 4.1.2)
 - פעולה: Tab לשדה „פוטנציומטר על A0” (`uno.pot.label`, ה-pin לפי הקוד). השתמשו ב: חצים, PageUp, PageDown, Home, End.
@@ -83,13 +85,15 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 - For each step: write down what actually happened and tick pass or fail.
 
 ### E1. Run, Stop and Reset with the keyboard only (2.1.1, 2.4.3, 4.1.3)
-- Action: Tab to the group "Uno run" (`uno.controls`). Three buttons in order: "Run" (`sim.run`), "Stop" (`sim.stop`), "Reset" (`uno.reset`). Press each with Space or Enter.
-- Expected: after Run you hear "Starting" (`uno.status.starting`) then "Running" (`uno.status.running`), once each. After Stop: "Stopped" (`uno.status.stopped`). After Reset: "Reset. The board is at power-on." (`uno.announce.reset`), with no second message. Focus stays on the pressed button. An unavailable button stays focusable (`aria-disabled`).
+- Action: Tab to the group "Uno run" (`uno.controls`). Four buttons in order: "Run" (`sim.run`), "Stop" (`sim.stop`), "Reset" (`uno.reset`), "Close the developer test board" (`uno.dev.close`). Press the first three with Space or Enter. Press the fourth (Close) last, at the end of the test.
+- Expected: after Run you hear "Starting" (`uno.status.starting`) then "Running" (`uno.status.running`), once each. After Stop: "Stopped" (`uno.status.stopped`). After Reset: "Reset. The board is at power-on." (`uno.announce.reset`), with no second message. Focus stays on the pressed button. An unavailable button stays focusable (`aria-disabled`). Messages that arrive at the same moment are spoken together (for example "Starting. Running"), none is lost.
+- Close: press Enter on "Close the developer test board". The bench disappears and focus moves to "Open the developer test board" (`uno.dev.open`), not to the top of the page. No announcement. Open it again and check that everything still works.
 - [ ] Pass  [ ] Fail
 
 ### E2. Push button: hold with Space, and latch (2.5.1, 2.1.1)
-- **pending S4 (not in code yet):** the bench has no push button and no "latch pressed for 1 s" alternative. No i18n texts exist. Test when they land.
-- [ ] Not tested (pending)
+- Action: build a circuit with a push button (SW1) on the canvas and run "Hello Serial". Tab to the button on the canvas, hold Space, release.
+- Expected: "Button {ref} pressed." (`uno.button.pressed`) then "Button {ref} released." (`uno.button.released`), once per press and release, not per signal edge. Fast repeated presses do not flood: at most one sentence per about 0.7 s. Still **pending S4:** the "latch for 1 s" alternative has no text yet.
+- [ ] Pass  [ ] Fail
 
 ### E3. Potentiometer slider keys (2.1.1, 2.5.7, 1.3.1, 4.1.2)
 - Action: Tab to "Potentiometer on A0" (`uno.pot.label`; the pin comes from code). Use arrows, PageUp, PageDown, Home, End.

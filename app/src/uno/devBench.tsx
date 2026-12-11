@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useAppState, useStore, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
+import { ButtonSpeech } from './buttonSpeech.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
 import {
@@ -127,16 +128,31 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
   // A push button of the canvas circuit goes down or up: one polite sentence per change of the held
   // set (not per pad edge, and not for the LED it lights). A run that ends releases silently.
   const heldNow = appState.sim.status === 'running' ? appState.sim.pressed : NO_HELD;
-  const held = useRef<readonly string[]>(NO_HELD);
+  // Fast repeated presses are coalesced (ButtonSpeech): one press and its release are each still said.
+  const speech = useRef(new ButtonSpeech());
+  const speechTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const before = held.current;
-    held.current = heldNow;
-    if (view.status !== 'running') return;
-    for (const id of heldNow.filter((x) => !before.includes(x)))
-      announce(t('uno.button.pressed', { ref: isolateLtr(id) }));
-    for (const id of before.filter((x) => !heldNow.includes(x)))
-      announce(t('uno.button.released', { ref: isolateLtr(id) }));
-  }, [heldNow.join('\n')]);
+    if (speechTimer.current !== null) clearTimeout(speechTimer.current);
+    speechTimer.current = null;
+    if (view.status !== 'running') {
+      speech.current.reset();
+      return;
+    }
+    const step = () => {
+      if (sim.view.status !== 'running') return;
+      const r = speech.current.offer(heldNow, performance.now());
+      for (const b of r.say)
+        announce(
+          t(b.held ? 'uno.button.pressed' : 'uno.button.released', { ref: isolateLtr(b.id) }),
+        );
+      if (r.waitMs !== null) speechTimer.current = setTimeout(step, r.waitMs);
+    };
+    step();
+    return () => {
+      if (speechTimer.current !== null) clearTimeout(speechTimer.current);
+      speechTimer.current = null;
+    };
+  }, [heldNow.join('\n'), view.status]);
 
   // The servo angle is spoken at most once a second and only when it changed (AngleThrottle); the
   // visible text follows every whole degree. A pending trailing announcement waits on a timer.

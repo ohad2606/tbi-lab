@@ -480,16 +480,22 @@ export function Canvas({
 
   // Moves focus to the new part on the next frame, but only if the student has not moved focus
   // since (a quick Tab or Enter on the next palette item would otherwise be stolen and land on the
-  // part instead: the focus is theirs, WCAG 3.2.1).
+  // part instead: the focus is theirs, WCAG 3.2.1). When the palette button that had focus was
+  // re-rendered, removed or disabled by the placement itself (a board placed once is no longer on
+  // offer), focus would fall to <body> (WCAG 2.4.3): it goes to the part, or, if the part is not
+  // there, to the first available palette item.
   const focusComponent = (id: string) => {
-    const from = document.activeElement;
+    const from = document.activeElement as HTMLElement | null;
     requestAnimationFrame(() => {
-      if (document.activeElement !== from) return;
-      (
-        svgRef.current?.querySelector(
-          `[data-hit="component"][data-id="${id}"]`,
-        ) as SVGElement | null
-      )?.focus();
+      const now = document.activeElement;
+      // Still where it was, or dropped to <body>: the part takes it. Anywhere else: the student moved on.
+      if (now !== from && now && now !== document.body) return;
+      const part = svgRef.current?.querySelector(
+        `[data-hit="component"][data-id="${id}"]`,
+      ) as SVGElement | null;
+      if (part) part.focus();
+      else if (!now || now === document.body)
+        document.querySelector<HTMLElement>('.palette button:not(:disabled)')?.focus();
     });
   };
 
