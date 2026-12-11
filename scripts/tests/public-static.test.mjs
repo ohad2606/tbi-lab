@@ -19,9 +19,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseArgs, validateBase } from '../build-public.mjs';
-import { scanPublicDist } from '../check-public-dist.mjs';
+import { HEX_PATTERNS, scanPublicDist } from '../check-public-dist.mjs';
 import { distProblems, envFileProblems } from '../../deploy/release/signed-in-guard.mjs';
-import { PUBLIC_CSP } from '../../app/publicHtml.config.ts';
+import { PUBLIC_CSP, PUBLIC_CSP_HEADER } from '../../app/publicHtml.config.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -170,6 +170,7 @@ describe('D13 base only from a validated argument', () => {
     }
     // the CSP meta in the built page is the shared constant, and the sample header file is the same string
     expect(html.replaceAll('&#39;', "'")).toContain(`content="${PUBLIC_CSP}"`);
+    expect(html).not.toContain('frame-ancestors'); // header-only directive: not in the meta (R1)
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'));
     expect(html.indexOf('<meta charset')).toBeLessThan(1024);
   }, 300_000);
@@ -198,9 +199,16 @@ describe('D14 samples only, nothing uploads', () => {
   it('the sample CSP equals the CSP of the built page (shared constant) in both files', () => {
     const headers = read('deploy/static-public/headers');
     const caddy = read('deploy/static-public/Caddyfile.sample');
-    expect(headers).toContain(`Content-Security-Policy: ${PUBLIC_CSP}\n`);
-    expect(caddy).toContain(`Content-Security-Policy "${PUBLIC_CSP}"`);
+    // Phase 8 S4 R1: the HEADER adds frame-ancestors (header-only: a meta CSP ignores it); the meta does not.
+    expect(headers).toContain(`Content-Security-Policy: ${PUBLIC_CSP_HEADER}\n`);
+    expect(caddy).toContain(`Content-Security-Policy "${PUBLIC_CSP_HEADER}"`);
+    expect(PUBLIC_CSP_HEADER).toBe(`${PUBLIC_CSP}; frame-ancestors 'none'`);
+    expect(PUBLIC_CSP).not.toContain('frame-ancestors');
     expect(PUBLIC_CSP).not.toMatch(/unsafe-eval|\*/);
+    expect(PUBLIC_CSP_HEADER).not.toMatch(/unsafe-eval|\*/);
+    // the legacy header stays next to it, in both samples
+    expect(headers).toContain('X-Frame-Options: DENY');
+    expect(caddy).toContain('X-Frame-Options DENY');
   });
   it('no workflow or script uploads or syncs dist-public', () => {
     const files = execFileSync(
@@ -253,5 +261,133 @@ describe('D16 no Intel HEX in the public bundle (DEC-53)', () => {
         }),
       ),
     ).toEqual([]);
+  });
+
+  // Phase 8 S4 (ops PRE-BUILD R3-R6): payloads are built at run time, never written as a literal.
+  const hex = (...b) => Buffer.from(b).toString('hex');
+  const entry = (lo, hi) => hex(0x0c, 0x94, lo, hi); // one `jmp` vector-table entry
+  const table = (n = 3) => Array.from({ length: n }, (_, i) => entry(0x5c + i, 0)).join('');
+  const bytes = (n, f = (i) => (i * 7 + 3) % 256) => Array.from({ length: n }, (_, i) => f(i));
+  const noVector = (i) => [0x61, 0x62, 0x63, 0x20][i % 4]; // text-like bytes, no 0C 94
+  const b64 = (buf) => Buffer.from(buf).toString('base64');
+  const MIXED = 'GhI1'.repeat(160); // 640 chars: upper, lower, digit
+  const png = () =>
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from(bytes(900, noVector)),
+    ]);
+  const problems = (files) => scanPublicDist(dist(files)).map((f) => f.problem);
+
+  it.each([
+    ['AVR vector table (hex)', `const t="${table(3)}";`],
+    ['AVR vector table (hex)', `const t="${table(2).toUpperCase()}";`],
+    ['AVR vector table (byte array)', `const t=[1,2,12,148,92,0,12,148,94,0];`],
+    ['AVR vector table (byte array)', `const t=[0x0c,0x94,0x5c,0x00,0x0c,0x94,0x5e,0x00];`],
+    ['AVR vector table (base64)', `const t="${b64(Buffer.from(table(6), 'hex'))}";`],
+    [
+      'AVR vector table (base64)', // not at a quad boundary: three bytes of other data first
+      `const t="${b64(Buffer.concat([Buffer.from('abcd'), Buffer.from(table(6), 'hex')]))}";`,
+    ],
+    ['byte array', `const t=[${bytes(256, noVector).join(',')}];`],
+    ['byte array', `const t=[${bytes(300, noVector).join(', ')}];`],
+    ['base64 run', `const t="${MIXED}";`],
+    ['base64 run', `const t="data:text/plain;base64,${MIXED}";`], // not a real image: no exemption
+    [
+      'base64 run',
+      `const t="data:image/png;base64,${b64(Buffer.concat([png(), Buffer.from(table(2), 'hex')]))}";`,
+    ],
+    [
+      'AVR vector table (base64)',
+      `const t="data:image/png;base64,${b64(Buffer.concat([png(), Buffer.from(table(2), 'hex')]))}";`,
+    ],
+  ])('R3 flags %s', (rule, js) => {
+    expect(problems({ 'assets/a.js': js })).toContain(`firmware-like data: ${rule}`);
+  });
+  it('R3 also scans json and svg text, not only scripts', () => {
+    expect(problems({ 'assets/d.json': `{"x":"${table(2)}"}` })).toContain(
+      'firmware-like data: AVR vector table (hex)',
+    );
+  });
+
+  it.each([
+    ['one 0c94 inside a hash', `const h="d41d0c948f00b204e9800998ecf8427e";`],
+    ['two 0c94 not adjacent entries', `const h="${entry(1, 2)}ab${entry(3, 4)}";`],
+    ['a 255-element byte array', `const t=[${bytes(255, noVector).join(',')}];`],
+    [
+      'a long array with one element above 255',
+      `const t=[${bytes(300, (i) => (i === 100 ? 300 : noVector(i))).join(',')}];`,
+    ],
+    ['a long array of decimals', `const t=[${bytes(400, (i) => 1000 + i).join(',')}];`],
+    ['12,148 not twice', `const t=[12,148,1,2,13,148,1,2];`],
+    ['a short mixed base64 run', `const t="${'GhI1'.repeat(100)}";`],
+    ['a 600-char lowercase+digit run', `const t="${'gh12'.repeat(150)}";`],
+    ['a short base64 value', `const t="${b64(Buffer.from('hello world, this is fine'))}";`],
+    ['a data: PNG image', `const t="data:image/png;base64,${b64(png())}";`],
+    [
+      'a data: SVG image',
+      `const t="data:image/svg+xml;base64,${b64(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">' + 'a1B'.repeat(300) + '</svg>'))}";`,
+    ],
+    [
+      'a data: WOFF2 font',
+      `const t="data:font/woff2;base64,${b64(Buffer.concat([Buffer.from('wOF2'), Buffer.from(bytes(900, noVector))]))}";`,
+    ],
+  ])('R3/R4 accepts %s', (_n, js) => {
+    expect(problems({ 'assets/a.js': js })).toEqual([]);
+  });
+
+  it('R4 a data: PNG without the magic bytes is not exempt', () => {
+    const fake = Buffer.from(bytes(900));
+    expect(problems({ 'assets/a.js': `const t="data:image/png;base64,${b64(fake)}";` })).toContain(
+      'firmware-like data: base64 run',
+    );
+  });
+
+  it('R5 a finding names the file and the rule, never the matched data', () => {
+    const d = dist({ 'assets/a.js': `const t="${table(3)}";` });
+    const out = spawnSync(process.execPath, [join(root, 'scripts/check-public-dist.mjs'), d], {
+      encoding: 'utf8',
+    });
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('assets/a.js: firmware-like data: AVR vector table (hex)');
+    expect(out.stderr).not.toContain(table(1));
+    expect(out.stderr).not.toMatch(/[0-9a-f]{16}/i);
+  });
+
+  it('R5 a 5 MB bundle scans in under a second, also with adversarial shapes', () => {
+    const MB5 = 5 * 1024 * 1024;
+    const filler = 'function f(a,b){return a+b*2}var x=[1,2,3];'; // minified-like
+    const shapes = {
+      minified: filler.repeat(Math.ceil(MB5 / filler.length)),
+      'one run of the same letter': 'a'.repeat(MB5),
+      'hex digits': '0c94'.repeat(MB5 / 4),
+      'bytes without end': '12,'.repeat(MB5 / 3),
+      'runs of 254 bytes': ('7,'.repeat(254) + 'x;').repeat(Math.ceil(MB5 / 511)),
+      'near-miss vector entries': (entry(1, 2) + 'zz').repeat(MB5 / 10),
+      'base64 of 23 chars': ('A1b2'.repeat(5) + 'Q;').repeat(Math.ceil(MB5 / 22)),
+      'long base64 text': b64(Buffer.from(bytes(Math.floor((MB5 * 3) / 4), noVector))),
+    };
+    for (const [name, text] of Object.entries(shapes)) {
+      const t0 = performance.now();
+      for (const [, re] of HEX_PATTERNS) re.test(text);
+      expect(performance.now() - t0, name).toBeLessThan(1000);
+    }
+  }, 60_000);
+
+  it('R12 the public scan and the release scan use the very same list', () => {
+    expect(read('deploy/release/check-dist.mjs')).toContain(
+      "import { HEX_PATTERNS } from '../../scripts/check-public-dist.mjs'",
+    );
+    expect(HEX_PATTERNS.map((p) => p[0])).toEqual(
+      expect.arrayContaining([
+        'Intel HEX record',
+        'long hex blob',
+        'long base64 blob',
+        'base64 run',
+        'byte array',
+        'AVR vector table (hex)',
+        'AVR vector table (byte array)',
+        'AVR vector table (base64)',
+      ]),
+    );
   });
 });
