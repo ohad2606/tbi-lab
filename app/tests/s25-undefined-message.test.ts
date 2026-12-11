@@ -103,6 +103,27 @@ describe('gpio_input_undefined message', () => {
       expect(msg).toContain('U3');
       expect(msg).toContain('\u2066GPIO14\u2069');
       expect(msg).toMatch(/1[.,]66\d* V/);
-      expect(msg).toContain(tag === 'en' ? 'hysteresis' : 'היסטרזיס');
+      // Phase 6 S3 follow-up: the same code comes from the Uno bench, so the text names no board.
+      expect(msg).not.toContain('ESP32');
+      expect(msg).toContain(tag === 'en' ? 'datasheet' : 'גיליון הנתונים');
+    });
+
+  for (const tag of ['en', 'he'] as const)
+    it(`${tag}: an Uno sensor response into the band names the Uno pad, no board`, () => {
+      const msg = engineErrorMessage(
+        getLocale(tag),
+        {
+          code: 'sensor_level_undefined',
+          components: ['U1'],
+          param: 'D7',
+          detail: { pad: 'D7', gpio: 7, voltage: 2.25, vil: 1.5, vih: 3 },
+        } as unknown as Parameters<typeof engineErrorMessage>[1],
+        null,
+      );
+      expect(msg).toContain('\u2066D7\u2069');
+      expect(msg).not.toContain('GPIO');
+      expect(msg).not.toContain('ESP32');
+      expect(msg).not.toContain('Arduino');
+      expect(msg).toMatch(/2[.,]25\d* V/);
     });
 });

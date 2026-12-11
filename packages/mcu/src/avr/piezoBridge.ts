@@ -16,7 +16,11 @@
  *     the pin in Timer 2's interrupt routine; measured on the tone_out fixture: -10/+12 cycles at
  *     440 Hz, up to 62 cycles at 1 kHz, uno-tone.test.ts). The bridge cannot tell which pad drives
  *     the piezo, so every piezo gets this larger allowance (Q3 of design/PHASE6-LIBRARIES.md).
- *     `toleranceHz` is what that allowance means for the frequency: f * d / (T - d).
+ *     `toleranceHz` is what that allowance means for the frequency: f * d / (T - d), the larger
+ *     side of [1 / (T + d), 1 / (T - d)]. For a period of 130 cycles or less (above about 123 kHz)
+ *     the allowance alone bounds nothing from above (T - d <= 2 cycles, or <= 0); there the bound
+ *     is the core's own limit, a pad changes at most once per cycle, so f <= F_CPU / 2 = 8 MHz:
+ *     toleranceHz = 8 MHz - f. Always finite, never an invented precision;
  *
  * `sounding` is claimed only for a reported tone inside the datasheet's frequency response curve
  * (20 Hz - 20 kHz, CPT-3095C-300 p.2); outside it the frequency is still shown but nothing is said
@@ -50,6 +54,8 @@ export interface UnoPiezoState {
 }
 
 const NS_PER_CYCLE = 1e9 / UNO_F_CPU_HZ;
+/** A pad changes at most once per CPU cycle: no drive period is shorter than 2 cycles. */
+const MAX_DRIVE_HZ = UNO_F_CPU_HZ / 2;
 /** Edge allowance for code-made waveforms, CPU cycles (unoHost.ts CODE_STAMP_SLACK_CYCLES). */
 export const PIEZO_EDGE_SLACK_CYCLES = 128;
 /**
@@ -150,7 +156,10 @@ export class UnoPiezoBridge {
           drive: 'tone',
           sounding: frequencyHz >= lo && frequencyHz <= hi,
           frequencyHz,
-          toleranceHz: (frequencyHz * slackNs) / (periodNs - slackNs),
+          toleranceHz:
+            periodNs > slackNs
+              ? Math.min((frequencyHz * slackNs) / (periodNs - slackNs), MAX_DRIVE_HZ - frequencyHz)
+              : MAX_DRIVE_HZ - frequencyHz,
           amplitudeVpp: vpp,
         };
       }

@@ -251,6 +251,8 @@ export function engineErrorMessage(
     // Sprint 25 closure: a sensor response that would leave a read input between the thresholds.
     case 'sensor_level_undefined': {
       const d = (error.detail ?? {}) as {
+        /** The Uno bench names the pad by its silkscreen label (D7, A0); the ESP32 host by GPIO. */
+        pad?: string;
         gpio?: number;
         voltage?: number;
         vil?: number;
@@ -260,7 +262,7 @@ export function engineErrorMessage(
         typeof v === 'number' ? formatResult(locale, v, 'volt') : '';
       return t('sim.error.sensor_level_undefined', {
         components,
-        pins: isolateLtr(`GPIO${d.gpio ?? ''}`),
+        pins: isolateLtr(typeof d.pad === 'string' ? d.pad : `GPIO${d.gpio ?? ''}`),
         voltage: isolateLtr(V(d.voltage)),
         vil: isolateLtr(`V_IL ${V(d.vil)}`),
         vih: isolateLtr(`V_IH ${V(d.vih)}`),
