@@ -10,7 +10,9 @@
 import type { MutableRef } from 'preact/hooks';
 import { boundsOf, drawnBoxes, fitCamera, overlayBoxes } from './fitCamera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
-import { revealDelta, type Box } from './revealDelta.js';
+import { FOCUS_MARGIN, revealDelta, type Box } from './revealDelta.js';
+import { placementCamera } from './placementCamera.js';
+import { placeReserve } from './placeReserve.js';
 import { ScrollNote } from './scrollNote.js';
 import { placeSpot } from '../geometry/placeSpot.js';
 import { panCamera } from './viewPan.js';
@@ -508,6 +510,41 @@ export function Canvas({
     return r.ok ? r.id : null;
   };
 
+  /** Pan once, from world boxes only: the new part and, where they fit, the existing parts stay in view. */
+  const panToPlaced = (type: ComponentTypeId, at: Point) => {
+    const r = addComponent(doc, type, at);
+    if (!r.ok || size.w <= 0) return;
+    const added = r.doc.components.find((c) => c.id === r.id);
+    if (!added) return;
+    const others = doc.components.map((c) => componentBox(doc, c));
+    // Real sizes, rounded up to 8 px (placeReserve): follows text size and a wrapped hint.
+    const wrap = svgRef.current?.parentElement;
+    const wr = wrap?.getBoundingClientRect();
+    const cr = wrap?.querySelector(':scope > .canvas-controls')?.getBoundingClientRect();
+    const reserve = placeReserve({
+      rootPx: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+      controls:
+        wr && cr
+          ? { left: cr.left - wr.left, right: cr.right - wr.left, bottom: cr.bottom - wr.top }
+          : null,
+      viewW: size.w,
+      hintH: wrap?.querySelector(':scope > .canvas-hint')?.getBoundingClientRect().height ?? 0,
+      short: size.h < SHORT_VIEW_PX,
+    });
+    setCamera((c) => {
+      const next = placementCamera(
+        c,
+        size,
+        componentBox(r.doc, added),
+        others,
+        reserve,
+        FOCUS_MARGIN,
+      );
+      if (next !== c && c === fitChoice.current) fitChoice.current = next;
+      return next;
+    });
+  };
+
   apiRef.current = {
     clearStatus() {
       // While wiring from the keyboard, the status is the current instruction: it stays.
@@ -529,7 +566,10 @@ export function Canvas({
       // nothing and touches no other part's terminal.
       const at = placeSpot(doc, type, center);
       const id = place(type, at);
-      if (id) focusComponent(id);
+      if (id) {
+        panToPlaced(type, at);
+        focusComponent(id);
+      }
     },
   };
 
