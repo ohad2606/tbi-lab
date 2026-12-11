@@ -4,7 +4,7 @@
 
 ## עברית
 
-**מצב היום (חשוב לדעת לפני השיעור):** השיעור הזה רץ היום רק בגרסת המפתחים (`VITE_UNO_DEV=1`, „לוח הבדיקה למפתחים”). הוא לא קיים בגרסה הציבורית. התוכנית קבועה ואי אפשר לערוך אותה. היא מזיזה את הסרוו פעם אחת בלבד, לאורך פחות משנייה, ולא חוזרת על עצמה. מחסום שנפתח בלחצן (או בחיישן מרחק) מופיע בסוף כהרחבה לכיתה, והוא **עדיין לא ניתן להרצה באפליקציה**.
+**מצב היום (חשוב לדעת לפני השיעור):** השיעור הזה רץ היום רק בגרסת המפתחים (`VITE_UNO_DEV=1` בשרת הפיתוח, `npm run dev`; הכפתור „פתיחת לוח הבדיקה למפתחים”). בגרסה בנויה הדגל לא פועל. הוא לא קיים בגרסה הציבורית. התוכנית קבועה ואי אפשר לערוך אותה. היא מזיזה את הסרוו פעם אחת בלבד, לאורך פחות משנייה, ולא חוזרת על עצמה. מחסום שנפתח בלחצן (או בחיישן מרחק) מופיע בסוף כהרחבה לכיתה, והוא **עדיין לא ניתן להרצה באפליקציה**.
 
 ### המטרה
 להבין שמנוע סרוו מקבל פולס חשמלי קצר, שרוחב הפולס קובע את הזווית, ולראות את הזרוע מגיעה ל-0, ל-90 ול-180 מעלות.
@@ -52,7 +52,7 @@ void loop() {
 - `#include <Servo.h>`: טוענים ספרייה שיודעת ליצור את הפולסים של הסרוו.
 - `Servo s;`: יוצרים „סרוו” אחד ונותנים לו את השם `s`.
 - `byte step = 0;`: משתנה שזוכר באיזה שלב אנחנו (0 עד 4).
-- `s.attach(9);`: מחברים את `s` להדק D9. מכאן הלוח שולח לשם פולס כל כ-20 מילישניות.
+- `s.attach(9);`: מחברים את `s` לפין D9. מכאן הלוח שולח לשם פולס כל כ-20 מילישניות (אפנון רוחב פולס: רוחב הפולס קובע את הזווית).
 - `s.write(0);`: מבקשים זווית של 0 מעלות.
 - `millis()`: כמה מילישניות עברו מאז שהלוח התחיל לרוץ. התוכנית לא משתמשת ב-`delay`, אלא בודקת את השעון שוב ושוב.
 - אחרי 200 מילישניות: 90 מעלות. אחרי 400: 180 מעלות. אחרי 600: `writeMicroseconds(1500)`, פולס של 1500 מיקרו-שניות במקום זווית. אחרי 800: `detach()`, הלוח מפסיק לשלוח פולסים.
@@ -75,7 +75,7 @@ void loop() {
 - הזוויות מוסברות במילים ולא בצבע.
 
 ### כשזה לא עובד: מה האפליקציה באמת מדווחת
-בהרצה של „סריקת סרוו” אין הודעת תקלה ייעודית לסרוו, ולכן אין כאן תרגיל תקלה מובנה. מה שאפשר לראות באמת:
+בהרצה של „סריקת סרוו” לא ראינו הודעת תקלה ייעודית לסרוו, ולכן אין כאן תרגיל תקלה מובנה. מה שאפשר לראות באמת:
 1. **לפני הפולס הראשון:** הטקסט „סרוו: ממתין לאות הראשון”. אם הוא נשאר כך, שאלו את התלמידים אילו חיבורים אפשר לבדוק (D9, הזנה, GND). לא אימתנו מה האפליקציה מציגה כשהסרוו לא מחובר או לא מוזן, ולכן אל תבטיחו תוצאה מסוימת. נסו זאת לפני השיעור.
 2. **„עצירה” ו„איפוס”:** שניהם מחזירים את הטקסט ל„סרוו: לא פועל”, כי אין זווית נוכחית.
 3. **ההזנה מחוץ ל-4.8–6.0 V:** המודל מציג את הסרוו עומד במקומו, ובלשונית תוצאות המעגל מופיעה ההודעה „ההזנה מחוץ לטווח הממודל של 4.8–6.0 V: הסרוו מוצג כנשאר במקומו; סרוו אמיתי עשוי להתנהג אחרת.” לא בדקנו שההודעה מופיעה בהרצה של לוח Uno.
@@ -131,7 +131,7 @@ void loop() {
 
 ## English
 
-**Status today (read before the lesson):** this lesson runs only in the developer build (`VITE_UNO_DEV=1`, the "developer test board"). It is not in the public version. The program is fixed and cannot be edited. It moves the servo once, over less than a second, and does not repeat. A barrier that opens with a button (or a distance sensor) is at the end as an extension for the class, and it **cannot be run in the app yet**.
+**Status today (read before the lesson):** this lesson runs only in the developer build (`VITE_UNO_DEV=1` under the dev server, `npm run dev`; the "Open the developer test board" button). The flag does nothing in a built bundle. It is not in the public version. The program is fixed and cannot be edited. It moves the servo once, over less than a second, and does not repeat. A barrier that opens with a button (or a distance sensor) is at the end as an extension for the class, and it **cannot be run in the app yet**.
 
 ### Goal
 Understand that a servo gets a short electrical pulse, that the pulse width sets the angle, and watch the horn reach 0, 90 and 180 degrees.
@@ -179,7 +179,7 @@ Line by line, in plain words:
 - `#include <Servo.h>`: load a library that knows how to make the servo's pulses.
 - `Servo s;`: create one "servo" and call it `s`.
 - `byte step = 0;`: a variable that remembers which stage we are in (0 to 4).
-- `s.attach(9);`: connect `s` to pin D9. From here the board sends it a pulse about every 20 milliseconds.
+- `s.attach(9);`: connect `s` to pin D9. From here the board sends it a pulse about every 20 milliseconds (pulse-width modulation: the width of the pulse sets the angle).
 - `s.write(0);`: ask for 0 degrees.
 - `millis()`: how many milliseconds have passed since the board started. The program does not use `delay`; it checks the clock again and again.
 - After 200 ms: 90 degrees. After 400: 180 degrees. After 600: `writeMicroseconds(1500)`, a 1500 microsecond pulse instead of an angle. After 800: `detach()`, the board stops sending pulses.
@@ -202,7 +202,7 @@ How pulse and angle relate: the Servo library maps a pulse of 544 to 2400 micros
 - The angles are given in words, not by colour.
 
 ### When it does not work: what the app really reports
-The "Servo sweep" run has no servo-specific fault message, so there is no built-in failure exercise here. What you can really see:
+In the "Servo sweep" run we did not see a servo-specific fault message, so there is no built-in failure exercise here. What you can really see:
 1. **Before the first pulse:** the text "Servo: waiting for the first signal". If it stays that way, ask the students which connections to check (D9, supply, GND). We did not verify what the app shows when the servo is unplugged or unpowered, so do not promise a particular result. Try it before the lesson.
 2. **"Stop" and "Reset":** both return the text to "Servo: not running", because there is no current angle.
 3. **Supply outside 4.8-6.0 V:** the model shows the servo holding still, and the circuit results show: "Supply outside the modelled 4.8–6.0 V range: the servo is shown holding still; a real one may behave differently." We did not check that this message appears in an Uno run.
