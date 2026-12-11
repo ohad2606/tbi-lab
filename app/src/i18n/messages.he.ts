@@ -1371,6 +1371,12 @@ export const he: Record<MessageKey, string> = {
   'uno.serial.sent': 'נשלח: {text}',
   'uno.serial.notRunning': 'לא נשלח דבר: התוכנית לא רצה. לחצו על „הרצה”.',
   'uno.serial.nothingToSend': 'אין מה לשלוח: כתבו קודם טקסט.',
+  'uno.serial.notDelivered.stopped.one': 'בית אחד לא נמסר ללוח: הלוח לא היה פעיל.',
+  'uno.serial.notDelivered.stopped': '{count} בתים לא נמסרו ללוח: הלוח לא היה פעיל.',
+  'uno.serial.notDelivered.full.one':
+    'בית אחד לא נמסר ללוח: מאגר הקלט של הלוח היה מלא ({size} בתים).',
+  'uno.serial.notDelivered.full':
+    '{count} בתים לא נמסרו ללוח: מאגר הקלט של הלוח היה מלא ({size} בתים).',
   'uno.serial.clear': 'ניקוי',
   'uno.serial.cleared': 'הצג הטורי נוקה.',
   'uno.speed.slow':
