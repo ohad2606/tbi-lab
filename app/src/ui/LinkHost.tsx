@@ -14,7 +14,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectDocument } from '@tbi-lab/domain';
 import { findExample } from '../examples/catalog.js';
 import { isolateUserText, translate, type MessageKey } from '../i18n/i18n.js';
-import { clearFragment, parseFragment, resolveProjectLink, type Link } from '../links.js';
+import {
+  clearFragment,
+  displayName,
+  parseFragment,
+  resolveProjectLink,
+  type Link,
+} from '../links.js';
 import { importNotice } from '../state/app.js';
 import { useAppState, useStore, useT } from './context.js';
 import { downloadProject } from './download.js';
@@ -69,6 +75,8 @@ export function LinkHost() {
   const [share, setShare] = useState<Share | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const handled = useRef(false);
+  const dialogOpen = useRef(false);
+  dialogOpen.current = ask !== null || share !== null;
 
   const refuse = (error: Awaited<ReturnType<typeof resolveProjectLink>> & { ok: false }) => {
     const e = error.error;
@@ -82,6 +90,8 @@ export function LinkHost() {
   };
 
   const begin = async (link: Link, viaHash: boolean) => {
+    if (link.kind === 'damaged')
+      return store.announceNotice({ key: 'link.error.damaged', tone: 'error' });
     if (link.kind === 'example') {
       const example = findExample(link.id); // the only allow-list; the id is never echoed
       if (!example) return store.announceNotice({ key: 'link.unknown', tone: 'warning' });
@@ -111,6 +121,7 @@ export function LinkHost() {
   // Later links (the address changed while the app is open): only through the question.
   useEffect(() => {
     const onHash = () => {
+      if (dialogOpen.current) return; // F3: a link dialog is open; never replace it silently
       const link = parseFragment(location.hash);
       if (!link) return;
       clearFragment();
@@ -185,7 +196,7 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: (accepted: boolean) =>
     return () => d?.close();
   }, []);
   const project = ask.kind === 'project';
-  const name = isolateUserText(project ? ask.doc.name : ask.title);
+  const name = isolateUserText(displayName(project ? ask.doc.name : ask.title));
   return (
     <dialog
       ref={dialog}

@@ -274,9 +274,14 @@ export function AppMenu({ chooseImport }: { chooseImport: () => void }) {
               tabIndex={-1}
               data-testid="menu-copy-link"
               aria-haspopup="dialog"
+              aria-labelledby="menu-copy-link-label"
+              aria-describedby="menu-copy-link-hint"
               onClick={run(() => openCopyLink(button.current))}
             >
-              {t('menu.copyLink')}
+              <span id="menu-copy-link-label">{t('menu.copyLink')}</span>
+              <span id="menu-copy-link-hint" class="menu-hint">
+                {t('menu.copyLinkHint')}
+              </span>
             </button>
           )}
           {FEEDBACK_URL && (

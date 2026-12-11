@@ -20,19 +20,41 @@ import {
 export const LINK_MAX_FRAGMENT = 16384;
 export const LINK_MAX_URL = 8192;
 export const LINK_MAX_DECODED = 256 * 1024;
+/** F2: 3 x the largest built-in example (31 parts, 58 wires); a unit test recomputes it from the catalog. */
+export const LINK_MAX_COMPONENTS = 93;
+export const LINK_MAX_WIRES = 174;
+export const NAME_SHOWN_MAX = 60;
+
+/**
+ * F1: a shared name is untrusted. For display (and for the stored copy's name): drop C0/C1 controls,
+ * newlines and bidi controls, then cap at 60 characters with an ellipsis. Callers isolate it AFTER.
+ */
+export function displayName(name: string): string {
+  const cleaned = name
+    .slice(0, 1024) // bound the work on a huge name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(cleaned);
+  const out =
+    chars.length > NAME_SHOWN_MAX ? chars.slice(0, NAME_SHOWN_MAX).join('') + '…' : cleaned;
+  return out === '' ? '…' : out;
+}
 
 const EXAMPLE_RE = /^#example=([a-z0-9-]{1,64})$/;
 const PROJECT_RE = /^#p=([A-Za-z0-9_-]{1,16384})$/;
 
-export type Link = { kind: 'example'; id: string } | { kind: 'project'; data: string };
+export type Link =
+  { kind: 'example'; id: string } | { kind: 'project'; data: string } | { kind: 'damaged' }; // it starts like ours (#p= / #example=) but fails the grammar
 
-/** R1: the link in a location hash, or null (anything else is not ours and is left alone). */
+/** R1: the link in a location hash (a prefix-match that fails the grammar is `damaged`), or null (anything else is not ours and is left alone). */
 export function parseFragment(hash: string): Link | null {
   const e = EXAMPLE_RE.exec(hash);
   if (e) return { kind: 'example', id: e[1]! };
   const p = PROJECT_RE.exec(hash);
   if (p) return { kind: 'project', data: p[1]! };
-  return null;
+  return /^#(?:p|example)=/.test(hash) ? { kind: 'damaged' } : null; // anything else is not ours
 }
 
 /** Strict base64url without padding; null for any other character or an impossible length. */
@@ -135,7 +157,12 @@ export async function resolveProjectLink(data: string): Promise<LinkProjectResul
   }
   try {
     const parsed = parsePackage(text.text, LINK_MAX_DECODED);
-    return parsed.ok ? { ok: true, doc: parsed.doc } : { ok: false, error: parsed.error };
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    const d = parsed.doc;
+    if (d.components.length > LINK_MAX_COMPONENTS || d.layout.wires.length > LINK_MAX_WIRES) {
+      return { ok: false, error: { code: 'too_large' } };
+    }
+    return { ok: true, doc: d };
   } catch {
     return { ok: false, error: 'damaged' }; // e.g. pathological nesting: a refusal, not a crash
   }

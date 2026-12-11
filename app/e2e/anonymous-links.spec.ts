@@ -4,7 +4,7 @@
  * #admin and #diag3d are left alone; "Copy link to this project" round-trips. EN and HE.
  */
 import { expect, test } from '@playwright/test';
-import { storedProjects } from './helpers.js';
+import { storedProjects, waitForStoredProject } from './helpers.js';
 import { openLink, projectFragment, setLocale } from './links-helpers.js';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
@@ -86,6 +86,40 @@ for (const locale of ['en', 'he'] as const) {
       expect(await storedProjects(page)).toHaveLength(0);
     });
 
+    test('a #p= that fails the grammar: one notice, address cleared; #example= too', async ({
+      page,
+    }) => {
+      for (const bad of [`#p=${'A'.repeat(16385)}`, '#p=ab$cd', '#example=Bad_Id']) {
+        await openLink(page, bad);
+        await expect(page.getByTestId('notice')).toHaveAttribute('data-key', 'link.error.damaged');
+        expect(await page.evaluate(() => location.hash)).toBe('');
+        expect(await storedProjects(page)).toHaveLength(0);
+      }
+    });
+
+    test('a link typed while a link dialog is open does not replace it (F3)', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.getByTestId('example-list')).toBeVisible();
+      await page.evaluate((h) => (location.hash = h), projectFragment('First').slice(1));
+      await expect(page.getByTestId('link-confirm')).toContainText('First');
+      await page.evaluate((h) => (location.hash = h), projectFragment('Second').slice(1));
+      await expect(page.getByTestId('link-confirm')).toContainText('First');
+      await expect(page.getByTestId('link-confirm')).not.toContainText('Second');
+    });
+
+    test('a hostile 250 KiB name is capped in the question and the stored copy', async ({
+      page,
+    }) => {
+      await openLink(page, projectFragment('x'.repeat(100 * 1024) + '\u2069\u202e'));
+      const title = await page.getByTestId('link-confirm').locator('h2').innerText();
+      expect(title.length).toBeLessThan(140);
+      await expect(page.getByTestId('link-confirm-open')).toBeInViewport();
+      await page.getByTestId('link-confirm-open').click();
+      await expect(page.getByTestId('canvas')).toBeVisible();
+      const p = await waitForStoredProject(page, (d) => d.name.length > 0, 'stored copy');
+      expect(Array.from(p.name).length).toBeLessThanOrEqual(61);
+    });
+
     test('a link typed while the app is open goes through the question', async ({ page }) => {
       await page.goto('/');
       await expect(page.getByTestId('example-list')).toBeVisible();
@@ -163,9 +197,12 @@ test.describe('copy link', () => {
         s = (s * 1103515245 + 12345) & 0x7fffffff;
         return String.fromCharCode(48 + (s % 75));
       }).join('');
-      await openLink(page, projectFragment(name));
+      await openLink(page, projectFragment('Long one'));
       await page.getByTestId('link-confirm-open').click();
       await expect(page.getByTestId('canvas')).toBeVisible();
+      await page.getByTestId('project-name').fill(name);
+      await page.keyboard.press('Enter');
+      await waitForStoredProject(page, (d) => d.name === name, 'long name stored');
       await page.getByTestId('app-menu-button').click();
       await page.getByTestId('menu-copy-link').click();
       await expect(page.getByTestId('link-share')).toBeVisible();

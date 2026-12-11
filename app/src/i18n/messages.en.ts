@@ -1008,6 +1008,8 @@ export const en = {
   'import.error.storage':
     "The project could not be saved in this browser's storage. Nothing was imported; try again.",
   'menu.copyLink': 'Copy link to this project',
+  'menu.copyLinkHint':
+    'The link holds the whole project and its code. Do not put a real full name in a project you share.',
   'link.confirm.projectTitle': 'Open the shared project "{name}"?',
   'link.confirm.exampleTitle': 'Open the example "{name}"?',
   'link.confirm.projectBody':

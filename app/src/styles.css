@@ -1737,6 +1737,21 @@ select {
   box-sizing: border-box;
 }
 
+.link-dialog h2 {
+  max-block-size: 8rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.menu-hint {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+  max-inline-size: 22rem;
+  white-space: normal;
+}
+
 .link-dialog .dialog-actions {
   flex-wrap: wrap;
 }

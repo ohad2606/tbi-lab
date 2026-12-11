@@ -1,6 +1,6 @@
 /**
  * Phase 8 S4 part 1: account-free links (ops PRE-BUILD R1-R10 test list). Pure module + the store's
- * "open a shared project" step; the page behaviour is in app/e2e/links.spec.ts.
+ * "open a shared project" step; the page behaviour is in app/e2e/anonymous-links.spec.ts and a11y-links.spec.ts.
  */
 import { deflateRawSync } from 'node:zlib';
 import { IDBFactory } from 'fake-indexeddb';
@@ -24,7 +24,13 @@ import {
   inflateBounded,
   parseFragment,
   resolveProjectLink,
+  displayName,
+  LINK_MAX_COMPONENTS,
+  LINK_MAX_WIRES,
+  NAME_SHOWN_MAX,
 } from '../src/links.js';
+import { EXAMPLES_WITH_DOCUMENTS } from '../src/examples/documents.js';
+import { isolateUserText } from '../src/i18n/i18n.js';
 import { ProjectStore } from '../src/persistence/store.js';
 import { AppStore } from '../src/state/app.js';
 
@@ -50,11 +56,12 @@ describe('links: fragment grammar (R1)', () => {
   it('accepts exactly the two grammars and ignores everything else', () => {
     expect(parseFragment('#example=led-current')).toEqual({ kind: 'example', id: 'led-current' });
     expect(parseFragment('#p=abc_-9')).toEqual({ kind: 'project', data: 'abc_-9' });
-    for (const other of [
-      '',
-      '#',
-      '#admin',
-      '#diag3d',
+    for (const other of ['', '#', '#admin', '#diag3d', '#lesson=x', ' #p=abc']) {
+      expect(parseFragment(other), other).toBeNull();
+    }
+  });
+  it('a #p= / #example= prefix that fails the grammar is `damaged`, never ignored', () => {
+    for (const bad of [
       '#example=',
       '#example=Led',
       '#example=a/b',
@@ -64,16 +71,15 @@ describe('links: fragment grammar (R1)', () => {
       '#p=ab+c',
       '#p=ab=',
       '#p=ab%20',
-      '#lesson=x',
-      ' #p=abc',
       '#p=abc\n',
+      `#p=${'A'.repeat(LINK_MAX_FRAGMENT + 1)}`,
     ]) {
-      expect(parseFragment(other), other).toBeNull();
+      expect(parseFragment(bad), bad).toEqual({ kind: 'damaged' });
     }
   });
   it('refuses 16 KiB + 1 before any decoding', async () => {
     expect(parseFragment(`#p=${'A'.repeat(LINK_MAX_FRAGMENT)}`)).not.toBeNull();
-    expect(parseFragment(`#p=${'A'.repeat(LINK_MAX_FRAGMENT + 1)}`)).toBeNull();
+    expect(parseFragment(`#p=${'A'.repeat(LINK_MAX_FRAGMENT + 1)}`)).toEqual({ kind: 'damaged' });
     expect(await decodeLinkText('A'.repeat(LINK_MAX_FRAGMENT + 1))).toEqual({
       ok: false,
       code: 'damaged',
@@ -97,7 +103,7 @@ describe('links: base64url is strict (R3)', () => {
     expect(decodeBase64Url(encodeBase64Url(bytes))).toEqual(bytes);
   });
   it('an empty #p= value never reaches the decoder', async () => {
-    expect(parseFragment('#p=')).toBeNull();
+    expect(parseFragment('#p=')).toEqual({ kind: 'damaged' });
     expect(await resolveProjectLink('')).toEqual({ ok: false, error: 'damaged' });
   });
 });
@@ -203,9 +209,7 @@ describe('links: the one validator (R2)', () => {
     const r = await resolveProjectLink(
       repackaged((p) => ((p.project as { schemaVersion: number }).schemaVersion = 1), true),
     );
-    // Either migrated or refused as unsupported by the one validator; never accepted unvalidated.
-    if (r.ok) expect(r.doc.schemaVersion).toBeGreaterThan(1);
-    else expect(r.error).toMatchObject({ code: expect.stringMatching(/schema|invalid/) });
+    expect(r).toMatchObject({ ok: false, error: { code: 'unsupported_schema' } });
   });
   it('script, img and bidi strings stay literal text', async () => {
     const nasty = '<script>alert(1)</script><img src=x onerror=alert(2)>‮evil';
@@ -275,9 +279,71 @@ describe('links: opening a shared project (R5)', () => {
     expect(app.state.screen).toBe('editor');
     expect(app.state.sim.status).toBe('stopped'); // never auto-run
   });
+  it('the stored copy and the opened notice use the capped, sanitised name (F1)', async () => {
+    const { app } = await setup();
+    expect(await app.openSharedProject(doc('A\u2069B' + 'x'.repeat(250 * 1024)))).toBe(true);
+    expect(Array.from(app.state.doc!.name).length).toBeLessThanOrEqual(NAME_SHOWN_MAX + 1);
+    expect(app.state.doc!.name).not.toContain('\u2069');
+    const notice = app.state.notice as { params?: { name: string } };
+    expect(Array.from(notice.params!.name).length).toBeLessThanOrEqual(NAME_SHOWN_MAX + 3);
+  });
   it('storing happens only in openSharedProject: resolving a link writes nothing', async () => {
     const { storage } = await setup();
     await resolveProjectLink(linkOf());
     expect((await storage.list()).length).toBe(0);
+  });
+});
+
+describe('links: display name (security F1)', () => {
+  it('a 250 KiB name shows at most 61 characters', () => {
+    const shown = displayName('x'.repeat(250 * 1024));
+    expect(Array.from(shown).length).toBeLessThanOrEqual(NAME_SHOWN_MAX + 1);
+    expect(shown.endsWith('…')).toBe(true);
+  });
+  it('controls, newlines and bidi controls cannot escape the isolate', () => {
+    const shown = displayName('a\u2069b\u202ec\u2066d\u200fe\u061cf\u0000g\nh\u0085i');
+    expect(shown).not.toMatch(
+      // eslint-disable-next-line no-control-regex
+      /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/,
+    );
+    const isolated = isolateUserText(shown);
+    expect(isolated.match(/\u2069/g)?.length).toBe(1); // only our closing PDI
+    expect(isolated.match(/\u2068/g)?.length).toBe(1);
+  });
+  it('an empty or all-control name still shows something', () => {
+    expect(displayName('\u202e\u2069')).toBe('…');
+  });
+});
+
+describe('links: size caps (security F2)', () => {
+  it('the hard-coded caps are 3 x the largest built-in example', () => {
+    let c = 0;
+    let w = 0;
+    for (const e of EXAMPLES_WITH_DOCUMENTS) {
+      c = Math.max(c, e.document.components.length);
+      w = Math.max(w, e.document.layout.wires.length);
+    }
+    expect(LINK_MAX_COMPONENTS).toBe(3 * c);
+    expect(LINK_MAX_WIRES).toBe(3 * w);
+  });
+  it('refuses a document over the wire cap before any dialog', async () => {
+    const big = [...EXAMPLES_WITH_DOCUMENTS].sort(
+      (x, y) => y.document.layout.wires.length - x.document.layout.wires.length,
+    )[0]!.document;
+    const wires = big.layout.wires;
+    const manyWires = {
+      ...big,
+      layout: {
+        ...big.layout,
+        wires: Array.from({ length: LINK_MAX_WIRES + 1 }, (_, i) => ({
+          ...wires[i % wires.length]!,
+          id: `w_extra_${i}`,
+        })),
+      },
+    } as ProjectDocument;
+    expect(await resolveProjectLink(linkOf(manyWires))).toMatchObject({
+      ok: false,
+      error: { code: 'too_large' },
+    });
   });
 });

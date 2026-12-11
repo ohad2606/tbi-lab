@@ -65,7 +65,7 @@ import {
   type ProjectIndexEntry,
   type ProjectStorage,
 } from '../persistence/store.js';
-import { buildProjectLink, type BuiltLink } from '../links.js';
+import { buildProjectLink, displayName, type BuiltLink } from '../links.js';
 import {
   findExample,
   loadExampleDocument,
@@ -950,7 +950,7 @@ export class AppStore {
     await this.autosave?.flush();
     let doc: ProjectDocument;
     try {
-      const name = this.uniqueName(shared.name, await this.libraryNames());
+      const name = this.uniqueName(displayName(shared.name), await this.libraryNames());
       doc = this.layoutOnOpen(copyAsNewProject(shared, this.newIdentity(name)));
       await this.deps.storage!.add(doc);
     } catch (e) {
@@ -965,7 +965,11 @@ export class AppStore {
       readOnly: null,
       unreadable: null,
       selection: emptySelection(),
-      notice: { key: 'link.opened', params: { name: isolateUserText(doc.name) }, tone: 'info' },
+      notice: {
+        key: 'link.opened',
+        params: { name: isolateUserText(displayName(doc.name)) },
+        tone: 'info',
+      },
     });
     await this.refreshProjects().catch(() => undefined);
     return true;

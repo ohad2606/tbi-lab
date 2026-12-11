@@ -306,7 +306,7 @@ test('the application menu: keyboard, Escape, click outside, Tab; contents; clos
     'Help and user guide',
     'Welcome and first steps',
     'Export project',
-    'Copy link to this project',
+    /^Copy link to this project/, // plus its privacy hint (aria-describedby)
   ]);
   await expect(page.getByTestId('sign-out')).toHaveCount(0); // not configured in this build
   await page.keyboard.press('ArrowDown');
@@ -355,7 +355,7 @@ test('the application menu: keyboard, Escape, click outside, Tab; contents; clos
         'עזרה ומדריך למשתמש',
         'ברוכים הבאים וצעדים ראשונים',
         'ייצוא פרויקט',
-        'העתקת קישור לפרויקט הזה',
+        /^העתקת קישור לפרויקט הזה/,
       ]);
     await page.keyboard.press('Escape');
   }
