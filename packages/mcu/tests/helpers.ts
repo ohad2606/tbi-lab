@@ -49,6 +49,20 @@ export const asm = {
   /** Skip the next instruction when bit `b` of register `r` is set. */
   sbrs: (r: number, b: number): number[] => [0xfe00 | (r << 4) | b],
   inc: (r: number): number[] => [0x9403 | (r << 4)],
+  /** I/O space (0x00-0x3f = data address - 0x20) loads and stores. */
+  in: (r: number, io: number): number[] => [0xb000 | ((io & 0x30) << 5) | (r << 4) | (io & 15)],
+  out: (io: number, r: number): number[] => [0xb800 | ((io & 0x30) << 5) | (r << 4) | (io & 15)],
+  ori: (r: number, k: number): number[] => [
+    0x6000 | ((k & 0xf0) << 4) | ((r - 16) << 4) | (k & 15),
+  ],
+  andi: (r: number, k: number): number[] => [
+    0x7000 | ((k & 0xf0) << 4) | ((r - 16) << 4) | (k & 15),
+  ],
+  /** Skip the next instruction when bit `b` of I/O register `io` (0x00-0x1f) is set / clear. */
+  sbis: (io: number, b: number): number[] => [0x9b00 | (io << 3) | b],
+  sbic: (io: number, b: number): number[] => [0x9900 | (io << 3) | b],
+  /** Skip the next instruction when bit `b` of register `r` is clear. */
+  sbrc: (r: number, b: number): number[] => [0xfc00 | (r << 4) | b],
   /** Jump from the instruction at word `from` to word `to`. */
   rjmp: (from: number, to: number): number[] => [0xc000 | ((to - from - 1) & 0xfff)],
 };
