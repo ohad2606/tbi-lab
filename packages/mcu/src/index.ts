@@ -12,7 +12,7 @@ export {
 export { HexError, parseIntelHex, type HexErrorCode } from './avr/intelHex.js';
 export { PwmWatch, type TickWave } from './pwmWatch.js';
 export { ATMEGA328P_FLASH_BYTES, adcCode } from './avr/avr8jsAdapter.js';
-export { UNO_F_CPU_HZ, UnoHost, unoPadOf, unoPinOf } from './avr/unoHost.js';
+export { SERIAL_RX_BACKLOG_MAX, UNO_F_CPU_HZ, UnoHost, unoPadOf, unoPinOf } from './avr/unoHost.js';
 export {
   BUTTON_PAD,
   LED_PAD,
