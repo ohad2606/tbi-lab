@@ -76,8 +76,7 @@ for (const lang of ['en', 'he'] as const) {
     await tabTo(page, 'uno-dev-open');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('uno-dev-heading')).toBeFocused();
-    await page.keyboard.press('Tab');
-    expect(await focused(page)).toBe('uno-run');
+    await tabTo(page, 'uno-run'); // the program chooser comes first (its own test below)
     await expect(page.getByTestId('uno-status')).toHaveAttribute('data-status', 'stopped');
 
     await page.keyboard.press('Enter'); // Run
@@ -193,5 +192,101 @@ for (const lang of ['en', 'he'] as const) {
     await expect(page.getByTestId('uno-announce')).toHaveText(FAULT[lang].reset);
     const after: string[] = await page.evaluate(() => (window as any).__said);
     expect(after.slice(before).filter((s, i, a) => s !== a[i - 1])).toEqual([FAULT[lang].reset]);
+  });
+}
+
+// Phase 7 S3 part 1: program chooser and serial monitor, keyboard only, EN and HE.
+const S = {
+  en: {
+    changedStopped: 'Program changed to Blink. The run was stopped. Press Run.',
+    baud: /9600/,
+    sent: /Sent: .?A.?\s*$/,
+    cleared: 'Serial monitor cleared.',
+    spoken: /^Serial: /,
+  },
+  he: {
+    changedStopped: 'התוכנית הוחלפה להבהוב. ההרצה נעצרה. לחצו על „הרצה”.',
+    baud: /9600/,
+    sent: /נשלח: .?A.?\s*$/,
+    cleared: 'הצג הסריאלי נוקה.',
+    spoken: /^סריאלי: /,
+  },
+} as const;
+for (const lang of ['en', 'he'] as const) {
+  test(`Hello Serial: chooser, monitor, send and reading aloud by keyboard, ${lang}`, async ({
+    page,
+  }) => {
+    const say = S[lang];
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await page.evaluate(() => {
+      (window as any).__said = [];
+      new MutationObserver(() => {
+        for (const id of ['uno-announce', 'uno-serial-announce']) {
+          const text = document.querySelector(`[data-testid=${id}]`)?.textContent?.trim();
+          if (text) (window as any).__said.push(text);
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('uno-dev-heading')).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await focused(page)).toBe('uno-program-blink');
+    await page.keyboard.press('ArrowDown'); // radio group: arrows choose
+    await expect(page.getByTestId('uno-program-hello')).toBeChecked();
+    expect(await focused(page)).toBe('uno-program-hello');
+    await tabTo(page, 'uno-run');
+    await page.keyboard.press('Enter');
+    const log = page.getByTestId('uno-serial-log');
+    await expect(log).toContainText('ready', { timeout: 15_000 });
+    await expect(page.getByTestId('uno-serial-baud')).toContainText(say.baud);
+    // The log is readable by moving into it, and is not a live region by default.
+    await expect(log).toHaveAttribute('aria-live', 'off');
+    await expect(page.getByTestId('uno-serial-speak')).toHaveAttribute('aria-pressed', 'false');
+    await expect(log).toContainText(/t \d+ \d+/, { timeout: 5_000 }); // the 1 s time line
+
+    // Send a character with the keyboard: the sketch answers "got A".
+    await tabTo(page, 'uno-serial-input');
+    await page.keyboard.type('A');
+    await page.keyboard.press('Enter');
+    await expect(log).toContainText('got A', { timeout: 5_000 });
+    expect(await focused(page)).toBe('uno-serial-input'); // focus stays in the field
+    await expect(page.getByTestId('uno-serial-announce')).toHaveText(say.sent);
+
+    // Reading aloud: off until switched on, then at most one message per second.
+    let said: string[] = await page.evaluate(() => (window as any).__said);
+    expect(said.filter((x) => say.spoken.test(x))).toEqual([]);
+    await page.getByTestId('uno-serial-speak').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-serial-speak')).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(3500);
+    said = await page.evaluate(() => (window as any).__said);
+    // The observer fires for each DOM write of one message: count messages, not mutations.
+    const spoken = said.filter((x) => say.spoken.test(x)).filter((x, i, a) => x !== a[i - 1]);
+    expect(spoken.length).toBeGreaterThanOrEqual(1);
+    expect(spoken.length).toBeLessThanOrEqual(4);
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-serial-speak')).toHaveAttribute('aria-pressed', 'false');
+
+    // Clear: focus stays on the Clear button.
+    await page.getByTestId('uno-serial-clear').focus();
+    await page.keyboard.press('Enter');
+    expect(await focused(page)).toBe('uno-serial-clear');
+    await expect(page.getByTestId('uno-serial-announce')).toHaveText(say.cleared);
+
+    // Changing the program while it runs stops it and says so; focus stays on the radio.
+    await page.getByTestId('uno-program-hello').focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('uno-program-blink')).toBeChecked();
+    await expect(page.getByTestId('uno-status')).toHaveAttribute('data-status', 'stopped');
+    await expect(page.getByTestId('uno-announce')).toHaveText(say.changedStopped);
+    expect(await focused(page)).toBe('uno-program-blink');
+
+    for (const id of ['uno-serial-speak', 'uno-serial-send', 'uno-serial-clear']) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(24);
+      expect(box!.height).toBeGreaterThanOrEqual(24);
+    }
   });
 }

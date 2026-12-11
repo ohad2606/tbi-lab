@@ -1,7 +1,7 @@
 /**
  * The dev-only Uno bench (S1): Run / Stop / Reset for the blink program and the on-board L LED
  * drawn on a generic board box. Loaded only through flag.ts. No picker, artwork, circuit, servo, pot
- * or Serial here (S2/S3).
+ * or servo here. S3 part 1 adds a program chooser (blink, Hello Serial) and the serial monitor.
  *
  * Keyboard and announcements: Run, Stop and Reset are buttons in that order; an unavailable one is
  * aria-disabled (it stays focusable, so focus is never lost when a press makes it unavailable) and
@@ -16,7 +16,8 @@ import { useAppState, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
-import { loadBlinkHex } from './devHex.js';
+import { UNO_PROGRAMS, isProgramId, loadProgramHex, type UnoProgramId } from './devHex.js';
+import { UnoSerialMonitor } from './serialMonitor.js';
 import { UnoLcd } from './lcd.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
@@ -27,11 +28,33 @@ const BOARD_NAME = 'Uno (ATmega328P)';
 /** The silkscreen name of the on-board LED (pin 13): a board marking, not a sentence. */
 const LED_PIN_LABEL = 'L';
 
+/** Below this many virtual seconds per wall second the "slower than real time" notice shows. */
+const SLOW_BELOW = 0.9;
+
+/** Choosing another program: a run in progress is stopped, and the message says so (DEC-65(4)). */
+export function chooseProgram(
+  sim: Pick<UnoSimulation, 'active' | 'stop' | 'clearSerial'>,
+  t: (key: 'uno.program.changedStopped' | 'uno.program.changed', p: { name: string }) => string,
+  name: string,
+): string {
+  const wasActive = sim.active;
+  if (wasActive) sim.stop();
+  sim.clearSerial();
+  return t(wasActive ? 'uno.program.changedStopped' : 'uno.program.changed', { name });
+}
+
 export function UnoDevBench({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { doc } = useAppState();
+  const [program, setProgram] = useState<UnoProgramId>('blink');
+  const programRef = useRef(program);
+  programRef.current = program;
   const sim = useMemo(
-    () => new UnoSimulation({ createWorker: createUnoWorker, loadHex: loadBlinkHex }),
+    () =>
+      new UnoSimulation({
+        createWorker: createUnoWorker,
+        loadHex: () => loadProgramHex(programRef.current),
+      }),
     [],
   );
   const [view, setView] = useState<UnoView>(sim.view);
@@ -63,6 +86,14 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
     if (!failed) announce(statusText);
   }, [view.status, fault]);
 
+  // The board running slower than real time: said once when it starts, shown as text while it lasts.
+  const slow = view.status === 'running' && view.speed !== null && view.speed < SLOW_BELOW;
+  const wasSlow = useRef(false);
+  useEffect(() => {
+    if (slow && !wasSlow.current) announce(t('uno.speed.announce'));
+    wasSlow.current = slow;
+  }, [slow]);
+
   const active = view.status === 'starting' || view.status === 'running';
   const press = (disabled: boolean, fn: () => void) => () => {
     if (!disabled) fn();
@@ -73,6 +104,35 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
         {t('uno.dev.heading', { board: isolateLtr(BOARD_NAME) })}
       </h2>
       <p class="muted small">{t('uno.dev.note')}</p>
+      <fieldset class="uno-programs" data-testid="uno-programs">
+        <legend>{t('uno.program.legend')}</legend>
+        {UNO_PROGRAMS.map((id) => (
+          <label key={id} class="uno-program">
+            <input
+              type="radio"
+              name="uno-program"
+              value={id}
+              checked={program === id}
+              data-testid={`uno-program-${id}`}
+              onChange={(e) => {
+                const v = (e.currentTarget as HTMLInputElement).value;
+                if (!isProgramId(v) || v === program) return;
+                last.current = 'stopped:'; // the change message covers the Stopped it causes
+                announce(
+                  chooseProgram(
+                    sim,
+                    (k, p) => t(k, p),
+                    t(`uno.program.name.${v}` as 'uno.program.name.blink'),
+                  ),
+                );
+                programRef.current = v;
+                setProgram(v);
+              }}
+            />{' '}
+            {t(`uno.program.${id}` as 'uno.program.blink')}
+          </label>
+        ))}
+      </fieldset>
       <div class="sim-controls uno-controls" role="group" aria-label={t('uno.controls')}>
         <button
           type="button"
@@ -134,6 +194,11 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-announce">
         {message}
       </div>
+      {slow && (
+        <p class="uno-status uno-speed" data-testid="uno-speed">
+          {t('uno.speed.slow', { speed: isolateLtr(`${Math.round((view.speed ?? 0) * 100)} %`) })}
+        </p>
+      )}
       {view.displays.map((d) => (
         <UnoLcd key={d.id} state={d} />
       ))}
@@ -156,6 +221,13 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           <bdi>{LED_PIN_LABEL}</bdi>: {t(view.ledOn ? 'uno.led.on' : 'uno.led.off')}
         </p>
       </div>
+      <UnoSerialMonitor
+        serial={view.serial}
+        baud={view.baud}
+        running={view.status === 'running'}
+        onSend={(text) => sim.sendSerial(text)}
+        onClear={() => sim.clearSerial()}
+      />
     </section>
   );
 }
