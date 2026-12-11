@@ -7,12 +7,12 @@
  * other views are unaffected.
  */
 
-import { isolateLtr } from '../i18n/i18n.js';
+import { catalogText, isolateLtr } from '../i18n/i18n.js';
 import { ScrollNote } from './scrollNote.js';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { viewerPan } from '../views/scene3d/camera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
-import { emptySelection } from '@tbi-lab/domain';
+import { CATALOG, emptySelection } from '@tbi-lab/domain';
 import { sceneObstacles, type SceneDescription } from '../views/scene3d/scene.js';
 import { deriveCheckedScene } from '../views/scene3d/checked.js';
 import { actuators, pick } from '../views/scene3d/pick.js';
@@ -111,6 +111,14 @@ export function ThreeView() {
     openMs.current.derive ??= Math.round(performance.now() - t);
     return s;
   }, [doc]);
+  // The text alternative of the drawing: which parts it shows (read as the view's description).
+  const partsText = doc?.components.length
+    ? t('view3d.parts', {
+        list: doc.components
+          .map((c) => `${isolateLtr(c.id)} ${catalogText(locale, CATALOG[c.type].nameKey)}`)
+          .join(', '),
+      })
+    : '';
   const shownProject = useRef<string | null>(null);
 
   // Load the renderer once per opening; release everything on close.
@@ -449,6 +457,11 @@ export function ThreeView() {
         .map((j) => j.terminals.join('+'))
         .join(' ')}
     >
+      {partsText && (
+        <span id="view3d-parts" class="visually-hidden" data-testid="view3d-parts">
+          {partsText}
+        </span>
+      )}
       <div
         class="view3d-host"
         ref={host}
@@ -466,6 +479,7 @@ export function ThreeView() {
         }}
         role="group"
         aria-label={t('view3d.aria', { name: doc.name })}
+        aria-describedby={partsText ? 'view3d-parts' : undefined}
         aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown + - Home"
         tabIndex={status === 'ready' ? 0 : -1}
         data-testid="view3d-host"

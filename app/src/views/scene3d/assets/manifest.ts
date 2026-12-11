@@ -22,6 +22,7 @@
  * gives its real-world SIZE. Anchors are the visual's electrical attach points; wires end on them.
  */
 import { LED_PACKAGES, ESP32_DEVKITC, ESP32_PIN_TOP } from '../physical.js';
+import { UNO_PARTS, UNO_PCB, UNO_PCB_TOP } from './unoLayout.js';
 import { RESISTOR_HIFI } from './resistorAxial.js';
 import type { ModelKey } from '../scene.js';
 
@@ -100,6 +101,29 @@ export const ASSETS: Record<ModelKey, AssetRecord> = {
     live: [],
     provenance:
       'authored in this repository from [ESP-DIM] Espressif ESP32-DevKitC V4 dimension drawing (board 27.94 x 48.26 mm) and [WROOM] ESP32-WROOM-32 outline; part positions measured on the board photograph of the Espressif ESP32-DevKitC V4 user guide (reference only, not shipped); package outlines [PKG] (assets/esp32Layout.ts). No external model geometry.',
+    license: ORIGINAL,
+  },
+  'board.arduino_uno_r3': {
+    model: 'board.arduino_uno_r3',
+    source: 'procedural',
+    authoring:
+      'geometry: assets/unoR3.author.ts (procedural, built once per page; no .glb is committed); layout table assets/unoLayout.ts; runtime: assets/unoR3.ts (surface texture unoTextures.ts, drawn once per viewer)',
+    dimensionsMm: {
+      x: UNO_PCB.width - UNO_PARTS.usb.x0 - UNO_PCB.width / 2,
+      y: UNO_PCB_TOP + UNO_PARTS.usb.height,
+      z: UNO_PCB.depth,
+    },
+    orientation:
+      'origin = board centre on the bench; +X right (USB end at -X), +Z down the 2D drawing (digital header at -Z, power and analog header at +Z), +Y up; stands on four spacer feet 3 mm high',
+    anchors:
+      'each header socket (x, z from unoLayout.ts UNO_PINS: the real 2.54 mm pitch, D7 - D8 gap 4.064 mm), y = header top + 0.4 (scene.ts localAttach); GND = the header A pin beside D13',
+    materials:
+      'PBR: deep-navy solder mask (runtime map: mask, copper rings, short traces, white stroke-font silkscreen), black PBT headers and sockets, steel USB-B shell / reset cap / crystal can, gold ICSP pins, IC mould, chip LEDs (the L lens drives the live glow hook)',
+    levelOfDetail:
+      'single LOD, under 3k triangles, 11 materials, one mesh per material; board texture 2048 px full / 1024 px reduced, no extra maps',
+    live: ['ledGlow'],
+    provenance:
+      'authored in this repository from numbers read from the public Uno R3 reference design (header pins, holes, USB-B, DC jack, reset, MCU, LEDs, ICSP; reference/uno-mechanical.md D0 v1; dimensions only, no outline or artwork copied) and package classes for heights; crystal, USB bridge, regulator, capacitor cans and every height are approximate. Reference images and files not shipped. No vendor name or logo on the board.',
     license: ORIGINAL,
   },
   'resistor.axial': procedural(

@@ -73,6 +73,7 @@ import {
   TOGGLE,
   WIRE,
 } from './physical.js';
+import { UNO_HEADER_TOP, UNO_PARTS, UNO_PCB, UNO_PCB_TOP, unoAnchor } from './assets/unoLayout.js';
 import { ledLook } from '../ledLooks.js';
 import { NEUTRAL_HEX, resolveWireColors } from '../wireColors.js';
 import { separateBodies, worldBoxes, type Body, type Box } from './separation.js';
@@ -91,6 +92,7 @@ export const SCALE = MM_PER_LAYOUT_UNIT;
 
 export type ModelKey =
   | 'board.esp32_devkitc'
+  | 'board.arduino_uno_r3'
   | 'resistor.axial'
   | 'led.radial'
   | 'diode.axial'
@@ -118,6 +120,7 @@ export type ModelKey =
 /** Which model draws each component type. A type without an entry gets the generic box. */
 export const MODEL_FOR: Partial<Record<ComponentTypeId, ModelKey>> = {
   'board.esp32_devkitc_wroom32': 'board.esp32_devkitc',
+  'board.arduino_uno_r3': 'board.arduino_uno_r3',
   'component.resistor': 'resistor.axial',
   'component.led': 'led.radial',
   'component.diode': 'diode.axial',
@@ -274,6 +277,8 @@ export interface SceneDescription {
 /** Tallest point of each model (mm), for bounds, labels and wires passing over it. */
 export const MODEL_HEIGHT: Record<ModelKey, number> = {
   'board.esp32_devkitc': ESP32_ATTACH_HEIGHT,
+  // The tallest part is the USB-B shell; the headers (where the wires end) are lower.
+  'board.arduino_uno_r3': UNO_PCB_TOP + UNO_PARTS.usb.height,
   'resistor.axial': RESISTOR.standoffMm + RESISTOR.bodyDiameterMm,
   'led.radial': LED_PACKAGES.t1_34.standoffMm + LED_PACKAGES.t1_34.heightMm,
   'diode.axial': DIODE_DO35.standoffMm + DIODE_DO35.bodyDiameterMm,
@@ -318,6 +323,13 @@ export const FOOTPRINT: Record<ModelKey, readonly [number, number, number, numbe
     ESP32_DEVKITC.pcbWidthMm / 2,
     ESP32_DEVKITC.pcbCentreZMm - ESP32_DEVKITC.pcbLengthMm / 2 - ESP32_DEVKITC.moduleOverhangMm,
     ESP32_DEVKITC.pcbCentreZMm + ESP32_DEVKITC.pcbLengthMm / 2 + 1.0,
+  ],
+  // The PCB, with the USB-B shell overhanging its left edge.
+  'board.arduino_uno_r3': [
+    UNO_PARTS.usb.x0,
+    UNO_PCB.width / 2,
+    -UNO_PCB.depth / 2,
+    UNO_PCB.depth / 2,
   ],
   'resistor.axial': [-6.7, 6.7, -RESISTOR.bodyDiameterMm / 2, RESISTOR.bodyDiameterMm / 2],
   // The flange: the legs stand under it (high-fidelity model, Sprint 10).
@@ -498,6 +510,9 @@ function localAttach(
       )!;
       return { x, y: wired ? ESP32_ATTACH_HEIGHT : ESP32_PIN_TOP, z: realPinZ(pin.position) };
     }
+    case 'board.arduino_uno_r3':
+      // The real header socket (2.54 mm pitch, the real D7 - D8 gap), not the 2D pad.
+      return unoAnchor(terminal);
     case 'instrument.psu':
       return { x, y: PSU.attachHeightMm, z };
     case 'ground.post':
@@ -948,6 +963,26 @@ export function collisionBoxes(
       z0,
       z1,
       y0: P.towerTopMm,
+      y1: top,
+    });
+  } else if (model === 'board.arduino_uno_r3') {
+    // The board up to the header tops (wires end just above them); the USB-B shell and the jack stand higher.
+    boxes.push({ x0: -UNO_PCB.width / 2, x1, z0, z1, y0: 0, y1: UNO_HEADER_TOP });
+    const { usb, jack } = UNO_PARTS;
+    boxes.push({
+      x0: usb.x0,
+      x1: usb.x1,
+      z0: usb.z - usb.width / 2,
+      z1: usb.z + usb.width / 2,
+      y0: 0,
+      y1: top,
+    });
+    boxes.push({
+      x0: jack.x0,
+      x1: jack.x1,
+      z0: jack.z - jack.width / 2,
+      z1: jack.z + jack.width / 2,
+      y0: 0,
       y1: top,
     });
   } else boxes.push({ x0, x1, z0, z1, y0: 0, y1: top });
