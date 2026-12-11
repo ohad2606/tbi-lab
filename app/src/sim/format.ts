@@ -3,7 +3,15 @@
  * themselves come unchanged from the engine.
  */
 
-import { CATALOG, type ProjectDocument, type UnitId } from '@tbi-lab/domain';
+import {
+  CATALOG,
+  ESP32_DEVKITC_BOARD,
+  boardDef,
+  isBoardId,
+  type BoardDef,
+  type ProjectDocument,
+  type UnitId,
+} from '@tbi-lab/domain';
 import { RATING_UNIT, type EngineError, type RatingWarning } from '@tbi-lab/engine';
 import { toEngineering } from '@tbi-lab/domain';
 import {
@@ -93,31 +101,74 @@ export function formatAngle(locale: LocaleInfo, degrees: number): string {
 }
 
 type RatingLike = Pick<RatingWarning, 'component' | 'code' | 'value' | 'limit'> &
-  Partial<Pick<RatingWarning, 'gpio' | 'otherGpio' | 'channel' | 'kind' | 'unreliable'>>;
+  Partial<Pick<RatingWarning, 'gpio' | 'otherGpio' | 'channel' | 'kind' | 'unreliable' | 'model'>>;
+
+/**
+ * The board a pad row is about, when it is not the classic ESP32 (PLAN-UNO stream B): the engine
+ * names a pad row's board type in `model`. Null for the ESP32 and for rows without a board.
+ */
+function otherBoard(model: string | undefined): BoardDef | null {
+  return model !== undefined && isBoardId(model) && model !== ESP32_DEVKITC_BOARD.id
+    ? boardDef(model)
+    : null;
+}
+
+/**
+ * A pad as the student sees it on the board: the ESP32's `IO<n>` (unchanged), any other board's
+ * silkscreen label from its BoardDef (the Uno's `D13`, `A0`).
+ */
+function padName(board: BoardDef | null, gpio: number): string {
+  if (!board) return `IO${gpio}`;
+  return board.pins.find((p) => p.mcuPin === gpio)?.label ?? String(gpio);
+}
 
 /**
  * One compact over-stress row: "Current: 62.64 mA (maximum 30 mA)", or for a board pad
  * "IO2 drives HIGH into IO4 driving LOW: 97.4 mA (drive rating 40 mA)". Values and pin names stay
  * LTR technical tokens.
+ *
+ * PLAN-UNO stream B: a pad row whose limit is a datasheet absolute maximum or a guaranteed
+ * (recommended) limit, i.e. `kind` `absolute` / `operating` (a board with per-pin ratings, the
+ * Uno), is worded by that kind (`rating.row.<code>.<kind>`), never as the ESP32's "typical drive";
+ * the ESP32's pad rows are `unrated` and keep their keys. A port-sum row names its pins.
  */
 export function ratingRow(locale: LocaleInfo, w: RatingLike): string {
   const unit = RATING_UNIT[w.code];
   const fmt = (v: number) =>
     unit === 'watt' ? formatPower(locale, v) : formatResult(locale, v, unit);
+  const board = otherBoard(w.model);
+  const value = w.unreliable
+    ? translate(locale, 'rating.value.uncharacterized')
+    : isolateLtr(fmt(w.value));
+  const limit = isolateLtr(fmt(w.limit));
+  if (w.code === 'gpio_port_current' && board && w.channel) {
+    const group = /^(IOH|IOL):(.*)$/.exec(w.channel);
+    const key = group
+      ? `rating.row.gpio_port_current.${group[1] === 'IOH' ? 'source' : 'sink'}`
+      : `rating.row.gpio_port_current.${w.channel.toLowerCase()}`;
+    if (isMessageKey(key)) {
+      const pads = new Set(group ? group[2]!.split(',') : []);
+      const pins = board.pins.filter((p) => pads.has(p.mcuPad ?? '')).map((p) => p.label);
+      return translate(locale, key, { value, limit, pins: isolateLtr(pins.join(', ')) });
+    }
+  }
   // Sprint 13 H2: an operating-range row names the limit as the specified operating maximum.
+  const kindKey =
+    w.gpio !== undefined && (w.kind === 'absolute' || w.kind === 'operating')
+      ? `rating.row.${w.code}.${w.kind}`
+      : '';
   const operatingKey = `rating.operating.row.${w.code}`;
-  const rowKey =
-    w.kind !== undefined && w.kind !== 'absolute' && isMessageKey(operatingKey)
+  const rowKey = isMessageKey(kindKey)
+    ? kindKey
+    : w.kind !== undefined && w.kind !== 'absolute' && isMessageKey(operatingKey)
       ? operatingKey
       : `rating.row.${w.code}`;
   const row = translate(locale, rowKey as MessageKey, {
     // Sprint 13 P2: an extrapolated pad current is never shown as a value.
-    value: w.unreliable
-      ? translate(locale, 'rating.value.uncharacterized')
-      : isolateLtr(fmt(w.value)),
-    limit: isolateLtr(fmt(w.limit)),
-    pin: isolateLtr(w.gpio === undefined ? '' : `IO${w.gpio}`),
-    other: isolateLtr(w.otherGpio === undefined ? '' : `IO${w.otherGpio}`),
+    value,
+    limit,
+    pin: isolateLtr(w.gpio === undefined ? '' : padName(board, w.gpio)),
+    other: isolateLtr(w.otherGpio === undefined ? '' : padName(board, w.otherGpio)),
   });
   if (!w.channel) return row;
   // A part's element (an RGB channel, a relay coil): named by its result label.

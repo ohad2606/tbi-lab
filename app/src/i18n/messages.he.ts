@@ -356,6 +356,8 @@ export const he: Record<MessageKey, string> = {
   'sim.bound.cause.supply_current': 'זרם הזנה במנוחה I_CC',
   'sim.bound.cause.esp32_voh': 'V_OH של ESP32 ≥ 2.64 V',
   'sim.bound.cause.esp32_vol': 'V_OL של ESP32 ≤ 0.33 V',
+  'sim.bound.cause.mcu_voh': 'V_OH המובטח של פין הלוח (מינימום לפי דף הנתונים)',
+  'sim.bound.cause.mcu_vol': 'V_OL המובטח של פין הלוח (מקסימום לפי דף הנתונים)',
   'sim.bound.cause.output_guarantee': 'יציאת שער בכל מקום בין הרמה המובטחת שלה לפס ההזנה שלה',
   'sim.bound.cmp.high': 'מתחת ל-{th}',
   'sim.bound.cmp.low': 'מעל {th}',
@@ -2026,6 +2028,40 @@ export const he: Record<MessageKey, string> = {
   'rating.row.gpio_cumulative_current':
     'כל פיני היציאה של ה־ESP32 יחד מספקים {value} (מקסימום מוחלט {limit})',
   'rating.row.gpio_port_current': 'פיני היציאה יחד מעבירים {value} (גבול {limit})',
+  // PLAN-UNO stream B: pad rows of a board with per-pin ratings (the Uno), worded by the limit's
+  // kind (format.ts ratingRow): an absolute maximum, or the recommended (guaranteed) limit.
+  'rating.row.gpio_source_current.absolute':
+    '{pin} ביציאה HIGH מספק {value} (מקסימום מוחלט לפין {limit})',
+  'rating.row.gpio_source_current.operating':
+    '{pin} ביציאה HIGH מספק {value} (מקסימום מומלץ לפין {limit})',
+  'rating.row.gpio_sink_current.absolute':
+    '{pin} ביציאה LOW בולע {value} (מקסימום מוחלט לפין {limit})',
+  'rating.row.gpio_sink_current.operating':
+    '{pin} ביציאה LOW בולע {value} (מקסימום מומלץ לפין {limit})',
+  'rating.row.gpio_contention.absolute':
+    '{pin} ו־{other} מניעים רמות הפוכות על אותו נט: {value} זורם ביניהם (מקסימום מוחלט לפין {limit})',
+  'rating.row.gpio_contention.operating':
+    '{pin} ו־{other} מניעים רמות הפוכות על אותו נט: {value} זורם ביניהם (מקסימום מומלץ לפין {limit})',
+  'rating.row.gpio_short_ground.absolute':
+    '{pin} ביציאה HIGH מחובר ישירות ל־GND: {value} (מקסימום מוחלט לפין {limit})',
+  'rating.row.gpio_short_ground.operating':
+    '{pin} ביציאה HIGH מחובר ישירות ל־GND: {value} (מקסימום מומלץ לפין {limit})',
+  'rating.row.gpio_short_supply.absolute':
+    '{pin} ביציאה LOW מחובר ישירות ל־+ של ספק: {value} (מקסימום מוחלט לפין {limit})',
+  'rating.row.gpio_short_supply.operating':
+    '{pin} ביציאה LOW מחובר ישירות ל־+ של ספק: {value} (מקסימום מומלץ לפין {limit})',
+  'rating.row.gpio_input_overvoltage.absolute':
+    '{pin} בכניסה נמצא ב־{value}, מעבר למתח המקסימלי המוחלט של הפין ({limit})',
+  'rating.row.gpio_output_overvoltage.absolute':
+    '{pin} ביציאה נדחף ל־{value} על ידי המעגל, מעבר למתח המקסימלי המוחלט של הפין ({limit}); זרם נדחף לתוך מעגל ההנעה של הפין',
+  'rating.row.gpio_port_current.source':
+    'פיני היציאה {pins} ב־HIGH מספקים יחד {value} (מקסימום מומלץ {limit})',
+  'rating.row.gpio_port_current.sink':
+    'פיני היציאה {pins} ב־LOW בולעים יחד {value} (מקסימום מומלץ {limit})',
+  'rating.row.gpio_port_current.vcc':
+    'דרך פין ה־VCC של הבקר עוברים לפחות {value} אל פיני היציאה (מקסימום מוחלט {limit})',
+  'rating.row.gpio_port_current.gnd':
+    'דרך פין ה־GND של הבקר עוברים לפחות {value} מפיני היציאה (מקסימום מוחלט {limit})',
   // Sprint 13 H2: model limitations (packages/domain/src/capabilities.ts MODEL_LIMITATIONS).
   'limitation.psu_ideal':
     'ספק מעבדה אידיאלי: ללא עכבת מוצא וללא דינמיקה של לולאת הבקרה, והוא אינו יכול לבלוע זרם.',

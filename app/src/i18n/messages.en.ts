@@ -359,6 +359,8 @@ export const en = {
   'sim.bound.cause.supply_current': 'quiescent supply current I_CC',
   'sim.bound.cause.esp32_voh': 'ESP32 V_OH ≥ 2.64 V',
   'sim.bound.cause.esp32_vol': 'ESP32 V_OL ≤ 0.33 V',
+  'sim.bound.cause.mcu_voh': 'the board pin’s guaranteed V_OH (datasheet minimum)',
+  'sim.bound.cause.mcu_vol': 'the board pin’s guaranteed V_OL (datasheet maximum)',
   'sim.bound.cause.output_guarantee':
     'a gate output anywhere between its guaranteed level and its own rail',
   'sim.bound.cmp.high': 'below {th}',
@@ -2094,6 +2096,40 @@ export const en = {
   'rating.row.gpio_cumulative_current':
     'All ESP32 output pins together deliver {value} (absolute maximum {limit})',
   'rating.row.gpio_port_current': 'Output pins together carry {value} (limit {limit})',
+  // PLAN-UNO stream B: pad rows of a board with per-pin ratings (the Uno), worded by the limit's
+  // kind (format.ts ratingRow): an absolute maximum, or the recommended (guaranteed) limit.
+  'rating.row.gpio_source_current.absolute':
+    '{pin} output HIGH sources {value} (absolute maximum per pin {limit})',
+  'rating.row.gpio_source_current.operating':
+    '{pin} output HIGH sources {value} (recommended maximum per pin {limit})',
+  'rating.row.gpio_sink_current.absolute':
+    '{pin} output LOW sinks {value} (absolute maximum per pin {limit})',
+  'rating.row.gpio_sink_current.operating':
+    '{pin} output LOW sinks {value} (recommended maximum per pin {limit})',
+  'rating.row.gpio_contention.absolute':
+    '{pin} and {other} drive opposite levels on the same net: {value} flows between them (absolute maximum per pin {limit})',
+  'rating.row.gpio_contention.operating':
+    '{pin} and {other} drive opposite levels on the same net: {value} flows between them (recommended maximum per pin {limit})',
+  'rating.row.gpio_short_ground.absolute':
+    '{pin} output HIGH is wired straight to GND: {value} (absolute maximum per pin {limit})',
+  'rating.row.gpio_short_ground.operating':
+    '{pin} output HIGH is wired straight to GND: {value} (recommended maximum per pin {limit})',
+  'rating.row.gpio_short_supply.absolute':
+    '{pin} output LOW is wired straight to a supply +: {value} (absolute maximum per pin {limit})',
+  'rating.row.gpio_short_supply.operating':
+    '{pin} output LOW is wired straight to a supply +: {value} (recommended maximum per pin {limit})',
+  'rating.row.gpio_input_overvoltage.absolute':
+    "{pin} input is at {value}, beyond the pin's absolute maximum voltage ({limit})",
+  'rating.row.gpio_output_overvoltage.absolute':
+    "{pin} output is forced to {value} by the circuit, beyond the pin's absolute maximum voltage ({limit}); current is pushed into the pin driver",
+  'rating.row.gpio_port_current.source':
+    'Output HIGH pins {pins} together source {value} (recommended maximum {limit})',
+  'rating.row.gpio_port_current.sink':
+    'Output LOW pins {pins} together sink {value} (recommended maximum {limit})',
+  'rating.row.gpio_port_current.vcc':
+    'The microcontroller’s VCC pin carries at least {value} for the output pins (absolute maximum {limit})',
+  'rating.row.gpio_port_current.gnd':
+    'The microcontroller’s GND pin carries at least {value} from the output pins (absolute maximum {limit})',
   // Sprint 13 H2: model limitations (packages/domain/src/capabilities.ts MODEL_LIMITATIONS).
   'limitation.psu_ideal':
     'Ideal lab supply: no output impedance or control-loop dynamics, and it cannot sink current.',
