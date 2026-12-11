@@ -100,6 +100,11 @@ Texts below are quoted from `app/src/i18n/messages.{he,en}.ts`. A step marked **
 - Expected: the reader says the value as "{volts} volts" (`uno.pot.valuetext`). Arrows move by 0.1 V, PageUp/PageDown by 0.5 V (per `uno.pot.hint`). The description has "Voltage on {pin}: {volts}." (`uno.pot.readout`) and "The board should read about {count} out of 1023." (`uno.pot.count`). Nothing is drag-only. No live chatter on every move.
 - [ ] Pass  [ ] Fail
 
+### E3b. Canvas potentiometer while running (2.1.1, 4.1.3)
+- Action: with the pot on the canvas, run "Potentiometer reading". Select the pot (Enter), Tab to its position slider, press End, then Home, with no Stop or Run.
+- Expected: the reader says the new value for each key (slider value text). The serial log (read it by hand) shows A0 near 1023, then near 0, within a second. The live region says nothing about the reading (Serial is not read aloud by default), and focus stays on the slider.
+- [ ] Pass  [ ] Fail
+
 ### E4. Servo text alternative, at most once per second (1.1.1, 1.3.1, 4.1.3)
 - Action: choose "Servo sweep" (`uno.program.name.servo_sweep`), Run, listen for 10 seconds.
 - Expected: "Servo: {deg} degrees" (`uno.servo.angle`) is spoken at most once a second and only when the angle changed. Before the first signal: "Servo: waiting for the first signal" (`uno.servo.waiting`). Not running: "Servo: not running" (`uno.servo.idle`). The visible text follows every whole degree.

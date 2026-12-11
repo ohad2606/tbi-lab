@@ -229,6 +229,16 @@ export class UnoSimulation {
     return true;
   }
 
+  /**
+   * A live control of the circuit (the potentiometer's wiper), already saved by the browser at
+   * `projectRevision`. False when no circuit run is going: the next Run simply uses the saved value.
+   */
+  control(component: string, control: { params: Record<string, number> }, rev: number): boolean {
+    if (this.viewValue.status !== 'running' || !this.worker || !this.circuitRun) return false;
+    this.worker.postMessage({ type: 'control', component, control, projectRevision: rev });
+    return true;
+  }
+
   /** Tell subscribers that something outside the view changed (the host's held buttons). */
   touch(): void {
     for (const l of this.listeners) l();

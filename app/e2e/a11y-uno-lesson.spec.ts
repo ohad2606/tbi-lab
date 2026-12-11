@@ -210,10 +210,10 @@ for (const lang of ['he', 'en'] as const) {
       timeout: 30_000,
     });
 
-    // 3b. S4 part 2: the potentiometer ON THE CANVAS, keyboard only. Selecting it (Enter on the focused
-    // part) opens its Inspector; the position slider takes End / Home / arrows and speaks its value
-    // (aria-valuetext). The Uno host has no live control yet (UnoSimHost.control, "a later slice"), so the
-    // board reads the new position at the NEXT run: restart with the keyboard and check what it prints.
+    // 3b. P7 live pot: the potentiometer ON THE CANVAS, keyboard only, WHILE the analog program runs.
+    // Selecting it (Enter on the focused part) opens its Inspector; the position slider takes End / Home /
+    // arrows and speaks its value (aria-valuetext). UnoSimHost.control sends it to the running board, so
+    // the printed A0 follows with no Stop / Run in between.
     const lastA0 = async () =>
       page.getByTestId('uno-serial-log').evaluate((el) => {
         const all = [...(el as HTMLElement).innerText.matchAll(/^(\d+) \d+ \d+\s*$/gm)];
@@ -228,17 +228,14 @@ for (const lang of ['he', 'en'] as const) {
     await expect(slider).not.toHaveAttribute('aria-valuetext', spoken[0] ?? '');
     spoken.push(await slider.getAttribute('aria-valuetext'));
     await expect(slider).toBeFocused();
-    stops.push(await stop());
-    await run();
     await expect.poll(lastA0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1020);
-    await slider.focus();
     await page.keyboard.press('Home');
     await expect(slider).not.toHaveAttribute('aria-valuetext', spoken[1] ?? '');
+    await expect.poll(lastA0, { timeout: 30_000 }).toBeLessThanOrEqual(3);
     for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
     expect(await slider.getAttribute('aria-valuetext')).not.toBe(spoken[0]); // 3 steps from Home
+    await expect(slider).toBeFocused();
     await page.keyboard.press('Home');
-    stops.push(await stop());
-    await run();
     await expect.poll(lastA0, { timeout: 30_000 }).toBeLessThanOrEqual(3);
     stops.push(await stop());
 
@@ -253,7 +250,7 @@ for (const lang of ['he', 'en'] as const) {
       .toMatch(/^-?\d+(\.\d+)?$/);
     stops.push(await stop());
 
-    // Spoken once each: six Running, six Stopped (two restarts for the pot), five program changes: exactly one per event.
+    // Spoken once each: four Running, four Stopped (the pot moves live: no restart), five program changes: exactly one per event.
     const said: string[] = await page.evaluate(() => (window as any).__said);
     const dedup = said.filter((s, i, a) => s !== a[i - 1]);
     const count = (re: RegExp | string) =>
@@ -262,8 +259,8 @@ for (const lang of ['he', 'en'] as const) {
       dedup
         .flatMap((s) => (typeof re === 'string' ? s.split(/(?<=[^.]) ?\. /) : [s]))
         .filter((s) => (typeof re === 'string' ? s.trim() === re : re.test(s))).length;
-    expect(count(say.run), `Running said: ${dedup.join(' | ')}`).toBe(6);
-    expect(count(say.stop), `Stopped said: ${dedup.join(' | ')}`).toBe(6);
+    expect(count(say.run), `Running said: ${dedup.join(' | ')}`).toBe(4);
+    expect(count(say.stop), `Stopped said: ${dedup.join(' | ')}`).toBe(4);
     expect(count(say.pressed)).toBe(1);
     expect(count(say.released)).toBe(1);
     expect(count(say.changed)).toBe(5); // analog + blink (the slider check) and the three in the flow

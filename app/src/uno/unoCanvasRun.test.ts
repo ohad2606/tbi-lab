@@ -215,3 +215,111 @@ describe('over-current on D13 (real Worker logic)', () => {
     }
   });
 });
+
+describe('UnoSimHost.control: the canvas potentiometer moves while the program runs', () => {
+  const hex = readFileSync(
+    new URL(
+      '../../../packages/mcu/tests/fixtures/analog_serial/analog_serial.hex',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  class Clock implements RunLoopClock {
+    t = 0;
+    private q: { at: number; fn: () => void }[] = [];
+    now() {
+      return (this.t += 0.05);
+    }
+    defer(fn: () => void, ms: number) {
+      this.q.push({ at: this.t + ms, fn });
+    }
+    runFor(ms: number) {
+      const end = this.t + ms;
+      while (this.q.length > 0 && this.t < end) {
+        this.q.sort((a, b) => a.at - b.at);
+        const n = this.q.shift()!;
+        this.t = Math.max(this.t, n.at);
+        n.fn();
+      }
+    }
+  }
+
+  /** Uno + 5 V supply + pot (ends GND / 5 V, wiper A0), A3 on the rail: what the lesson builds. */
+  function potDoc() {
+    const d = new UnoDoc();
+    const uno = d.add('board.arduino_uno_r3');
+    const psu = d.add('instrument.lab_psu', {
+      setpointVoltage: { value: 5, unit: 'volt' },
+      currentLimit: { value: 0.1, unit: 'ampere' },
+      outputEnabled: true,
+    });
+    const pot = d.add('component.potentiometer');
+    d.wire(`${psu}.negative`, `${uno}.gnd`)
+      .wire(`${psu}.positive`, `${pot}.b`)
+      .wire(`${pot}.a`, `${uno}.gnd`)
+      .wire(`${pot}.wiper`, `${uno}.a0`)
+      .wire(`${psu}.positive`, `${uno}.a3`);
+    return { doc: d.doc, pot, led: d.add('component.led') };
+  }
+
+  function rig() {
+    const clock = new Clock();
+    let text = '';
+    const sent: UnoWorkerRequest[] = [];
+    const worker: UnoWorkerLike = {
+      onmessage: null,
+      onerror: null,
+      terminate() {},
+      postMessage(m) {
+        sent.push(m);
+        session.handle(m);
+      },
+    };
+    const session = new UnoWorkerSession((m: UnoWorkerMessage) => {
+      if (m.type === 'serial') text += new TextDecoder().decode(m.bytes);
+      worker.onmessage?.({ data: m });
+    }, clock);
+    const host = new UnoSimHost(
+      new UnoSimulation({ createWorker: () => worker, loadHex: async () => hex }),
+    );
+    const a0 = () => Number(text.split('\r\n').slice(0, -1).at(-1)!.split(' ')[0]);
+    return { clock, host, sent, a0 };
+  }
+
+  it('a new wiper position changes what analogRead sees, with no restart', async () => {
+    const { clock, host, sent, a0 } = rig();
+    const { doc, pot } = potDoc();
+    await host.run(doc);
+    clock.runFor(60);
+    expect(Math.abs(a0() - 512)).toBeLessThanOrEqual(2);
+    const rev = doc.revision.localRevision;
+    expect(host.control(pot, { params: { position: 100 } }, rev + 1)).toBe(true);
+    clock.runFor(60);
+    expect(a0()).toBeGreaterThanOrEqual(1020);
+    expect(host.control(pot, { params: { position: 0 } }, rev + 2)).toBe(true);
+    clock.runFor(60);
+    expect(a0()).toBeLessThanOrEqual(3);
+    expect(sent.filter((m) => m.type === 'start')).toHaveLength(1);
+    expect(sent.filter((m) => m.type === 'control')).toHaveLength(2);
+  });
+
+  it('refuses a stale revision, other parts, other controls, and a stopped board', async () => {
+    const { clock, host, sent } = rig();
+    const { doc, pot, led } = potDoc();
+    const rev = doc.revision.localRevision;
+    expect(host.control(pot, { params: { position: 10 } }, rev + 1)).toBe(false); // not running
+    await host.run(doc);
+    clock.runFor(10);
+    expect(host.control(pot, { params: { position: 10 } }, rev)).toBe(false); // not newer
+    expect(host.control(pot, { params: { position: 10 } }, rev + 1)).toBe(true);
+    expect(host.control(pot, { params: { position: 20 } }, rev + 1)).toBe(false); // stale now
+    expect(host.control(led, { params: { position: 20 } }, rev + 5)).toBe(false); // not a pot
+    expect(host.control('nope', { params: { position: 20 } }, rev + 5)).toBe(false);
+    expect(host.control(pot, { params: { gain: 2 } }, rev + 5)).toBe(false);
+    expect(host.control(pot, { closed: true }, rev + 5)).toBe(false);
+    expect(host.control(pot, { params: { position: NaN } }, rev + 5)).toBe(false);
+    expect(sent.filter((m) => m.type === 'control')).toHaveLength(1);
+    host.stop();
+    expect(host.control(pot, { params: { position: 30 } }, rev + 9)).toBe(false);
+  });
+});

@@ -24,6 +24,6 @@ Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard
 2. Open "Connections (text list)" and wire: D13 to the resistor, resistor to LED, LED to GND; D2 to the button, button to GND; potentiometer between GND and the 5 V supply, wiper to A0 (and A3 to 5 V); servo: 5 V, GND, signal to D9.
 3. "Open the developer test board". Choose "Blink", Run: the LED blinks. Stop ("Stopped" is heard within 1 s).
 4. "Hello Serial", Run. On the canvas button: hold Space, release. You hear "pressed" and "released", and the serial monitor prints it.
-5. "Potentiometer reading", Run: A0 prints about 512. Select the potentiometer (Enter), in its slider press End. Stop and Run: about 1023. Home: about 0.
+5. "Potentiometer reading", Run: A0 prints about 512. Select the potentiometer (Enter), in its slider press End: while it runs, A0 prints about 1023 (no Stop and Run needed). Home: about 0.
 6. "Servo sweep", Run: the angle text changes (at most once a second). Stop.
-The potentiometer changes while running only at the next run (no live change yet).
+The canvas potentiometer is live: the slider reaches the running board at once. The canvas push button is live the same way (hold Space).
