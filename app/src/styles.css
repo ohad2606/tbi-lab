@@ -5935,6 +5935,48 @@ select {
   padding: 0 0.75rem;
 }
 
+/* Phase 7 S3 part 2: the bench potentiometer slider. */
+.uno-pot {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+}
+.uno-pot-label {
+  display: block;
+  font-weight: 600;
+}
+.uno-pot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block: 0.4rem;
+}
+.uno-pot-end {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.uno-pot-input {
+  flex: 1 1 8rem;
+  min-inline-size: 8rem;
+  block-size: max(24px, 1.5rem);
+  margin: 0;
+  accent-color: var(--accent, currentColor);
+}
+.uno-pot-input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-halo);
+}
+.uno-pot-readout {
+  margin: 0.25rem 0;
+}
+@media (forced-colors: active) {
+  .uno-pot-input:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}
+
 /* Phase 7 S3 part 1: Uno program chooser and serial monitor (dev bench). */
 .uno-programs {
   border: 1px solid var(--border);

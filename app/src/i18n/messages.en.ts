@@ -1396,6 +1396,15 @@ export const en = {
   'uno.program.changed': 'Program changed to {name}.',
   'uno.program.name.blink': 'Blink',
   'uno.program.name.hello': 'Hello Serial',
+  'uno.program.analog_serial':
+    'Potentiometer reading: prints the numbers read on A0 and A3 (0 to 1023) and a time, many times a second. Move the slider to change A0.',
+  'uno.program.name.analog_serial': 'Potentiometer reading',
+  'uno.pot.label': 'Potentiometer on {pin}',
+  'uno.pot.end': '{value} V',
+  'uno.pot.valuetext': '{volts} volts',
+  'uno.pot.readout': 'Voltage on {pin}: {volts}. The board should read about {count} out of 1023.',
+  'uno.pot.hint':
+    'Arrow keys move it by 0.1 V, Page Up and Page Down by 0.5 V. Pin {pin} is wired to 5 V and always reads {count}.',
   'uno.serial.heading': 'Serial monitor',
   'uno.serial.baud': 'Speed: {baud} baud',
   'uno.serial.baudNone': 'The program has not started Serial yet.',
