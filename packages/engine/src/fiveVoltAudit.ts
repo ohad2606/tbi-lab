@@ -174,7 +174,8 @@ export const FIVE_VOLT_AUDIT: Readonly<Record<ComponentTypeId, FiveVoltAuditRow>
     status: 'valid-5v',
     supplyV: [LCD1602_DC.minSupplyV, LCD1602_DC.maxSupplyV],
     model: 'parts/lcd.ts',
-    check: 'supply 4.5-5.5 V; PCF8574 V_IH 0.7 V_DD. Uno I2C is not modelled yet (slice 4).',
+    check:
+      'supply 4.5-5.5 V; PCF8574 V_IH 0.7 V_DD. On the Uno session the idle SDA/SCL levels are also checked against the Uno V_IH.',
   },
   'component.servo_sg90': {
     status: 'valid-5v',
