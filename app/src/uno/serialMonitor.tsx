@@ -123,7 +123,11 @@ export function UnoSerialMonitorView(p: SerialViewProps): VNode {
           spellcheck={false}
           maxLength={80}
           value={p.input}
-          aria-describedby="uno-serial-send-hint"
+          aria-describedby={
+            notDelivered.length > 0
+              ? 'uno-serial-send-hint uno-serial-notdelivered'
+              : 'uno-serial-send-hint'
+          }
           data-testid="uno-serial-input"
           onInput={(e) => p.onInput((e.currentTarget as HTMLInputElement).value)}
         />
@@ -143,7 +147,7 @@ export function UnoSerialMonitorView(p: SerialViewProps): VNode {
         {t('uno.serial.sendHint')}
       </p>
       {notDelivered.length > 0 && (
-        <div class="small" data-testid="uno-serial-notdelivered">
+        <div id="uno-serial-notdelivered" class="small" data-testid="uno-serial-notdelivered">
           {notDelivered.map((s) => (
             <p key={s}>{s}</p>
           ))}
@@ -172,6 +176,9 @@ export function UnoSerialMonitor({
   const [message, announce] = useAnnounce();
   // Read-aloud has its own polite region so an echo can never overwrite "Sent: ..." unread.
   const [speech, announceSpeech] = useAnnounce();
+  // The "not delivered" notice has its own region too: announce() cancels a pending frame, so a shared
+  // region would let one message overwrite the other.
+  const [dropMsg, announceDrop] = useAnnounce();
   const [speak, setSpeak] = useState(false);
   const [input, setInput] = useState('');
   const log = useRef<HTMLPreElement>(null);
@@ -204,9 +211,9 @@ export function UnoSerialMonitor({
   }, [speak]);
 
   // Not delivered (board not running / buffer full): the sentence is always visible; it is spoken once
-  // per change, at most once a second with the latest totals, in the speech region (polite).
+  // per change, at most once a second with the latest totals, in its own polite region.
   const dropSay = useRef<AnnounceThrottle | null>(null);
-  dropSay.current ??= new AnnounceThrottle((text) => announceSpeech(text));
+  dropSay.current ??= new AnnounceThrottle((text) => announceDrop(text));
   useEffect(() => {
     const say = dropSay.current;
     const sentences = droppedSentences(tRef.current, inputDropped);
@@ -264,6 +271,14 @@ export function UnoSerialMonitor({
       </div>
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-serial-speech">
         {speech}
+      </div>
+      <div
+        class="visually-hidden"
+        role="status"
+        aria-live="polite"
+        data-testid="uno-serial-drop-announce"
+      >
+        {dropMsg}
       </div>
     </>
   );

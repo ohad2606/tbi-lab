@@ -454,7 +454,9 @@ for (const lang of ['en', 'he'] as const) {
     await page.evaluate(() => {
       (window as any).__said = [];
       new MutationObserver(() => {
-        const text = document.querySelector('[data-testid=uno-serial-speech]')?.textContent?.trim();
+        const text = document
+          .querySelector('[data-testid=uno-serial-drop-announce]')
+          ?.textContent?.trim();
         if (text) (window as any).__said.push(text);
       }).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
@@ -502,7 +504,16 @@ for (const lang of ['en', 'he'] as const) {
     const spoken = said.filter((x) => /\d/.test(x)).filter((x, i, a) => x !== a[i - 1]);
     expect(spoken.length).toBeGreaterThanOrEqual(1);
     expect(spoken.length).toBeLessThanOrEqual(Math.ceil(secs) + 1);
-    await expect(page.getByTestId('uno-serial-speech')).toHaveAttribute('aria-live', 'polite');
+    await expect(page.getByTestId('uno-serial-drop-announce')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
+    // Its own region (not the read-aloud one), and the input's description includes the notice.
+    await expect(page.getByTestId('uno-serial-speech')).toHaveText('');
+    await expect(page.getByTestId('uno-serial-input')).toHaveAttribute(
+      'aria-describedby',
+      'uno-serial-send-hint uno-serial-notdelivered',
+    );
 
     // axe with the notice on screen.
     await page.evaluate(axeSource);
