@@ -2383,7 +2383,7 @@ export const en = {
   'limitation.servo_supply_range':
     'Simulated only with a 4.8–6.0 V supply; outside that range the servo holds still.',
   'limitation.servo_mapping':
-    '1.0–2.0 ms pulses map to 0–180°; real SG90 units vary (some travel about 150°). 10 µs deadband, 600°/s, no torque or load.',
+    '1.0–2.0 ms pulses map to 0–180° (also on the ESP32). Uno run (Servo library): 544–2400 µs map to 0–180°, so the same pulse shows a different angle on the two boards. Real SG90 units vary (some travel about 150°). 10 µs deadband, 600°/s, no torque or load.',
   'limitation.servo_frames':
     'Pulses of 400–2600 µs are accepted with frames up to 50 ms apart; the response to frames much shorter than 20 ms is not specified by the manufacturer.',
   'limitation.esp32_pwm':
