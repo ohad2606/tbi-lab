@@ -20,6 +20,7 @@ import type {
   UnoWorkerRequest,
 } from '@tbi-lab/mcu';
 import { EMPTY_SERIAL, SerialBuffer, baudText, type SerialSnapshot } from './serialBuffer.js';
+import { NO_INPUT_DROPPED, sameDropped, takeDropped, type InputDropped } from './serialDropped.js';
 import { positionPercent, type PotCircuit } from './potCircuit.js';
 import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
@@ -44,6 +45,8 @@ export interface UnoView {
   readonly serial: SerialSnapshot;
   /** The rate the sketch configured ("9600"), or null while Serial is not begun. */
   readonly baud: string | null;
+  /** Typed bytes that did not reach the board in this run (cumulative); reset by Run. */
+  readonly inputDropped: InputDropped;
   /** Virtual seconds per wall second, one decimal; null before the first report. Below 1 = slow. */
   readonly speed: number | null;
 }
@@ -70,6 +73,7 @@ const INITIAL_VIEW: UnoView = {
   displays: [],
   serial: EMPTY_SERIAL,
   baud: null,
+  inputDropped: NO_INPUT_DROPPED,
   speed: null,
 };
 
@@ -119,6 +123,7 @@ export class UnoSimulation {
       view.displays === this.viewValue.displays &&
       view.serial === this.viewValue.serial &&
       view.baud === this.viewValue.baud &&
+      view.inputDropped === this.viewValue.inputDropped &&
       view.speed === this.viewValue.speed
     )
       return;
@@ -265,6 +270,10 @@ export class UnoSimulation {
       if (this.viewValue.status === 'running') this.takeDisplays(m.displays);
     } else if (m.type === 'serial') {
       if (this.viewValue.status === 'running') this.takeSerial(m.bytes, m.baud);
+    } else if (m.type === 'serialInputDropped') {
+      // Kept after Stop too: the student may read it then. Same totals = no new view.
+      const d = takeDropped(m);
+      if (!sameDropped(d, this.viewValue.inputDropped)) this.set({ inputDropped: d });
     } else if (m.type === 'speed') {
       // One decimal: the notice must not flicker on every slice.
       const speed = Math.round(m.speed * 10) / 10;
@@ -294,6 +303,7 @@ export class UnoSimulation {
       displays: [],
       serial: EMPTY_SERIAL,
       baud: null,
+      inputDropped: NO_INPUT_DROPPED,
       speed: null,
     });
     let circuit: UnoCircuit | undefined;

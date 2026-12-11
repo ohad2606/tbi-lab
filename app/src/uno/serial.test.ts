@@ -270,6 +270,7 @@ describe('UnoSerialMonitorView', () => {
     serial: { lines: ['ready'], partial: 't 10', completed: 1, dropped: 0 },
     baud: '9600',
     running: true,
+    inputDropped: { stopped: 0, overflow: 0 },
     speak: false,
     input: '',
     onToggleSpeak: () => {},
