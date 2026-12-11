@@ -60,7 +60,7 @@ import {
 import type { ComponentResult } from '@tbi-lab/engine';
 import { formatAngle, formatResult } from '../sim/format.js';
 import { useAppState, useStore, useT } from './context.js';
-import { unoPinName } from '../uno/boardPinNames.js';
+import { unoPinName } from './boardPinNames.js';
 import { checksFor } from './checks.js';
 import {
   MATRIX_COLS,

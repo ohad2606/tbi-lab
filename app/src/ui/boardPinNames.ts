@@ -1,6 +1,8 @@
 /**
  * PLAN-UNO Phase 7 S2 part 1: the accessible names of the Uno board's pins (UNO-ARTWORK-SPEC §2),
  * from translation keys only. Pin tokens (D13, A0, SDA) stay LTR inside Hebrew sentences.
+ * Lives in app/src/ui (not app/src/uno): the canvas part ships in every build, and R1/R13 forbid app/src/uno
+ * sources in a production bundle (scripts/tests/uno-dev-guards.test.mjs).
  */
 import { UNO_HEADER_PADS } from '@tbi-lab/domain';
 import { isolateLtr, translate, type LocaleInfo } from '../i18n/i18n.js';

@@ -11,7 +11,7 @@ import {
   type ComponentTypeId,
 } from '@tbi-lab/domain';
 import { getLocale } from '../src/i18n/i18n.js';
-import { unoPinName } from '../src/uno/boardPinNames.js';
+import { unoPinName } from '../src/ui/boardPinNames.js';
 import { paletteGroups } from '../src/ui/Palette.js';
 import { SYMBOLS } from '../src/ui/symbols.js';
 import { isUnoCircuitError, toUnoCircuit } from '../src/uno/toUnoCircuit.js';
