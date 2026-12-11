@@ -156,7 +156,7 @@ describe('C20 follow-up: vector names built from pieces', () => {
   });
 
   it('the rule change is analyser v9 (v6: pieces; v7: raw strings as the compiler reads them; v8: blank splices; v9: lone CR is a newline)', () => {
-    expect(AVR_FEATURES_ANALYZER).toBe(9);
+    expect(AVR_FEATURES_ANALYZER).toBe(10);
   });
 
   describe('linear time on 1 MB adversarial input', () => {

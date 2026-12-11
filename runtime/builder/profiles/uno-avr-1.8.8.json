@@ -34,11 +34,13 @@
   "trees": {
     "x64": {
       "data/packages/arduino/hardware/avr/1.8.8/cores/arduino": "9f4d3b8f3c30f13002b01655fa41d2a8179dc4ba2b8b22c9c43b9b554631bef3",
-      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a"
+      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a",
+      "data/packages/arduino/hardware/avr/1.8.8/libraries/Wire": "9e3c788101f5d5fc12ed43c3bc53a43c47907c7ebff3eb7b4aa22ab3a04f5c53"
     },
     "arm64": {
       "data/packages/arduino/hardware/avr/1.8.8/cores/arduino": "9f4d3b8f3c30f13002b01655fa41d2a8179dc4ba2b8b22c9c43b9b554631bef3",
-      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a"
+      "data/packages/arduino/hardware/avr/1.8.8/variants/standard": "911bbba858f3ffdc2b424eef5c31eddcad5323907446fe6be3b00ec5d726e62a",
+      "data/packages/arduino/hardware/avr/1.8.8/libraries/Wire": "9e3c788101f5d5fc12ed43c3bc53a43c47907c7ebff3eb7b4aa22ab3a04f5c53"
     }
   }
 }

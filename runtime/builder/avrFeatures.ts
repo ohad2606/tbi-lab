@@ -20,14 +20,17 @@
  * arduino-cli linked. Static analysis cannot see through every macro; the runtime's fault on an
  * unmodelled peripheral access stays the backstop.
  */
-import { UNO_FIRMWARE_FACILITIES } from '@tbi-lab/domain';
+import { UNO_FIRMWARE_FACILITIES, type ManagedLibrary } from '@tbi-lab/domain';
 import { codeOnly } from './features.js';
 import type { FeatureReport } from './protocol.js';
 
 const MAX_DIAGNOSTICS = 100;
 
 /** Version of these rules; part of the Uno profile hash, so a rule change rebuilds. */
-export const AVR_FEATURES_ANALYZER = 9;
+export const AVR_FEATURES_ANALYZER = 10;
+
+/** v10 (S5b): what of a managed library the analysis needs (its headers and its folder name). */
+type Managed = Pick<ManagedLibrary, 'name' | 'provides'>;
 
 /** Facilities named by API calls, macros or registers in the program's own code. */
 const TOKENS: [RegExp, string][] = [
@@ -525,8 +528,13 @@ const SAFE_LIBRARY_NAME = /^[A-Za-z0-9_]{1,32}$/;
 export function includedFacilities(
   sources: readonly string[],
   files: readonly string[] = [],
+  managed: readonly Managed[] = [],
 ): string[] {
   const found = new Set<string>();
+  // v10 (S5b, ops C-S5b-6): a header a REQUESTED managed library provides names no library; the
+  // headers it includes itself (Wire.h) are not the program's, and Wire is still found from the
+  // program's own include and from the linked library list.
+  const provided = new Set(managed.flatMap((l) => l.provides));
   // v9: lone CR / CR LF end a line; the raw lines and (ops LOW item 5) the spliced lines, so
   // `#include <Wi\<NL>re.h>` is read too. A header found in either counts (never weaker).
   const lines = sources.flatMap((s) => {
@@ -549,6 +557,7 @@ export function includedFacilities(
     for (const m of codeOnly(marked).matchAll(/#[ \t]*include TBI_INC_([0-9a-f]+)/g)) {
       const header = Buffer.from(m[1]!, 'hex').toString('utf8');
       if (files.some((f) => f === header || f.endsWith(`/${header}`))) continue;
+      if (provided.has(header)) continue;
       const key = header.replace(/\.h$/i, '').toLowerCase();
       if (PLAIN_HEADERS.has(key)) continue;
       const name = header.replace(/\.h$/i, '').split('/').pop()!;
@@ -581,7 +590,10 @@ export function analyzeAvrFeatures(input: {
   files?: readonly string[];
   /** Capabilities of the in-browser runtime (`UNO_RUNTIME_CAPABILITIES`; absent: none). */
   capabilities?: readonly string[];
+  /** v10: the managed libraries the request pinned (absent: none). */
+  managed?: readonly Managed[];
 }): FeatureReport {
+  const managed = input.managed ?? [];
   const found = new Set<string>();
   // v9: line endings first (phase 1), then every view reads LF only.
   const sources = input.sources.map(normaliseNewlines);
@@ -593,7 +605,7 @@ export function analyzeAvrFeatures(input: {
   const code = views.map(codeOnly).join('\n');
   for (const [re, f] of TOKENS) if (re.test(code)) found.add(f);
   if (changesAdcReference(code)) found.add('adc_advanced');
-  for (const f of includedFacilities(sources, input.files)) found.add(f);
+  for (const f of includedFacilities(sources, input.files, managed)) found.add(f);
   for (const f of sourceVectors(code)) found.add(f);
   for (const f of literalVectors(views)) found.add(f);
   const symbols = new Set(input.symbols);
@@ -602,7 +614,8 @@ export function analyzeAvrFeatures(input: {
     const v = elfVector(s, symbols);
     if (v) found.add(v);
   }
-  for (const lib of input.libraries) found.add(LIBRARY_FACILITY[lib] ?? `library:${lib}`);
+  for (const lib of input.libraries)
+    if (!managed.some((m) => m.name === lib)) found.add(LIBRARY_FACILITY[lib] ?? `library:${lib}`);
   const requires = new Set<string>();
   for (const f of RUNTIME_GATED) {
     if (!found.has(f.id) || !input.capabilities?.includes(f.requiresRuntime!)) continue;

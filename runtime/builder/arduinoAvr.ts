@@ -21,11 +21,14 @@ import { arch } from 'node:os';
 import { join, relative } from 'node:path';
 import {
   canonicalJson,
+  managedLibrary,
   PROGRAM_LIMITS,
   programPathIssue,
   type BuildProfile,
+  type ManagedLibrary,
   UNO_RUNTIME_CAPABILITIES,
 } from '@tbi-lab/domain';
+import { libraryFiles, type LibraryFile } from '../libraries/tree.js';
 import { safeList, sizesOf } from './arduino.js';
 import { HEX_MAX_FILE_BYTES, hexIssue, HOST_PATH_PREFIXES } from './ihex.js';
 import { analyzeAvrFeatures, AVR_FEATURES_ANALYZER, includedFacilities } from './avrFeatures.js';
@@ -90,6 +93,18 @@ export function treeHash(root: string): string {
   walk(root);
   return createHash('sha256').update(lines.sort().join('')).digest('hex');
 }
+
+/**
+ * The libraries ArduinoCore-avr 1.8.8 itself ships (hardware/avr/1.8.8/libraries). Only these may
+ * be linked from the platform; each still names its facility in the feature report.
+ */
+const CORE_LIBRARIES: ReadonlySet<string> = new Set([
+  'EEPROM',
+  'HID',
+  'SPI',
+  'SoftwareSerial',
+  'Wire',
+]);
 
 /** arduino-cli's help links (an external site) never reach a user or the retained log. */
 const EXTERNAL_LINK = /\s*;?\s*see https?:\/\/\S+(?: for tips[^.\n]*\.?)?/g;
@@ -246,8 +261,20 @@ export class ArduinoAvrProvider implements BuildProvider {
     });
     if (job.files[0]?.name !== p.fileName)
       return fail(`The first file of a build is ${p.fileName}.`);
-    // No managed library is validated for the Uno yet (Phase 6); the service refuses them first.
-    if (job.libraries?.length) return fail('Libraries are not available for this board yet.');
+    // S5b (ops C-S5b-2): a managed library only as its registry entry for this profile and
+    // language; anything else is refused before a tool runs or a file is written.
+    const managed = job.libraries ?? [];
+    for (const lib of managed) {
+      const entry = managedLibrary(lib.id, lib.version);
+      if (
+        !entry ||
+        entry.tree !== lib.tree ||
+        entry.name !== lib.name ||
+        entry.language !== p.language ||
+        !entry.profiles.includes(p.id)
+      )
+        return fail(`${lib.id}: not a library this board builds with.`);
+    }
     const taken: string[] = [];
     let total = 0;
     for (const [i, f] of job.files.entries()) {
@@ -262,6 +289,14 @@ export class ArduinoAvrProvider implements BuildProvider {
     if (job.files.length > PROGRAM_LIMITS.maxFiles || total > PROGRAM_LIMITS.maxTotalBytes)
       return fail('The project is larger than one build takes.');
 
+    // ops C-S5b-8: every library's vendored files, checked against the registry tree checksum,
+    // before the job is prepared: a changed source fails the job with no tool run.
+    const sources: { lib: ManagedLibrary; files: LibraryFile[] }[] = [];
+    try {
+      for (const lib of managed) sources.push({ lib, files: libraryFiles(lib) });
+    } catch {
+      return this.internal('library source check failed', '');
+    }
     const d = (sub: string) => join(job.dir, sub);
     const J = this.runner.jobPath(job.dir);
     const v = (sub: string) => join(J, sub);
@@ -281,6 +316,27 @@ export class ArduinoAvrProvider implements BuildProvider {
       }
       await writeFile(target, f.text, { flag: 'wx' });
       await chmod(target, 0o660);
+    }
+    // S5b (ops C-S5b-3): the pinned libraries in the job's own sketchbook (user/libraries/<name>),
+    // read-only to the tools, as the ESP32 provider does; no new bind, argv or configuration.
+    if (sources.length) {
+      await mkdir(join(d('user'), 'libraries'));
+      await chmod(join(d('user'), 'libraries'), 0o750);
+      for (const { lib, files } of sources) {
+        const root = join(d('user'), 'libraries', lib.name);
+        for (const f of files) {
+          const target = join(root, ...f.path.split('/'));
+          if (!target.startsWith(root + '/')) return this.internal('library path', '');
+          const parts = f.path.split('/');
+          for (let k = 0; k < parts.length; k++) {
+            const dir = join(root, ...parts.slice(0, k));
+            await mkdir(dir, { recursive: true });
+            await chmod(dir, 0o750);
+          }
+          await writeFile(target, f.bytes, { flag: 'wx' });
+          await chmod(target, 0o640);
+        }
+      }
     }
     const { config, env, argv } = this.compileSetup(J);
     await writeFile(d('cli.yaml'), config);
@@ -302,7 +358,7 @@ export class ArduinoAvrProvider implements BuildProvider {
           line?: number;
           column?: number;
         }[];
-        used_libraries?: { name?: string }[];
+        used_libraries?: { name?: string; location?: string; install_dir?: string }[];
       };
     };
     const scrub = (text: string) =>
@@ -310,6 +366,9 @@ export class ArduinoAvrProvider implements BuildProvider {
         .replace(EXTERNAL_LINK, '.')
         .split(v('sketch') + '/')
         .join('')
+        // ops C-S5b-9: a managed library's file reads `libraries/<name>/...`, never the job path.
+        .split(join(v('user'), 'libraries') + '/')
+        .join('libraries/')
         .split(J)
         .join('/build')
         .split(t.data)
@@ -384,6 +443,7 @@ export class ArduinoAvrProvider implements BuildProvider {
         const refused = includedFacilities(
           job.files.map((f) => f.text),
           job.files.map((f) => f.name),
+          managed,
         );
         const named: Diagnostic[] = refused.map((feature) => ({
           severity: 'error',
@@ -420,10 +480,43 @@ export class ArduinoAvrProvider implements BuildProvider {
       16 * 1024 * 1024,
     );
     if (nm.code !== 0) return this.internal('symbol listing failed', '');
+    const used = result.builder_result?.used_libraries;
+    // ops C-S5b-5: every library arduino-cli linked is one of the core's own, from the pinned
+    // core's libraries/ folder, or a requested managed library from this job's sketchbook.
+    // Anything else (a planted or misplaced library) is ours to explain, never analysed.
+    if (used) {
+      const coreLibs = [t.data, this.data, this.dataReal].map((root) =>
+        join(
+          root,
+          'packages',
+          'arduino',
+          'hardware',
+          'avr',
+          this.opts.record.toolchain.arduinoAvr,
+          'libraries',
+        ),
+      );
+      for (const l of used) {
+        const name = l.name ?? '';
+        const ok =
+          (l.location === 'platform' &&
+            CORE_LIBRARIES.has(name) &&
+            coreLibs.some((root) => l.install_dir === join(root, name))) ||
+          (l.location === 'user' &&
+            managed.some((m) => m.name === name) &&
+            l.install_dir === join(v('user'), 'libraries', name));
+        if (!ok) return this.internal('unexpected library in the build', '');
+      }
+    }
     const libraries =
-      result.builder_result?.used_libraries?.map((l) => l.name ?? '').filter(Boolean) ??
-      safeList(job.dir, ['build', 'libraries']);
+      used?.map((l) => l.name ?? '').filter(Boolean) ?? safeList(job.dir, ['build', 'libraries']);
     if (!libraries) return this.internal('sandbox output rejected', '');
+    // Without the JSON list (an older output shape) the names alone are checked the same way.
+    if (
+      !used &&
+      !libraries.every((n) => CORE_LIBRARIES.has(n) || managed.some((m) => m.name === n))
+    )
+      return this.internal('unexpected library in the build', '');
     return {
       ok: true,
       imagePath: join(d('out'), this.opts.record.artifact.file),
@@ -439,6 +532,7 @@ export class ArduinoAvrProvider implements BuildProvider {
         libraries,
         files: job.files.map((f) => f.name),
         capabilities: UNO_RUNTIME_CAPABILITIES.capabilities,
+        managed,
       }),
       sizes,
       diagnostics: [],
