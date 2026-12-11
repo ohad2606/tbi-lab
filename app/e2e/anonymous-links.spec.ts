@@ -97,7 +97,9 @@ for (const locale of ['en', 'he'] as const) {
       }
     });
 
-    test('a link typed while a link dialog is open does not replace it (F3)', async ({ page }) => {
+    test('a link typed while a link dialog is open does not replace it and is not kept (F3)', async ({
+      page,
+    }) => {
       await page.goto('/');
       await expect(page.getByTestId('example-list')).toBeVisible();
       await page.evaluate((h) => (location.hash = h), projectFragment('First').slice(1));
@@ -105,6 +107,40 @@ for (const locale of ['en', 'he'] as const) {
       await page.evaluate((h) => (location.hash = h), projectFragment('Second').slice(1));
       await expect(page.getByTestId('link-confirm')).toContainText('First');
       await expect(page.getByTestId('link-confirm')).not.toContainText('Second');
+      // The dropped link leaves the address bar (the first link's fragment is cleared the same way).
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+      await page.getByTestId('link-confirm-cancel').click();
+      await page.reload();
+      await expect(page.getByTestId('example-list')).toBeVisible();
+      await expect(page.getByTestId('link-confirm')).toHaveCount(0);
+      expect(await storedProjects(page)).toHaveLength(0);
+    });
+
+    test('two links in a row: the first wins even while it is still being decoded (F3)', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      await expect(page.getByTestId('example-list')).toBeVisible();
+      await page.evaluate(
+        ([a, b]) => {
+          location.hash = a!;
+          setTimeout(() => (location.hash = b!), 0);
+        },
+        [projectFragment('First').slice(1), projectFragment('Second').slice(1)],
+      );
+      await expect(page.getByTestId('link-confirm')).toContainText('First');
+      await expect(page.getByTestId('link-confirm')).not.toContainText('Second');
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+    });
+
+    test('a foreign fragment typed while a dialog is open is left alone', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.getByTestId('example-list')).toBeVisible();
+      await page.evaluate((h) => (location.hash = h), projectFragment('First').slice(1));
+      await expect(page.getByTestId('link-confirm')).toContainText('First');
+      await page.evaluate(() => (location.hash = 'diag3d'));
+      await expect(page.getByTestId('link-confirm')).toContainText('First');
+      expect(await page.evaluate(() => location.hash)).toBe('#diag3d');
     });
 
     test('a hostile 250 KiB name is capped in the question and the stored copy', async ({

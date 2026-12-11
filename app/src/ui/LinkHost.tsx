@@ -77,6 +77,7 @@ export function LinkHost() {
   const handled = useRef(false);
   const dialogOpen = useRef(false);
   dialogOpen.current = ask !== null || share !== null;
+  const deciding = useRef(false); // F3: a link is being decoded; the first one wins
 
   const refuse = (error: Awaited<ReturnType<typeof resolveProjectLink>> & { ok: false }) => {
     const e = error.error;
@@ -97,16 +98,23 @@ export function LinkHost() {
       if (!example) return store.announceNotice({ key: 'link.unknown', tone: 'warning' });
       if (!viaHash) return void (await store.openExample(link.id));
       opener.current = document.activeElement as HTMLElement | null;
+      dialogOpen.current = true;
       return setAsk({
         kind: 'example',
         id: link.id,
         title: translate(store.state.locale, example.titleKey),
       });
     }
-    const res = await resolveProjectLink(link.data);
-    if (!res.ok) return refuse(res);
-    opener.current = document.activeElement as HTMLElement | null;
-    setAsk({ kind: 'project', doc: res.doc });
+    deciding.current = true;
+    try {
+      const res = await resolveProjectLink(link.data);
+      if (!res.ok) return refuse(res);
+      opener.current = document.activeElement as HTMLElement | null;
+      dialogOpen.current = true; // set before the re-render so a hashchange right now is also dropped
+      setAsk({ kind: 'project', doc: res.doc });
+    } finally {
+      deciding.current = false;
+    }
   };
 
   // The startup link is handled once, when the storage is ready (never before the library loads).
@@ -121,10 +129,11 @@ export function LinkHost() {
   // Later links (the address changed while the app is open): only through the question.
   useEffect(() => {
     const onHash = () => {
-      if (dialogOpen.current) return; // F3: a link dialog is open; never replace it silently
       const link = parseFragment(location.hash);
-      if (!link) return;
-      clearFragment();
+      if (!link) return; // not ours (#admin, #diag3d ...): left alone
+      clearFragment(); // ours: never left in the address bar, even when it is dropped (no reopen on reload)
+      // F3: a link dialog is open, or the first link is still being decoded: never replace it silently.
+      if (dialogOpen.current || deciding.current) return;
       void begin(link, true);
     };
     const onCopy = async (from: HTMLElement | null) => {

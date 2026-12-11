@@ -9,6 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+import { en } from '../src/i18n/messages.en.js';
+import { he } from '../src/i18n/messages.he.js';
 import { openLink, projectFragment, setLocale } from './links-helpers.js';
 
 const axeSource = readFileSync(
@@ -125,8 +127,27 @@ test('the copied notice is a polite status and is announced again when the actio
     .toBe(false);
 });
 
-test('the menu entry is a named menuitem', async ({ page }) => {
-  await openLink(page, '#example=led-current');
-  await page.getByTestId('app-menu-button').click();
-  await expect(page.getByRole('menuitem', { name: 'Copy link to this project' })).toBeVisible();
-});
+for (const locale of ['en', 'he'] as const) {
+  test(`the menu entry is a named menuitem with its hint as description (${locale}), no overflow at 320 px`, async ({
+    page,
+  }) => {
+    const m = locale === 'he' ? he : en;
+    await page.setViewportSize({ width: 320, height: 640 });
+    await setLocale(page, locale);
+    await openLink(page, '#example=led-current');
+    await page.getByTestId('app-menu-button').click();
+    const item = page.getByRole('menuitem', { name: m['menu.copyLink'], exact: true });
+    await expect(item).toBeVisible();
+    await expect(item).toHaveAccessibleName(m['menu.copyLink']);
+    await expect(item).toHaveAccessibleDescription(m['menu.copyLinkHint']);
+    const hint = page.locator('#menu-copy-link-hint');
+    const box = (await hint.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(await hint.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+    // The hint stays inside the menu panel (the editor itself is a fixed-width screen below 1024 px).
+    const menu = (await item.locator('xpath=ancestor::*[@role="menu"]').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(menu.x - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(menu.x + menu.width + 1);
+  });
+}
