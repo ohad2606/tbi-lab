@@ -270,7 +270,7 @@ export function Editor() {
             onSegmentPick={setSegmentPick}
             onReveal={(at) => canvasApi.current?.reveal(at)}
           />
-          <UnoDevLauncher />
+          <UnoDevLauncher takeRequest />
           <ConnectionsPanel />
           <WiresList severalOn={severalOn} onSelect={() => canvasApi.current?.clearStatus()} />
           <JunctionsList

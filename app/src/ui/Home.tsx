@@ -17,7 +17,7 @@ import { useAppState, useStore, useT } from './context.js';
 import { FIRST_RUN_EXAMPLE } from './firstRun.js';
 import { GUIDES } from '../guides/catalog.js';
 import { openComponentGuide } from './componentGuideOpen.js';
-import { UnoDevLauncher } from '../uno/launcher.js';
+import { UnoDevLauncher, wantUnoBench } from '../uno/launcher.js';
 import { isAnonymousBuild } from '../anon.js';
 import { unoDevLoader, unoLessonLoader } from '../uno/flag.js';
 import { boardOptions, type BoardChoice } from '../state/boardChoice.js';
@@ -598,12 +598,14 @@ function FirstLessonCard() {
     const doc = await load?.()
       .then((m) => ({ id: m.FIRST_LESSON_ID, doc: m.firstLessonDocument() }))
       .catch(() => null);
-    await store.openLesson(
+    if (doc) wantUnoBench();
+    const ok = await store.openLesson(
       doc?.doc,
       doc?.id ?? 'uno-blink',
       'home.firstLesson.title',
       'home.firstLesson.opened',
     );
+    if (!ok) wantUnoBench(false);
   };
   return (
     <section

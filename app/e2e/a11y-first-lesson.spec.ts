@@ -71,12 +71,38 @@ for (const lang of ['en', 'he'] as const) {
           getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none',
       ),
     ).toBe(true);
+    const buildRequests: string[] = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname.startsWith('/build/')) buildRequests.push(r.url());
+    });
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('notice')).toContainText(T[lang].opened);
     await expect(page.getByTestId('notice')).toHaveAttribute('role', 'status');
     expect(await page.getByTestId('notice').count()).toBe(1);
     // The lesson is an Uno project: one Uno on the canvas.
     await expect(page.locator('[data-type="board.arduino_uno_r3"]')).toHaveCount(1);
+    // "Runs in your browser" is true: Run (no bench interaction) blinks D13 from the repo fixture.
+    const run = page.getByTestId('sim-run');
+    await expect(run).toBeEnabled();
+    await run.focus();
+    await page.keyboard.press('Enter');
+    const seen = await page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const out: string[] = [];
+          const t0 = performance.now();
+          const id = setInterval(() => {
+            const v = document.querySelector('[data-type="component.led"] .led-glow') ? '1' : '0';
+            if (out[out.length - 1] !== v) out.push(v);
+            if (performance.now() - t0 > 4000) {
+              clearInterval(id);
+              resolve(out);
+            }
+          }, 20);
+        }),
+    );
+    expect(seen.filter((v) => v === '1').length).toBeGreaterThanOrEqual(2);
+    expect(buildRequests).toEqual([]);
   });
 
   test(`axe on the first lesson card and reflow at 320 px (${lang})`, async ({ page }, info) => {

@@ -308,7 +308,8 @@ export class AppStore {
   /** A project was opened: recover existing builds of its programs (never builds). */
   private lookupBuilds(doc: ProjectDocument): void {
     const builds = this.deps.builds;
-    if (!builds) return;
+    // The first lesson runs a repo fixture in the browser: it asks the build service for nothing.
+    if (!builds || this.openingLesson) return;
     for (const [boardId, program] of Object.entries(doc.programs))
       void builds.lookup(doc.projectId, boardId, program);
   }
@@ -958,13 +959,21 @@ export class AppStore {
    * Home "first lesson" card (spec section 6): the lesson document comes from the dev-only loader and opens through
    * the same path as an example. One status line; a failure uses the example error notice.
    */
+  private openingLesson = false;
+
   async openLesson(
     document: ProjectDocument | undefined,
     lessonId: string,
     titleKey: MessageKey,
     openedKey: MessageKey,
   ): Promise<boolean> {
-    const ok = await this.startFromDocument(document, lessonId, titleKey, [], false);
+    this.openingLesson = true;
+    let ok: boolean;
+    try {
+      ok = await this.startFromDocument(document, lessonId, titleKey, [], false);
+    } finally {
+      this.openingLesson = false;
+    }
     if (ok) this.set({ notice: { key: openedKey, tone: 'info' } });
     return ok;
   }

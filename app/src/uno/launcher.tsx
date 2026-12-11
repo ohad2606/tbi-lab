@@ -1,15 +1,31 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { useT } from '../ui/context.js';
 import { unoDevLoader } from './flag.js';
 
-/** The dev flag's one entry point in the UI: renders nothing unless flag.ts says so (R13). */
-export function UnoDevLauncher() {
-  const load = unoDevLoader();
-  return load ? <Launcher load={load} /> : null;
+let benchWanted = false;
+
+/**
+ * The first-lesson card asks for the bench to be there when the editor opens: the bench owns the Uno
+ * host and the fixture program, so Run then blinks the lesson in the browser (no build lookup).
+ */
+export function wantUnoBench(wanted = true): void {
+  benchWanted = wanted;
 }
 
-function Launcher({ load }: { load: NonNullable<ReturnType<typeof unoDevLoader>> }) {
+/** The dev flag's one entry point in the UI: renders nothing unless flag.ts says so (R13). */
+export function UnoDevLauncher({ takeRequest = false }: { takeRequest?: boolean } = {}) {
+  const load = unoDevLoader();
+  return load ? <Launcher load={load} takeRequest={takeRequest} /> : null;
+}
+
+function Launcher({
+  load,
+  takeRequest,
+}: {
+  load: NonNullable<ReturnType<typeof unoDevLoader>>;
+  takeRequest: boolean;
+}) {
   const t = useT();
   const [Bench, setBench] = useState<ComponentType<{ onClose: () => void }> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -24,6 +40,15 @@ function Launcher({ load }: { load: NonNullable<ReturnType<typeof unoDevLoader>>
       },
       () => setFailed(true),
     );
+  // Opened by the lesson card: the bench appears without taking the focus from the editor.
+  useEffect(() => {
+    if (!takeRequest || !benchWanted) return;
+    benchWanted = false;
+    void load().then(
+      (m) => setBench(() => m.UnoDevBench),
+      () => setFailed(true),
+    );
+  }, []);
   const close = () => {
     setBench(null);
     setTimeout(() => opener.current?.focus(), 0);
