@@ -69,9 +69,10 @@ describe.skipIf(!PROVISIONED)('S5b EX-10: I2C LCD sketch on the real toolchain a
     });
     console.log(`EX-10 build: ${Math.round(performance.now() - t0)} ms (unsandboxed)`);
     expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);
-    // Only Wire's facility: the library names none of its own (analyser v10). I2C is still
-    // refused at Build on the Uno (C-S5b-7): the in-app Uno session has no I2C bus yet.
-    expect(out.features?.unsupported).toEqual(['i2c']);
+    // Only Wire's facility (the library names none of its own, analyser v10); the Uno runtime
+    // serves I2C as controller (v3), so nothing is unsupported and Wire's TWI handler is not refused.
+    expect(out.features?.unsupported).toEqual([]);
+    expect(out.features?.requires).toContain('i2c');
     expect(out.sizes!.programMax).toBe(32256);
     expect(out.sizes!.program).toBeLessThan(8192);
     // C-S5b-11: offline, nothing downloaded.

@@ -150,7 +150,6 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
       'void setup() { analogReference(INTERNAL); }\nvoid loop() { analogRead(A0); }',
       'adc_advanced',
     ],
-    ['#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}', 'i2c'],
     ['#include <SPI.h>\nvoid setup() { SPI.begin(); }\nvoid loop() {}', 'spi'],
     // Slice 4: a handler is judged by its vector; only INT0/INT1/PCINT are modelled.
     ['ISR(TIMER1_COMPA_vect) {}\nvoid setup() {}\nvoid loop() {}', 'timer'],
@@ -176,8 +175,10 @@ describe.skipIf(!PROVISIONED)('P3 Uno build with the real pinned toolchain', () 
       'interrupt',
     ],
     ['#include <EEPROM.h>\nvoid setup() { EEPROM.write(0, 1); }\nvoid loop() {}', 'eeprom'],
+    // Runtime v3: Wire as controller (its own TWI handler is not refused).
+    ['#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}', 'i2c'],
   ] as const)(
-    'slice 4: real build %# runs on runtime v2, requiring only its capability',
+    'slice 4: real build %# runs on the runtime, requiring only its capability',
     async (text, cap) => {
       const { out } = await build(text);
       expect(out.ok, JSON.stringify(out.diagnostics)).toBe(true);

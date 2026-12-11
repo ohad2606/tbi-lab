@@ -240,7 +240,7 @@ describe('profile-specific artifact at publish (ops R2) and no QEMU run of a HEX
       home: '/nonexistent/avr-home',
       retainedOutputBytes: 1024,
     }).profileHash;
-    expect(UNO_RUNTIME_CAPABILITIES.version).toBe(2);
+    expect(UNO_RUNTIME_CAPABILITIES.version).toBe(3);
     expect(AVR_FEATURES_ANALYZER).toBe(10);
     const text = 'void setup(){ tone(8, 440); }\nvoid loop(){}\n';
     Object.assign(uno, { profileHash: v1 });

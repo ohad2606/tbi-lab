@@ -62,21 +62,21 @@ export const FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
  * PLAN-UNO stream C (Phase 3 slice 3): what the in-browser Uno runtime (stream A, packages/mcu)
  * can run, as bridge-capability names. The ONE place this list lives: stream A updates it when the
  * runtime gains a facility, and raises `version` so every Uno build is analysed again (the build
- * service folds it into the Uno profile hash). Today (v2, Phase 6 S1): digital GPIO in/out with
+ * service folds it into the Uno profile hash). Today (v3: + I2C as bus controller): digital GPIO in/out with
  * INPUT_PULLUP, millis/micros/delay, USART0 Serial, analogRead A0–A5 at the default 5 V reference,
  * analogWrite PWM (D3/5/6/9/10/11; on any other pin the core itself writes HIGH/LOW), tone/noTone
  * (the core's Timer2 handler), pulseIn/pulseInLong, the 1024-byte data EEPROM (EEPROM library and
  * avr-libc `eeprom_*`), and the external (INT0/INT1, attachInterrupt) and pin-change (PCINT0-2)
- * interrupts. Not yet: analogReference other than DEFAULT, any other interrupt handler (timers,
- * USART, SPI, TWI, ADC, analog comparator, EE_READY, SPM_READY, watchdog), direct timer
- * programming, Wire/SPI/SoftwareSerial/Servo/LiquidCrystal, sleep, watchdog.
+ * interrupts, and Wire as I2C controller at 100 kHz (v3). Not yet: analogReference other than DEFAULT, any other interrupt handler (timers,
+ * USART, SPI, ADC, analog comparator, EE_READY, SPM_READY, watchdog), direct timer
+ * programming, Wire as I2C target, SPI/SoftwareSerial/Servo/LiquidCrystal, sleep, watchdog.
  */
 export const UNO_RUNTIME_CAPABILITIES: {
   readonly version: number;
   readonly capabilities: readonly string[];
 } = {
-  version: 2,
-  capabilities: ['input-pullup', 'adc', 'pwm', 'tone', 'pulse-in', 'eeprom', 'interrupt'],
+  version: 3,
+  capabilities: ['input-pullup', 'adc', 'pwm', 'tone', 'pulse-in', 'eeprom', 'interrupt', 'i2c'],
 };
 
 /**
@@ -107,7 +107,13 @@ export const UNO_FIRMWARE_FACILITIES: readonly FirmwareFacility[] = [
   { id: 'adc_advanced', status: 'unsupported', refusedByBuild: true },
   { id: 'interrupt_peripheral', status: 'unsupported', refusedByBuild: true },
   { id: 'timer', status: 'unsupported', refusedByBuild: true },
-  { id: 'i2c', status: 'unsupported', refusedByBuild: true },
+  // Slice 5b (runtime v3): the TWI bridge (#261) and the I2C LCD (#283). Limited: the Uno is the bus
+  // controller only (Wire.begin() with no address; Wire.begin(address) and onReceive/onRequest stop
+  // the run as `twi_peripheral_role`), SCL 100 kHz (the core's default; a faster addressed START ends
+  // the run), the only modelled target is the write-only I2C LCD (no read-back), and START/STOP and
+  // the SDA/SCL edges take no bus time. Wire's own TWI handler is the facility itself (gated, not
+  // `interrupt_peripheral`).
+  { id: 'i2c', status: 'limited', refusedByBuild: false, requiresRuntime: 'i2c' },
   { id: 'spi', status: 'unsupported', refusedByBuild: true },
   { id: 'software_serial', status: 'unsupported', refusedByBuild: true },
   { id: 'watchdog', status: 'unsupported', refusedByBuild: true },

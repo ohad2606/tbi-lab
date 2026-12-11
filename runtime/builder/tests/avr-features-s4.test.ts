@@ -128,7 +128,6 @@ describe('every other vector stays refused (decided from the ELF, and from the s
     ['ADC', 21, 'adc_advanced'],
     ['EE_READY', 22, 'interrupt_peripheral'],
     ['ANALOG_COMP', 23, 'adc_advanced'],
-    ['TWI', 24, 'i2c'],
     ['SPM_READY', 25, 'interrupt_peripheral'],
   ])('ISR(%s_vect) / __vector_%i → %s', (name, n, id) => {
     const bySymbol = analyse([wrap('')], { symbols: [...CORE, `__vector_${n}`], caps: CAPS });
@@ -161,7 +160,6 @@ describe('every other vector stays refused (decided from the ELF, and from the s
       ['ISR(BADISR_vect) {}', 'interrupt_peripheral'],
       ['ISR(TIMER3_COMPA_vect) {}', 'interrupt_peripheral'],
       ['EMPTY_INTERRUPT(ADC_vect);', 'adc_advanced'],
-      ['ISR_ALIASOF(TWI_vect)', 'i2c'],
     ] as const)
       expect(analyse([`${code}\n${wrap('')}`], { caps: CAPS }).unsupported, code).toEqual([id]);
     for (const sym of ['__vector_default', '__vector_26'])
@@ -193,9 +191,33 @@ describe('every other vector stays refused (decided from the ELF, and from the s
   });
 });
 
+describe('I2C (runtime v3, C-S5b-7)', () => {
+  const wire = ['#include <Wire.h>\n' + wrap('Wire.begin();')];
+  const twiHandler = ['__vector_24', 'twi_init', 'twi_writeTo'];
+  it('Wire is granted as the i2c capability; its TWI handler is not interrupt_peripheral', () => {
+    const r = analyse(wire, { symbols: twiHandler, libraries: ['Wire'], caps: CAPS });
+    expect(r.unsupported).toEqual([]);
+    expect(r.requires).toEqual(['i2c']);
+  });
+  it('a TWI handler by name or symbol is the i2c facility: granted with the capability only', () => {
+    for (const r of [
+      analyse([wrap('')], { symbols: [...CORE, '__vector_24'], caps: CAPS }),
+      analyse([`ISR(TWI_vect) {}\n${wrap('')}`], { symbols: CORE, caps: CAPS }),
+    ]) {
+      expect(r.unsupported).toEqual([]);
+      expect(r.requires).toEqual(['i2c']);
+    }
+    const old = analyse([wrap('')], { symbols: [...CORE, '__vector_24'], caps: ['adc'] });
+    expect(old.unsupported).toEqual(['i2c']);
+  });
+  it('a runtime without the i2c capability still refuses it, handler included', () => {
+    const r = analyse(wire, { symbols: twiHandler, libraries: ['Wire'], caps: ['adc'] });
+    expect(r.unsupported).toEqual(['i2c']);
+  });
+});
+
 describe('facilities refused before slice 4 stay refused, never granted', () => {
   it.each([
-    ['#include <Wire.h>\n' + wrap('Wire.begin();'), [], ['Wire'], 'i2c'],
     ['#include <SPI.h>\n' + wrap('SPI.begin();'), [], ['SPI'], 'spi'],
     [wrap('TCCR1B = 1;'), [], [], 'timer'],
     [
@@ -217,7 +239,7 @@ describe('facilities refused before slice 4 stay refused, never granted', () => 
 
 describe('runtime capability list v2 and the cache key', () => {
   it('names the four new capabilities exactly; ESP32 gpio-irq is not reused', () => {
-    expect(UNO_RUNTIME_CAPABILITIES.version).toBe(2);
+    expect(UNO_RUNTIME_CAPABILITIES.version).toBe(3);
     expect(CAPS).toEqual(expect.arrayContaining(['tone', 'pulse-in', 'eeprom', 'interrupt']));
     expect(CAPS).not.toContain('gpio-irq');
     const gate = (id: string) => UNO_FIRMWARE_FACILITIES.find((f) => f.id === id)?.requiresRuntime;
