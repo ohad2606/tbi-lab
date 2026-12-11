@@ -5935,6 +5935,98 @@ select {
   padding: 0 0.75rem;
 }
 
+/* Phase 7 S3 part 2: the bench potentiometer slider. */
+.uno-pot {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+}
+.uno-pot-label {
+  display: block;
+  font-weight: 600;
+}
+.uno-pot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block: 0.4rem;
+}
+.uno-pot-end {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.uno-pot-input {
+  flex: 1 1 8rem;
+  min-inline-size: 8rem;
+  block-size: max(24px, 1.5rem);
+  margin: 0;
+  accent-color: var(--accent, currentColor);
+  appearance: none;
+  background: transparent;
+}
+/* WCAG 1.4.11: the unfilled native track is pale; draw it in --muted (#4b5563: 7.6:1 on white, 7.1:1 on
+   --panel-alt) and the thumb in --accent with a white rim (5.7:1 on white). */
+.uno-pot-input::-webkit-slider-runnable-track {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.uno-pot-input::-moz-range-track {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.uno-pot-input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block-start: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--accent);
+}
+.uno-pot-input::-moz-range-thumb {
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--accent);
+}
+.uno-pot-input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-halo);
+}
+.uno-pot-readout {
+  margin: 0.25rem 0;
+}
+@media (forced-colors: active) {
+  .uno-pot-input:focus-visible {
+    outline: 3px solid Highlight;
+  }
+  /* appearance: none + author fills vanish under forced colours: use system colours. */
+  /* One selector per rule: an unknown vendor pseudo-element drops the whole rule. */
+  .uno-pot-input::-webkit-slider-runnable-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .uno-pot-input::-moz-range-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .uno-pot-input::-webkit-slider-thumb {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Canvas;
+  }
+  .uno-pot-input::-moz-range-thumb {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Canvas;
+  }
+}
+
 /* Phase 7 S3 part 1: Uno program chooser and serial monitor (dev bench). */
 .uno-programs {
   border: 1px solid var(--border);

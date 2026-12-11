@@ -20,6 +20,8 @@ import type {
   UnoWorkerRequest,
 } from '@tbi-lab/mcu';
 import { EMPTY_SERIAL, SerialBuffer, baudText, type SerialSnapshot } from './serialBuffer.js';
+import { NO_INPUT_DROPPED, sameDropped, takeDropped, type InputDropped } from './serialDropped.js';
+import { positionPercent, type PotCircuit } from './potCircuit.js';
 import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
 export interface UnoWorkerLike {
@@ -43,6 +45,8 @@ export interface UnoView {
   readonly serial: SerialSnapshot;
   /** The rate the sketch configured ("9600"), or null while Serial is not begun. */
   readonly baud: string | null;
+  /** Typed bytes that did not reach the board in this run (cumulative); reset by Run. */
+  readonly inputDropped: InputDropped;
   /** Virtual seconds per wall second, one decimal; null before the first report. Below 1 = slow. */
   readonly speed: number | null;
 }
@@ -69,6 +73,7 @@ const INITIAL_VIEW: UnoView = {
   displays: [],
   serial: EMPTY_SERIAL,
   baud: null,
+  inputDropped: NO_INPUT_DROPPED,
   speed: null,
 };
 
@@ -86,6 +91,8 @@ export class UnoSimulation {
   private readonly serialBuffer = new SerialBuffer();
   private serialDirty = false;
   private serialTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The bench potentiometer of the current run (analog programs) and the last control revision. */
+  private pot: { id: string; revision: number; tenths: number; sent: number } | null = null;
 
   constructor(private readonly deps: UnoSimulationDeps) {}
 
@@ -116,6 +123,7 @@ export class UnoSimulation {
       view.displays === this.viewValue.displays &&
       view.serial === this.viewValue.serial &&
       view.baud === this.viewValue.baud &&
+      view.inputDropped === this.viewValue.inputDropped &&
       view.speed === this.viewValue.speed
     )
       return;
@@ -246,8 +254,10 @@ export class UnoSimulation {
     if (from !== this.worker) return;
     if (m.type === 'state') {
       this.clearTimer();
-      if (m.state === 'running') this.set({ status: 'running', fault: null });
-      else if (this.viewValue.status !== 'failed') {
+      if (m.state === 'running') {
+        this.set({ status: 'running', fault: null });
+        this.sendPot(); // a slider moved while the board was starting
+      } else if (this.viewValue.status !== 'failed') {
         if (this.serialDirty) this.flushSerial();
         this.set({ status: 'stopped', speed: null });
       }
@@ -260,6 +270,10 @@ export class UnoSimulation {
       if (this.viewValue.status === 'running') this.takeDisplays(m.displays);
     } else if (m.type === 'serial') {
       if (this.viewValue.status === 'running') this.takeSerial(m.bytes, m.baud);
+    } else if (m.type === 'serialInputDropped') {
+      // Kept after Stop too: the student may read it then. Same totals = no new view.
+      const d = takeDropped(m);
+      if (!sameDropped(d, this.viewValue.inputDropped)) this.set({ inputDropped: d });
     } else if (m.type === 'speed') {
       // One decimal: the notice must not flicker on every slice.
       const speed = Math.round(m.speed * 10) / 10;
@@ -275,7 +289,7 @@ export class UnoSimulation {
    * one the S1 board box runs alone. A document the circuit cannot be built from fails with
    * `circuit_<code>` (no_board is not reachable here: the document has a board).
    */
-  async run(doc?: ProjectDocument): Promise<void> {
+  async run(doc?: ProjectDocument, bench?: PotCircuit): Promise<void> {
     if (this.disposed || this.active) return;
     const epoch = ++this.epoch;
     this.clearDisplayThrottle();
@@ -289,10 +303,16 @@ export class UnoSimulation {
       displays: [],
       serial: EMPTY_SERIAL,
       baud: null,
+      inputDropped: NO_INPUT_DROPPED,
       speed: null,
     });
     let circuit: UnoCircuit | undefined;
-    if (doc && hasUnoBoard(doc)) {
+    this.pot = bench
+      ? { id: bench.potId, revision: bench.revision, tenths: bench.tenths, sent: bench.tenths }
+      : null;
+    if (bench)
+      circuit = bench.circuit; // the program's own bench circuit wins over the student's
+    else if (doc && hasUnoBoard(doc)) {
       const built = toUnoCircuit(doc);
       if (isUnoCircuitError(built)) return this.fail(`circuit_${built.error}`);
       circuit = built;
@@ -312,6 +332,30 @@ export class UnoSimulation {
       this.fail('worker_timeout');
     }, this.deps.startTimeoutMs ?? START_TIMEOUT_MS);
     worker.postMessage(circuit ? { type: 'start', hex, circuit } : { type: 'start', hex });
+  }
+
+  /**
+   * Analog programs: the bench potentiometer moved to `tenths` of a volt (0 to 50). Only a running board
+   * gets it; at other times the slider's value is simply used by the next Run. Never throws.
+   */
+  setPot(tenths: number): void {
+    if (!this.pot) return;
+    this.pot.tenths = tenths;
+    this.sendPot();
+  }
+
+  /** Sends the slider's value when the board runs and it differs from what the circuit holds. */
+  private sendPot(): void {
+    const p = this.pot;
+    if (!p || p.tenths === p.sent || this.viewValue.status !== 'running' || !this.worker) return;
+    p.sent = p.tenths;
+    p.revision += 1;
+    this.worker.postMessage({
+      type: 'control',
+      component: p.id,
+      control: { params: { position: positionPercent(p.tenths) } },
+      projectRevision: p.revision,
+    });
   }
 
   /** Stop always works: the view freezes at once, whatever the Worker is doing. */
