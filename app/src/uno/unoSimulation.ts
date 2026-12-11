@@ -71,9 +71,9 @@ export interface UnoSimulationDeps {
 }
 
 export const START_TIMEOUT_MS = 5000;
-/** Serial text reaches the view in batches, at most 20 a second (50 ms). */
 /** The solved circuit reaches the canvas at most 10 times a second (a PWM pad would solve far oftener). */
 export const SOLVED_INTERVAL_MS = 100;
+/** Serial text reaches the view in batches, at most 20 a second (50 ms). */
 export const SERIAL_INTERVAL_MS = 50;
 /** The Worker may post a display change every run slice; the view takes one per 100 ms (10 Hz). */
 export const DISPLAY_INTERVAL_MS = 100;
@@ -122,6 +122,11 @@ export class UnoSimulation {
 
   get active(): boolean {
     return this.viewValue.status === 'starting' || this.viewValue.status === 'running';
+  }
+
+  /** The current run solves the student's canvas circuit (so a first solve is still to come). */
+  get solvesCircuit(): boolean {
+    return this.circuitRun;
   }
 
   /** Test and diagnostics: is a Worker alive. */

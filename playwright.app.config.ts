@@ -50,6 +50,7 @@ export default defineConfig({
         '**/a11y-uno-dev.spec.ts',
         '**/uno-canvas.spec.ts',
         '**/uno-canvas-run.spec.ts',
+        '**/a11y-uno-lesson.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 860 } },
     },
@@ -66,7 +67,12 @@ export default defineConfig({
     {
       // Phase 7 S1: the Vite DEV server with VITE_UNO_DEV=1 (the Uno run exists only there).
       name: 'uno-dev',
-      testMatch: ['**/a11y-uno-dev.spec.ts', '**/uno-canvas.spec.ts', '**/uno-canvas-run.spec.ts'],
+      testMatch: [
+        '**/a11y-uno-dev.spec.ts',
+        '**/uno-canvas.spec.ts',
+        '**/uno-canvas-run.spec.ts',
+        '**/a11y-uno-lesson.spec.ts',
+      ],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1400, height: 860 },

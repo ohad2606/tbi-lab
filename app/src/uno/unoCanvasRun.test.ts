@@ -75,6 +75,20 @@ describe('UnoSimHost: the canvas sees the Uno run as an ordinary run', () => {
     expect(host.state.status).toBe('starting');
   });
 
+  it('a run with no canvas circuit is "running" at once, never stuck at "starting"', async () => {
+    const w = new FakeWorker();
+    const sim = new UnoSimulation({ createWorker: () => w, loadHex: async () => ':00000001FF' });
+    const host = new UnoSimHost(sim);
+    await sim.run(); // the bare board (and the bench's own pot / servo circuits take this path too)
+    expect(host.state.status).toBe('starting'); // the Worker has not said it runs yet
+    w.emit({ type: 'state', state: 'running', timeNs: 0 });
+    const s = host.state;
+    expect(s.status).toBe('running');
+    if (s.status === 'running') expect(s.outcome).toMatchObject({ ok: true, components: {} });
+    host.stop();
+    expect(host.state.status).toBe('stopped');
+  });
+
   it('the solved LED current drives outcome.components, at most 10 times a second', async () => {
     const { w, host, led } = await started();
     w.emit({ type: 'state', state: 'running', timeNs: 0 });

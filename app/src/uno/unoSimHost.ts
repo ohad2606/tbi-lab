@@ -17,11 +17,13 @@ import type { SimState, SimulationHost } from '../sim/controller.js';
 import { presetWarnings } from '../sim/ratings.js';
 import type { UnoSimulation, UnoSolved } from './unoSimulation.js';
 
+const NOTHING_SOLVED: UnoSolved = { components: {}, warnings: [], pads: [] };
+
 export class UnoSimHost implements SimulationHost {
   private readonly pressed = new Set<string>();
   private revision = 0;
   private solves = 0;
-  private cache: { solved: UnoSolved; pressed: string; state: SimState } | null = null;
+  private cache: { solved: UnoSolved | null; pressed: string; state: SimState } | null = null;
 
   constructor(readonly sim: UnoSimulation) {}
 
@@ -36,14 +38,18 @@ export class UnoSimHost implements SimulationHost {
       this.cache = null;
       return { status: 'stopped' };
     }
-    if (!v.solved) return { status: 'starting' };
+    // A canvas-circuit run waits for its first solve. A run with no circuit to show (the bare board, the
+    // bench's own pot or servo circuit before its first solve) is simply running: it never gets stuck
+    // at 'starting' (day1039 QA minor).
+    if (!v.solved && this.sim.solvesCircuit) return { status: 'starting' };
     const pressed = [...this.pressed];
     const key = pressed.join('\n');
     if (this.cache && this.cache.solved === v.solved && this.cache.pressed === key)
       return this.cache.state;
     this.solves++;
-    const outcome = this.outcomeOf(v.solved);
-    presetWarnings(outcome, [...v.solved.warnings]);
+    const solved = v.solved ?? NOTHING_SOLVED;
+    const outcome = this.outcomeOf(solved);
+    presetWarnings(outcome, [...solved.warnings]);
     const state: SimState = {
       status: 'running',
       outcome,
