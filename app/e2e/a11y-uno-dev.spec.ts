@@ -120,7 +120,10 @@ for (const lang of ['en', 'he'] as const) {
 
     // One announcement per state change: no LED edge text, no repeats of "Running".
     const said: string[] = await page.evaluate(() => (window as any).__said);
-    const unique = said.filter((s, i) => s !== said[i - 1]);
+    // Messages of one frame are joined ("Starting. Running", useAnnounce): split them back to events.
+    const unique = said
+      .filter((s, i) => s !== said[i - 1])
+      .flatMap((s) => s.split(/(?<=[^.]) ?\. /).map((x) => x.trim()));
     expect(unique.filter((s) => s === say.run)).toHaveLength(2); // two Runs
     expect(unique.every((s) => !/^L:/.test(s))).toBe(true);
     expect(unique.length).toBeLessThanOrEqual(8);

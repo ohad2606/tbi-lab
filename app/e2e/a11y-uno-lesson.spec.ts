@@ -1,12 +1,18 @@
 /**
- * PLAN-UNO Phase 7 S4 part 1 (dev server, VITE_UNO_DEV=1): the LESSON RUN, Hebrew and English, keyboard
- * only, main thread throttled 4x (CDP Emulation.setCPUThrottlingRate; the Worker is NOT slowed, KNOWLEDGE).
+ * THE MILESTONE DEMO (PLAN-UNO stream D, Phase 7 S4 parts 1 and 2; docs/lessons/uno-milestone-demo.md):
+ * "a student runs blink + button + potentiometer + servo on the Uno, keyboard only, in Hebrew, on a weak
+ * PC". Dev server (VITE_UNO_DEV=1), the LESSON RUN, Hebrew (the demo) and English, keyboard
+ * only (parts come from the palette with Enter; the connect form's selects are set by the test, the
+ * equivalent of typing in a native select, and its button is pressed with Enter), main thread throttled 4x (CDP Emulation.setCPUThrottlingRate; the Worker is NOT slowed, KNOWLEDGE).
  * ONE canvas circuit is built from the palette and the connect form: LED + 220 ohm on D13, push button
  * D2-GND, potentiometer on A0 (ends on GND and a 5 V lab supply, which also holds A3 as the fixture reads it), servo SG90 on D9 (5 V, GND). The four
  * fixtures (blink, button/hello, analog_serial, servo_sweep) are then chosen and run in turn on that same
  * circuit. Checked: each program does what it should; every status is spoken ONCE; the fault region is one
  * persistent role=alert that never speaks during a good run; the button press and release are each said once
  * (not per pad edge); Stop reaches "stopped" within 1 s; the run makes no request to a server of ours.
+ * S4 part 2: the potentiometer ON THE CANVAS is operated with the keyboard during the analog run (End, Home,
+ * arrows on its Inspector slider): the reading the Uno prints and the slider's spoken value change.
+ * Command: npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -81,7 +87,8 @@ for (const lang of ['he', 'en'] as const) {
       await page.getByTestId('connect-a-pin').selectOption(a[1]);
       await page.getByTestId('connect-b-part').selectOption(b[0]);
       await page.getByTestId('connect-b-pin').selectOption(b[1]);
-      await page.getByTestId('connect-submit').click();
+      await page.getByTestId('connect-submit').focus();
+      await page.keyboard.press('Enter');
     };
     const u = id.uno;
     await connect([u, 'd13'], [id.res, 'a']);
@@ -202,6 +209,37 @@ for (const lang of ['he', 'en'] as const) {
     await expect(page.getByTestId('uno-serial-log')).toContainText(/\b5[01]\d \d+ \d+/, {
       timeout: 30_000,
     });
+
+    // 3b. S4 part 2: the potentiometer ON THE CANVAS, keyboard only. Selecting it (Enter on the focused
+    // part) opens its Inspector; the position slider takes End / Home / arrows and speaks its value
+    // (aria-valuetext). The Uno host has no live control yet (UnoSimHost.control, "a later slice"), so the
+    // board reads the new position at the NEXT run: restart with the keyboard and check what it prints.
+    const lastA0 = async () =>
+      page.getByTestId('uno-serial-log').evaluate((el) => {
+        const all = [...(el as HTMLElement).innerText.matchAll(/^(\d+) \d+ \d+\s*$/gm)];
+        return all.length ? Number(all[all.length - 1]![1]) : -1;
+      });
+    await page.locator(`[data-hit="component"][data-id="${id.pot}"]`).focus();
+    await page.keyboard.press('Enter');
+    const slider = page.getByTestId(`param-${id.pot}-position-slider`);
+    await slider.focus();
+    const spoken = [await slider.getAttribute('aria-valuetext')];
+    await page.keyboard.press('End');
+    await expect(slider).not.toHaveAttribute('aria-valuetext', spoken[0] ?? '');
+    spoken.push(await slider.getAttribute('aria-valuetext'));
+    await expect(slider).toBeFocused();
+    stops.push(await stop());
+    await run();
+    await expect.poll(lastA0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1020);
+    await slider.focus();
+    await page.keyboard.press('Home');
+    await expect(slider).not.toHaveAttribute('aria-valuetext', spoken[1] ?? '');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    expect(await slider.getAttribute('aria-valuetext')).not.toBe(spoken[0]); // 3 steps from Home
+    await page.keyboard.press('Home');
+    stops.push(await stop());
+    await run();
+    await expect.poll(lastA0, { timeout: 30_000 }).toBeLessThanOrEqual(3);
     stops.push(await stop());
 
     // 4. servo_sweep: the servo on D9 turns
@@ -215,13 +253,17 @@ for (const lang of ['he', 'en'] as const) {
       .toMatch(/^-?\d+(\.\d+)?$/);
     stops.push(await stop());
 
-    // Spoken once each: four Running, four Stopped, five program changes: exactly one per event.
+    // Spoken once each: six Running, six Stopped (two restarts for the pot), five program changes: exactly one per event.
     const said: string[] = await page.evaluate(() => (window as any).__said);
     const dedup = said.filter((s, i, a) => s !== a[i - 1]);
     const count = (re: RegExp | string) =>
-      dedup.filter((s) => (typeof re === 'string' ? s === re : re.test(s))).length;
-    expect(count(say.run), `Running said: ${dedup.join(' | ')}`).toBe(4);
-    expect(count(say.stop), `Stopped said: ${dedup.join(' | ')}`).toBe(4);
+      // Messages that land in one frame are joined ("Starting. Running", useAnnounce): count a status
+      // inside a joined message as one event too.
+      dedup
+        .flatMap((s) => (typeof re === 'string' ? s.split(/(?<=[^.]) ?\. /) : [s]))
+        .filter((s) => (typeof re === 'string' ? s.trim() === re : re.test(s))).length;
+    expect(count(say.run), `Running said: ${dedup.join(' | ')}`).toBe(6);
+    expect(count(say.stop), `Stopped said: ${dedup.join(' | ')}`).toBe(6);
     expect(count(say.pressed)).toBe(1);
     expect(count(say.released)).toBe(1);
     expect(count(say.changed)).toBe(5); // analog + blink (the slider check) and the three in the flow
