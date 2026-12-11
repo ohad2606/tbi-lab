@@ -18,6 +18,16 @@ export const en = {
   'home.new.defaultName': 'Untitled project',
   'home.new.defaultNameN': 'Untitled project {n}',
   'home.new.create': 'Create project',
+  'board.picker.legend': 'Choose a board',
+  'board.picker.uno.desc': 'Runs here in your browser. This is the board used in the lessons.',
+  'board.picker.esp32.desc': 'Runs on our server. The first code build can take about a minute.',
+  'board.picker.uno.descAnon':
+    'Runs here in your browser. Without sign-in, only the ready-made examples run.',
+  'board.picker.esp32.descAnon':
+    'Runs on our server, so running it needs sign-in. You can still build the circuit and write code.',
+  'board.picker.none.name': 'No board: circuit only',
+  'board.picker.none.desc': 'Power supply, resistors, LEDs and meters. Runs in your browser.',
+  'board.created': 'Project created with {board}.',
   'home.recent.heading': 'Recent projects',
   'home.recent.empty': 'No projects yet. Create one to get started.',
   'home.recent.updated': 'Last changed {date}',

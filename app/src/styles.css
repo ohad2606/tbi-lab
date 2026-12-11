@@ -408,6 +408,76 @@ select {
   border-radius: 4px;
 }
 
+/* Board picker (Flow A): native radios; the whole card is the label. */
+.new-project .board-picker {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.board-picker legend {
+  padding: 0;
+  margin-block-end: 0.35rem;
+  font-weight: 600;
+}
+
+.new-project .board-option {
+  display: flex;
+  flex: none;
+  gap: 0.75rem;
+  align-items: flex-start;
+  min-block-size: 48px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.board-option:has(input:checked) {
+  padding: 11px;
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.board-option:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.new-project .board-option input {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 2px 0 0;
+  padding: 0;
+  flex: none;
+}
+
+.board-option-text {
+  display: grid;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+.board-option-name {
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .board-option {
+    border-color: CanvasText;
+  }
+  .board-option:has(input:checked),
+  .board-option:has(:focus-visible) {
+    border-color: Highlight;
+    outline-color: Highlight;
+  }
+}
+
 .project-list {
   list-style: none;
   padding: 0;
