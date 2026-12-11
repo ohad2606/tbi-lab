@@ -69,6 +69,7 @@ import {
   findExample,
   loadExampleDocument,
   withExampleVariant,
+  type Example,
   type ExampleProbe,
 } from '../examples/catalog.js';
 import type { LiveControl } from '@tbi-lab/engine';
@@ -307,7 +308,8 @@ export class AppStore {
   /** A project was opened: recover existing builds of its programs (never builds). */
   private lookupBuilds(doc: ProjectDocument): void {
     const builds = this.deps.builds;
-    if (!builds) return;
+    // The first lesson runs a repo fixture in the browser: it asks the build service for nothing.
+    if (!builds || this.openingLesson) return;
     for (const [boardId, program] of Object.entries(doc.programs))
       void builds.lookup(doc.projectId, boardId, program);
   }
@@ -946,8 +948,45 @@ export class AppStore {
     const document = example
       ? await loadExampleDocument(exampleId).catch(() => undefined)
       : undefined;
+    if (!example) {
+      this.set({ notice: { key: 'example.error' } });
+      return false;
+    }
+    return this.startFromDocument(document, exampleId, example.titleKey, example.probes, true);
+  }
+
+  /**
+   * Home "first lesson" card (spec section 6): the lesson document comes from the dev-only loader and opens through
+   * the same path as an example. One status line; a failure uses the example error notice.
+   */
+  private openingLesson = false;
+
+  async openLesson(
+    document: ProjectDocument | undefined,
+    lessonId: string,
+    titleKey: MessageKey,
+    openedKey: MessageKey,
+  ): Promise<boolean> {
+    this.openingLesson = true;
+    let ok: boolean;
+    try {
+      ok = await this.startFromDocument(document, lessonId, titleKey, [], false);
+    } finally {
+      this.openingLesson = false;
+    }
+    if (ok) this.set({ notice: { key: openedKey, tone: 'info' } });
+    return ok;
+  }
+
+  private async startFromDocument(
+    document: ProjectDocument | undefined,
+    exampleId: string,
+    titleKey: MessageKey,
+    probes: Example['probes'],
+    withVariant: boolean,
+  ): Promise<boolean> {
     const opened = document ? openDocument(document) : null;
-    if (!example || opened?.status !== 'ok') {
+    if (opened?.status !== 'ok') {
       this.set({ notice: { key: 'example.error' } });
       return false;
     }
@@ -955,13 +994,11 @@ export class AppStore {
     await this.autosave?.flush();
     let doc: ProjectDocument;
     try {
-      const title = translate(this.stateValue.locale, example.titleKey);
+      const title = translate(this.stateValue.locale, titleKey);
       const name = this.uniqueName(title, await this.libraryNames());
       // P1: a verified version in the other language comes with it (kept, not active).
-      const copy = await withExampleVariant(
-        exampleId,
-        copyAsNewProject(opened.doc, this.newIdentity(name)),
-      );
+      const fresh = copyAsNewProject(opened.doc, this.newIdentity(name));
+      const copy = withVariant ? await withExampleVariant(exampleId, fresh) : fresh;
       doc = this.layoutOnOpen(copy);
       await this.deps.storage!.add(doc);
     } catch (e) {
@@ -977,7 +1014,7 @@ export class AppStore {
       unreadable: null,
       selection: emptySelection(),
       notice: null,
-      suggestedProbes: { projectId: doc.projectId, exampleId, probes: example.probes },
+      suggestedProbes: { projectId: doc.projectId, exampleId, probes },
     });
     await this.refreshProjects().catch(() => undefined);
     return true;

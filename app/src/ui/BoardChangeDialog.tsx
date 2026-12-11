@@ -120,14 +120,27 @@ function BoardChangeDialog({
   const targetName = catalogText(locale, option.nameKey);
   const n = plan?.removed.length ?? 0;
   const removedKey = (option.type ? 'board.change.removed' : 'board.change.removed.none') as string;
+  // Part + pin -> old board pin. The part is named as the canvas names it: its type name and reference
+  // ("LED c3"); tokens (reference, pins) are LTR-isolated, the type name follows the page direction.
   const label = (r: RemovedWire) => {
     const o = r.other;
-    const pin = catalogText(locale, `pin.${r.oldPin}`);
-    if ('junction' in o) return `${o.junction} → ${pin}`;
+    const pin = <bdi dir="ltr">{catalogText(locale, `pin.${r.oldPin}`)}</bdi>;
+    if ('junction' in o)
+      return (
+        <>
+          <bdi dir="ltr">{o.junction}</bdi> → {pin}
+        </>
+      );
     const c = doc.components.find((x) => x.id === o.component);
     const def = c ? CATALOG[c.type as ComponentTypeId] : undefined;
     const term = def?.terminals.find((x) => x.id === o.terminal);
-    return `${o.component} ${term ? catalogText(locale, term.labelKey) : (o.terminal ?? '')} → ${pin}`;
+    const termText = term ? catalogText(locale, term.labelKey) : (o.terminal ?? '');
+    return (
+      <>
+        {def ? `${catalogText(locale, def.nameKey)} ` : ''}
+        <bdi dir="ltr">{`${o.component} ${termText}`}</bdi> → {pin}
+      </>
+    );
   };
   const confirm = () => {
     if (reason) return;
@@ -190,9 +203,7 @@ function BoardChangeDialog({
                 </p>
                 <ul class="board-change-list" data-testid="board-change-list">
                   {plan.removed.map((r) => (
-                    <li key={r.wireId}>
-                      <bdi dir="ltr">{label(r)}</bdi>
-                    </li>
+                    <li key={r.wireId}>{label(r)}</li>
                   ))}
                 </ul>
               </>
