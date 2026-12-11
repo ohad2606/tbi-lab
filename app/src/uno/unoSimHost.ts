@@ -131,6 +131,8 @@ export class UnoSimHost implements SimulationHost {
    * The canvas potentiometer's wiper (`params.position`, percent) reaches the running circuit through the
    * bench's own `control` message. Refused (false) for any other part or control, for a revision that is
    * not newer than the last one applied (the store's revision rule), and when no circuit run is going.
+   * `true` means accepted and queued, not yet applied: the solve runs in `flushControls` at the next
+   * animation frame, and a stop or a new run before that frame drops it (`dropPending`).
    */
   control(component: string, control: LiveControl, projectRevision: number): boolean {
     const position = control.params?.position;
