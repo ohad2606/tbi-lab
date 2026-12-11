@@ -334,6 +334,12 @@ const SEVERITY_ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2
 /** Run the debugger over a context. Deterministic and pure. */
 export function diagnose(ctx: EngineeringContext): Finding[] {
   const out: Omit<Finding, 'key'>[] = [];
+  // PLAN-UNO stream B: in a project whose board is not the classic ESP32 (the Uno), every finding
+  // that names MCU pins names the board and its pins as on the board (D7, A0), never GPIO<n>.
+  const boardType = ctx.circuit.components.find(
+    (c) => isBoardId(c.type) && c.type !== ESP32_DEVKITC_BOARD.id,
+  )?.type;
+  const projectBoard = boardType && isBoardId(boardType) ? boardDef(boardType) : null;
   const push = (
     id: DiagnosticId,
     f: Partial<Omit<Finding, 'key' | 'id' | 'family' | 'action' | 'limitations'>> & {
@@ -344,6 +350,15 @@ export function diagnose(ctx: EngineeringContext): Finding[] {
     extraLimits: LimitationId[] = [],
   ) => {
     const def: Definition = DIAGNOSTICS[id];
+    const pinFacts: Finding['facts'] =
+      projectBoard && f.pins?.length && f.facts?.pinNames === undefined
+        ? {
+            board: projectBoard.id,
+            pinNames: f.pins
+              .map((g) => projectBoard.pins.find((p) => p.mcuPin === g)?.label ?? String(g))
+              .join(', '),
+          }
+        : {};
     out.push({
       id,
       family: def.family,
@@ -357,7 +372,7 @@ export function diagnose(ctx: EngineeringContext): Finding[] {
       ...(def.action ? { action: def.action } : {}),
       limitations: [...new Set([...(def.limitations ?? []), ...extraLimits])],
       code: f.code,
-      facts: f.facts ?? {},
+      facts: { ...(f.facts ?? {}), ...pinFacts },
     });
   };
   const gpioOf = (terminals: readonly string[] | undefined) =>

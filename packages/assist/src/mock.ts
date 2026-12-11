@@ -59,7 +59,9 @@ export function templateKey(f: Finding, has: (key: string) => boolean): string {
   // PLAN-UNO stream B: a board other than the ESP32 has its own board-neutral wording.
   if (typeof f.facts.board === 'string' && has(`${own}.board`)) return `${own}.board`;
   if (has(own)) return own;
-  return `assist.mock.family.${f.family}${f.certainty === 'indeterminate' ? '.indeterminate' : ''}`;
+  const family = `assist.mock.family.${f.family}${f.certainty === 'indeterminate' ? '.indeterminate' : ''}`;
+  if (typeof f.facts.board === 'string' && has(`${family}.board`)) return `${family}.board`;
+  return family;
 }
 
 export class MockProvider implements AssistProvider {

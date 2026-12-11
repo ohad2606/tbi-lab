@@ -564,9 +564,78 @@ function pinViews({
   }));
 }
 
+/** The text of an MCU control row: the ESP32's GPIO (unchanged), another board's pin label. */
+export function logicMcuControlText(
+  t: (key: MessageKey, params?: Record<string, string>) => string,
+  r: LogicControlRow,
+): string {
+  const pin = isolateLtr(datasheetPinName(r.pin));
+  const board = otherBoard(r.board);
+  return board
+    ? t('logic.controls.mcu.board', { pin, gpio: isolateLtr(padName(board, r.gpio)) })
+    : t('logic.controls.mcu', { pin, gpio: isolateLtr(`GPIO${r.gpio}`) });
+}
+
+/** One control row of the logic panel: an MCU pin (`mcu`) or a switch / button on an input's net. */
+export type LogicControlRow = {
+  pin: string;
+  kind: 'mcu' | 'toggle' | 'momentary';
+  id: string;
+  gpio: number;
+  /** PLAN-UNO stream B: a board other than the ESP32 names the pin as on the board (D2, A0). */
+  board?: string;
+};
+
+/** The control rows for a logic part's inputs (pure; the panel renders them). */
+export function logicControlRows(
+  doc: ProjectDocument,
+  component: ComponentInstance,
+  inputs: string[],
+): LogicControlRow[] {
+  const seen = new Set<string>();
+  const rows = inputs.flatMap((pin): LogicControlRow[] => {
+    const net = doc.connections.find(
+      (c) => c.component === component.id && c.terminal === pin,
+    )?.net;
+    if (!net) return [];
+    const on = doc.connections.filter((c) => c.net === net && c.component !== component.id);
+    // An input tied to a supply rail or GND cannot be changed by a switch on that rail (the
+    // switch changes another net): no control is offered for it (review round 2).
+    const railed =
+      doc.nets.find((n) => n.id === net)?.role === 'ground' ||
+      on.some(
+        (c) => doc.components.find((x) => x.id === c.component)?.type === 'instrument.lab_psu',
+      );
+    if (railed) return [];
+    return on.flatMap((c): LogicControlRow[] => {
+      // One control per part, under the first input it reaches.
+      // (A board appears once per GPIO: its pins are separate sources.)
+      const other = doc.components.find((x) => x.id === c.component);
+      const key =
+        /^gpio\d+$/.test(c.terminal) || (other && otherBoard(other.type))
+          ? `${c.component}.${c.terminal}`
+          : c.component;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      if (!other) return [];
+      if (other.type === 'board.esp32_devkitc_wroom32' && /^gpio\d+$/.test(c.terminal))
+        return [{ pin, kind: 'mcu', id: other.id, gpio: Number(c.terminal.slice(4)) }];
+      // PLAN-UNO stream B: a pin of another board (the Uno's d2 / a0 terminals).
+      const board = otherBoard(other.type);
+      const boardPin = board?.pins.find((p) => p.terminal === c.terminal);
+      if (board && boardPin)
+        return [{ pin, kind: 'mcu', id: other.id, gpio: boardPin.mcuPin, board: board.id }];
+      const kind = controlKind(other.type);
+      return kind ? [{ pin, kind, id: other.id, gpio: -1 }] : [];
+    });
+  });
+  return rows;
+}
+
 /**
  * The inputs the user can operate from the panel: a toggle switch or push button on an input's
- * net (the same actions as clicking the part in a view), and the ESP32 GPIOs that drive an input.
+ * net (the same actions as clicking the part in a view), and the board pins (ESP32 GPIOs, the Uno's
+ * D2 / A0) that drive an input.
  */
 function InputControls({
   doc,
@@ -585,36 +654,7 @@ function InputControls({
 }) {
   const t = useT();
   const store = useStore();
-  type Row = { pin: string; kind: 'mcu' | 'toggle' | 'momentary'; id: string; gpio: number };
-  const seen = new Set<string>();
-  const rows = inputs.flatMap((pin): Row[] => {
-    const net = doc.connections.find(
-      (c) => c.component === component.id && c.terminal === pin,
-    )?.net;
-    if (!net) return [];
-    const on = doc.connections.filter((c) => c.net === net && c.component !== component.id);
-    // An input tied to a supply rail or GND cannot be changed by a switch on that rail (the
-    // switch changes another net): no control is offered for it (review round 2).
-    const railed =
-      doc.nets.find((n) => n.id === net)?.role === 'ground' ||
-      on.some(
-        (c) => doc.components.find((x) => x.id === c.component)?.type === 'instrument.lab_psu',
-      );
-    if (railed) return [];
-    return on.flatMap((c): Row[] => {
-      // One control per part, under the first input it reaches.
-      // (A board appears once per GPIO: its pins are separate sources.)
-      const key = /^gpio\d+$/.test(c.terminal) ? `${c.component}.${c.terminal}` : c.component;
-      if (seen.has(key)) return [];
-      seen.add(key);
-      const other = doc.components.find((x) => x.id === c.component);
-      if (!other) return [];
-      if (other.type === 'board.esp32_devkitc_wroom32' && /^gpio\d+$/.test(c.terminal))
-        return [{ pin, kind: 'mcu', id: other.id, gpio: Number(c.terminal.slice(4)) }];
-      const kind = controlKind(other.type);
-      return kind ? [{ pin, kind, id: other.id, gpio: -1 }] : [];
-    });
-  });
+  const rows = logicControlRows(doc, component, inputs);
   if (!rows.length) return null;
   return (
     <div class="logic-controls" data-testid="logic-controls">
@@ -624,8 +664,8 @@ function InputControls({
           const pinText = isolateLtr(datasheetPinName(r.pin));
           if (r.kind === 'mcu')
             return (
-              <li key={`${r.pin}-${r.id}`} data-testid={`logic-mcu-${r.pin}`}>
-                {t('logic.controls.mcu', { pin: pinText, gpio: isolateLtr(`GPIO${r.gpio}`) })}
+              <li key={`${r.pin}-${r.id}-${r.gpio}`} data-testid={`logic-mcu-${r.pin}`}>
+                {logicMcuControlText(t, r)}
               </li>
             );
           const c = doc.components.find((x) => x.id === r.id)!;

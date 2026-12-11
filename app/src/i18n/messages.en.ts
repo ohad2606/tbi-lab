@@ -421,6 +421,7 @@ export const en = {
   'logic.controls.toggleOpen': '{id} on {pin}: open (click to close)',
   'logic.controls.toggleClosed': '{id} on {pin}: closed (click to open)',
   'logic.controls.mcu': '{pin}: driven by the ESP32 ({gpio}) from the firmware.',
+  'logic.controls.mcu.board': '{pin}: driven by board pin {gpio} from the program.',
   'logic.controls.heading': 'Operate the inputs',
   'logic.why.idle': 'Run the simulation to see this pin’s level and voltage.',
   'logic.why.waiting': 'Waiting for the first operating point.',
@@ -2471,6 +2472,7 @@ export const en = {
   'assist.family.current_limit': 'Current too high',
   'assist.family.rating': 'Outside the part’s rating',
   'assist.family.gpio_drive': 'ESP32 pad overloaded',
+  'assist.family.gpio_drive.board': 'Board pin overloaded',
   'assist.family.i2c': 'I2C',
   'assist.family.logic': 'Logic part',
   'assist.family.capability': 'Not supported by the simulator',
@@ -2543,6 +2545,7 @@ export const en = {
   'assist.evidence.rating': 'Rating check',
   'assist.evidence.result': 'Solved result',
   'assist.evidence.pin': 'ESP32 pad result',
+  'assist.evidence.pin.board': 'Board pin result',
   'assist.evidence.net': 'Net voltage',
   'assist.evidence.build': 'Build',
   'assist.evidence.code': 'Code excerpt',
@@ -2565,6 +2568,8 @@ export const en = {
     'While the program ran, it read {pins} at a moment when the input had no defined level, so the run stopped there instead of inventing a value.',
   'assist.mock.gpio.sensor_level_undefined':
     'The sensor’s signal would put {pins} between the ESP32’s LOW and HIGH thresholds, where the chip guarantees no reading, so the run stopped.',
+  'assist.mock.gpio.sensor_level_undefined.board':
+    'The sensor’s signal would put pin {pins} between the board’s LOW and HIGH thresholds, where the microcontroller guarantees no reading, so the run stopped.',
   'assist.mock.current.led_overcurrent':
     'The electrical result puts more current through {components} than its datasheet maximum of {limit}. A real LED driven like this overheats and fails; the usual cause is a missing or too small series resistor.',
   'assist.mock.current.part_overcurrent':
@@ -2589,6 +2594,8 @@ export const en = {
   'assist.mock.family.rating': 'A part operates outside its datasheet rating ({components}).',
   'assist.mock.family.gpio_drive':
     'An ESP32 pad is driven outside what the datasheet allows ({pins}).',
+  'assist.mock.family.gpio_drive.board':
+    'A board pin is driven outside what the datasheet allows ({pins}).',
   'assist.mock.family.i2c':
     'An I2C operation is outside what the simulated part supports ({components}).',
   'assist.mock.family.logic':
