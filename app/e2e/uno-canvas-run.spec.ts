@@ -85,6 +85,13 @@ for (const lang of ['en', 'he'] as const) {
       // One part at a time: the next Enter must not land while this one is still being placed.
       await expect(page.locator(`[data-hit="component"][data-type="${type}"]`)).toHaveCount(1);
     }
+    // UNO-REL: placing from the palette never connects a part by itself (placeSpot.ts); before,
+    // the button's lead could land on the LED cathode, tying D2 to GND. Nothing touches yet.
+    await waitForStoredProject(
+      page,
+      (d) => d.components.length >= 4 && d.connections.length === 0,
+      'parts placed, nothing connected',
+    );
     const idOf = async (type: string) =>
       (await page.locator(`[data-hit="component"][data-type="${type}"]`).getAttribute('data-id'))!;
     const uno = await idOf('board.arduino_uno_r3');
@@ -106,11 +113,23 @@ for (const lang of ['en', 'he'] as const) {
     await connect([led, 'cathode'], [uno, 'gnd']);
     await connect([uno, 'd2'], [sw, 'a']);
     await connect([sw, 'b'], [uno, 'gnd']);
-    await waitForStoredProject(
+    // Exactly the circuit of the lesson: D2 shares its net only with the button (no short to GND).
+    const netOf = (
+      d: { connections: { component: string; terminal: string; net: string }[] },
+      part: string,
+      pin: string,
+    ) => d.connections.find((c) => c.component === part && c.terminal === pin)?.net;
+    const wired = await waitForStoredProject(
       page,
-      (d) => d.connections.filter((c) => c.component === uno).length >= 3,
+      (d) => netOf(d, sw, 'b') !== undefined && netOf(d, sw, 'b') === netOf(d, uno, 'gnd'),
       'Uno wired',
     );
+    expect(
+      wired.connections
+        .filter((c) => c.net === netOf(wired, uno, 'd2'))
+        .map((c) => `${c.component}.${c.terminal}`)
+        .sort(),
+    ).toEqual([`${sw}.a`, `${uno}.d2`].sort());
 
     // Open the bench by keyboard, run blink.
     await page.getByTestId('uno-dev-open').focus();
@@ -139,6 +158,9 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('uno-status')).toHaveText(say.run, { timeout: 15_000 });
     await expect(lit(page)).toHaveCount(0); // button released: LED off
+    // The sketch read D2 high at start: nothing pressed before the key goes down.
+    await expect(page.getByTestId('uno-serial')).toContainText('ready', { timeout: 5000 });
+    await expect(page.getByTestId('uno-serial')).not.toContainText('pressed');
     const button = page.locator(`[data-hit="component"][data-id="${sw}"]`);
     await button.focus();
     await page.keyboard.down('Space');
@@ -146,23 +168,9 @@ for (const lang of ['en', 'he'] as const) {
     await expect(button).toHaveAttribute('data-pressed', 'true');
     await expect(page.getByTestId('uno-serial')).toContainText('pressed', { timeout: 5000 });
     await page.keyboard.up('Space');
-    // KNOWN ISSUE (BACKLOG UNO-REL, stream A): about 1 run in 10 the release does not reach the
-    // sketch in the browser Worker (main thread sends it; a Node repro with UnoWorkerSession shows
-    // 0/40 losses). Until tbi-avr-dev fixes it, a lost release is recorded, not failed, so the
-    // required Chromium check stays deterministic. Remove this branch with the fix.
-    const released = await expect(lit(page))
-      .toHaveCount(0, { timeout: 5000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    if (released) {
-      await expect(page.getByTestId('uno-serial')).toContainText('released', { timeout: 5000 });
-    } else {
-      test
-        .info()
-        .annotations.push({ type: 'known-issue', description: 'UNO-REL: button release lost' });
-    }
+    await expect(button).toHaveAttribute('data-pressed', 'false');
+    await expect(lit(page)).toHaveCount(0, { timeout: 5000 });
+    await expect(page.getByTestId('uno-serial')).toContainText('released', { timeout: 5000 });
 
     await page.getByTestId('uno-stop').focus();
     await page.keyboard.press('Enter');
