@@ -5,7 +5,14 @@
  * state change once (never per LED edge); the LED has a text alternative; targets are >= 24 px; no
  * horizontal scroll at 320 CSS px; the bench makes no request to a server of ours.
  */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+  'utf8',
+);
 
 const T = {
   en: {
@@ -297,5 +304,118 @@ for (const lang of ['en', 'he'] as const) {
       expect(box!.width).toBeGreaterThanOrEqual(24);
       expect(box!.height).toBeGreaterThanOrEqual(24);
     }
+  });
+}
+
+// Phase 7 S3 part 2: potentiometer slider on A0 with analog_serial, keyboard only, EN and HE.
+const P = {
+  en: { valuetext: (v: string) => `${v} volts`, label: /Potentiometer on .?A0/ },
+  he: { valuetext: (v: string) => `${v} וולט`, label: /פוטנציומטר על .?A0/ },
+} as const;
+for (const lang of ['en', 'he'] as const) {
+  test(`Potentiometer slider moves what the Uno reads, keyboard only, ${lang}`, async ({
+    page,
+  }) => {
+    const say = P[lang];
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('uno-dev-heading')).toBeFocused();
+    // The slider is hidden for programs that read no analog pin.
+    await expect(page.getByTestId('uno-pot')).toHaveCount(0);
+    await page.getByTestId('uno-program-analog_serial').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-program-analog_serial')).toBeChecked();
+    const pot = page.getByTestId('uno-pot');
+    await expect(pot).toBeVisible();
+    await expect(pot).toHaveAccessibleName(say.label);
+    await expect(pot).toHaveAttribute('aria-valuetext', say.valuetext('2.5'));
+    await expect(page.getByTestId('uno-pot-readout')).toContainText('512');
+
+    // The value never reaches a live region while it is moved.
+    await page.evaluate(() => {
+      (window as any).__said = [];
+      new MutationObserver(() => {
+        for (const el of document.querySelectorAll('[aria-live], [role=status], [role=alert]')) {
+          if (el.closest('[data-testid=uno-pot-box]')) (window as any).__said.push('POT-LIVE');
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+
+    await tabTo(page, 'uno-run');
+    await page.keyboard.press('Enter');
+    const log = page.getByTestId('uno-serial-log');
+    /** The newest complete "<A0> <A3> <us>" line in the monitor. */
+    const lastA0 = async () => {
+      const text = (await log.innerText()).trim().split('\n');
+      for (let i = text.length - 2; i >= 0; i--) {
+        const m = /^(\d+) (\d+) \d+$/.exec(text[i]!.trim());
+        if (m) return { a0: Number(m[1]), a3: Number(m[2]) };
+      }
+      return null;
+    };
+    await expect.poll(lastA0, { timeout: 15_000 }).not.toBeNull();
+    expect(Math.abs((await lastA0())!.a0 - 512)).toBeLessThanOrEqual(1);
+    expect((await lastA0())!.a3).toBe(1023);
+
+    // Keyboard: Home, End, arrows and Page keys. Focus returns to the slider by Shift+Tab path.
+    await pot.focus();
+    await expect(pot).toBeFocused();
+    const outline = await pot.evaluate((el) => getComputedStyle(el).outlineWidth);
+    expect(parseFloat(outline)).toBeGreaterThanOrEqual(2);
+    const reads = async (volts: string, count: number) => {
+      await expect(pot).toHaveAttribute('aria-valuetext', say.valuetext(volts));
+      await expect
+        .poll(async () => Math.abs(((await lastA0())?.a0 ?? -99) - count), { timeout: 5_000 })
+        .toBeLessThanOrEqual(1);
+    };
+    await page.keyboard.press('Home');
+    await reads('0.0', 0);
+    await page.keyboard.press('End');
+    await reads('5.0', 1023);
+    await page.keyboard.press('ArrowLeft'); // one step down: 4.9 V
+    await reads('4.9', 1003);
+    await page.keyboard.press('PageDown'); // 0.5 V
+    await reads('4.4', 900);
+    await page.keyboard.press('PageUp');
+    await reads('4.9', 1003);
+    for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowLeft');
+    await reads('2.5', 512);
+    expect(await page.evaluate(() => (window as any).__said)).toEqual([]);
+
+    // Size and reflow: 24 CSS px tall, no horizontal scroll at 320 px.
+    const box = await pot.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const overflow = await page
+      .getByTestId('uno-dev')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const lang of ['en', 'he'] as const) {
+  test(`axe finds no violation on the Uno bench with the pot slider, ${lang}`, async ({ page }) => {
+    await page.goto('/');
+    if (lang === 'he') await page.getByTestId('language-select').selectOption('he');
+    await tabTo(page, 'uno-dev-open');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('uno-program-analog_serial').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-pot')).toBeVisible();
+    await page.evaluate(axeSource);
+    const found = await page.evaluate(async () => {
+      const r = await (window as any).axe.run(document.querySelector('[data-testid=uno-dev]'), {
+        runOnly: {
+          type: 'tag',
+          values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+        },
+      });
+      return r.violations.flatMap((v: any) =>
+        v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')}`),
+      );
+    });
+    expect(found).toEqual([]);
   });
 }

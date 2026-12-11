@@ -1345,6 +1345,16 @@ export const he: Record<MessageKey, string> = {
   'uno.program.changed': 'התוכנית הוחלפה ל{name}.',
   'uno.program.name.blink': 'הבהוב',
   'uno.program.name.hello': 'שלום טורי',
+  'uno.program.analog_serial':
+    'קריאת פוטנציומטר: מדפיסה את המספרים שנקראים ב-A0 וב-A3 (0 עד 1023) ואת הזמן, כמה פעמים בשנייה. הזיזו את המחוון כדי לשנות את A0.',
+  'uno.program.name.analog_serial': 'קריאת פוטנציומטר',
+  'uno.pot.label': 'פוטנציומטר על {pin}',
+  'uno.pot.end': '{value} וולט',
+  'uno.pot.valuetext': '{volts} וולט',
+  'uno.pot.readout': 'המתח על {pin}: {volts}.',
+  'uno.pot.count': 'הלוח אמור לקרוא בערך {count} מתוך 1023.',
+  'uno.pot.hint':
+    'מקשי החצים מזיזים ב-{small}, ו-{pageUp} ו-{pageDown} ב-{large}. הפין {pin} מחובר ל-5 וולט וקורא תמיד {count}.',
   'uno.serial.heading': 'צג טורי',
   'uno.serial.baud': 'מהירות: {baud} באוד',
   'uno.serial.baudNone': 'התוכנית עדיין לא הפעילה את Serial.',

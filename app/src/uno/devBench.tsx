@@ -16,9 +16,17 @@ import { useAppState, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
-import { UNO_PROGRAMS, isProgramId, loadProgramHex, type UnoProgramId } from './devHex.js';
+import {
+  UNO_PROGRAMS,
+  isProgramId,
+  loadProgramHex,
+  usesAnalog,
+  type UnoProgramId,
+} from './devHex.js';
 import { UnoSerialMonitor } from './serialMonitor.js';
 import { UnoLcd } from './lcd.js';
+import { buildPotCircuit } from './potCircuit.js';
+import { UnoPotView } from './potSlider.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
 
@@ -49,6 +57,8 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
   const [program, setProgram] = useState<UnoProgramId>('blink');
   const programRef = useRef(program);
   programRef.current = program;
+  // The bench potentiometer (analog programs): 25 tenths = 2.5 V, the middle of the track.
+  const [pot, setPot] = useState(25);
   const sim = useMemo(
     () =>
       new UnoSimulation({
@@ -133,13 +143,29 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </fieldset>
+      {usesAnalog(program) && (
+        <UnoPotView
+          t={t}
+          tenths={pot}
+          onChange={(v) => {
+            setPot(v);
+            sim.setPot(v);
+          }}
+        />
+      )}
       <div class="sim-controls uno-controls" role="group" aria-label={t('uno.controls')}>
         <button
           type="button"
           class="button uno-btn"
           data-testid="uno-run"
           aria-disabled={active ? 'true' : undefined}
-          onClick={press(active, () => void sim.run(doc ?? undefined))}
+          onClick={press(
+            active,
+            () =>
+              void (usesAnalog(program)
+                ? sim.run(undefined, buildPotCircuit(pot))
+                : sim.run(doc ?? undefined)),
+          )}
         >
           {t('sim.run')}
         </button>
