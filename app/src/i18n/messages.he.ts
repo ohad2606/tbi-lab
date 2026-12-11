@@ -1107,7 +1107,7 @@ export const he: Record<MessageKey, string> = {
   'schematic.note': 'נוצרה מהמעגל. העריכה נעשית בתצוגת המעגל.',
   'view3d.aria': 'תצוגת תלת־ממד של {name}',
   'view3d.parts': 'רכיבים בתצוגה: {list}',
-  'view3d.partsGroup': '{count} × {name}',
+  'view3d.partsGroup': '{name} ({count} יחידות)',
   'view3d.partsMore': 'ועוד {count} סוגי רכיבים',
   'view3d.controls': 'פקדי תצוגת התלת־ממד',
   'version.aria': 'גרסת בנייה {version}: הצגת פרטים',

@@ -1131,7 +1131,7 @@ export const en = {
   'schematic.note': 'Generated from the circuit. Edit in the Circuit view.',
   'view3d.aria': '3D view of {name}',
   'view3d.parts': 'Parts shown: {list}',
-  'view3d.partsGroup': '{name} × {count}',
+  'view3d.partsGroup': '{name} ({count} pieces)',
   'view3d.partsMore': 'and {count} more kinds of parts',
   'view3d.controls': '3D view controls',
   'version.aria': 'Build {version}: show details',
