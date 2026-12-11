@@ -1162,6 +1162,11 @@ export class AppStore {
     void this.deps.simulation.run(doc);
   }
 
+  /** Dev flag (Uno bench): the bench's host takes runs of a project with an Uno board; null detaches. */
+  attachUno(host: SimulationHost | null): void {
+    this.deps.simulation?.attachUno?.(host);
+  }
+
   /** Stop: discard runtime state only. */
   stop(): void {
     this.deps.simulation?.stop();

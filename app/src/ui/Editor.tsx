@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentTypeId } from '@tbi-lab/domain';
+import { UnoDevLauncher } from '../uno/launcher.js';
 import { Canvas, type CanvasApi } from './Canvas.js';
 import { useAppState, useStore, useT } from './context.js';
 import { onCodeViewRequest, programBoardOf } from './buildAction.js';
@@ -269,6 +270,7 @@ export function Editor() {
             onSegmentPick={setSegmentPick}
             onReveal={(at) => canvasApi.current?.reveal(at)}
           />
+          <UnoDevLauncher />
           <ConnectionsPanel />
           <WiresList severalOn={severalOn} onSelect={() => canvasApi.current?.clearStatus()} />
           <JunctionsList

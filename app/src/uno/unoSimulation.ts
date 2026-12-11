@@ -32,6 +32,12 @@ export interface UnoWorkerLike {
   onerror: ((event: { preventDefault?: () => void }) => void) | null;
 }
 
+/** The student's circuit as the engine solved it (circuit runs only); what the canvas parts show. */
+export type UnoSolved = Pick<
+  Extract<UnoWorkerMessage, { type: 'solved' }>,
+  'components' | 'warnings' | 'pads'
+>;
+
 export type UnoStatus = 'stopped' | 'starting' | 'running' | 'failed';
 
 export interface UnoView {
@@ -52,6 +58,8 @@ export interface UnoView {
   readonly servoDeg: number | null;
   /** Virtual seconds per wall second, one decimal; null before the first report. Below 1 = slow. */
   readonly speed: number | null;
+  /** Latest solved circuit (at most ~10 updates a second); null for the bare board and when not running. */
+  readonly solved: UnoSolved | null;
 }
 
 export interface UnoSimulationDeps {
@@ -64,6 +72,8 @@ export interface UnoSimulationDeps {
 
 export const START_TIMEOUT_MS = 5000;
 /** Serial text reaches the view in batches, at most 20 a second (50 ms). */
+/** The solved circuit reaches the canvas at most 10 times a second (a PWM pad would solve far oftener). */
+export const SOLVED_INTERVAL_MS = 100;
 export const SERIAL_INTERVAL_MS = 50;
 /** The Worker may post a display change every run slice; the view takes one per 100 ms (10 Hz). */
 export const DISPLAY_INTERVAL_MS = 100;
@@ -79,6 +89,7 @@ const INITIAL_VIEW: UnoView = {
   inputDropped: NO_INPUT_DROPPED,
   servoDeg: null,
   speed: null,
+  solved: null,
 };
 
 export class UnoSimulation {
@@ -97,6 +108,11 @@ export class UnoSimulation {
   private serialTimer: ReturnType<typeof setTimeout> | null = null;
   /** The bench potentiometer of the current run (analog programs) and the last control revision. */
   private pot: { id: string; revision: number; tenths: number; sent: number } | null = null;
+  private solvedAt = Number.NEGATIVE_INFINITY;
+  private solvedPending: UnoSolved | null = null;
+  private solvedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The current run solves the student's circuit (so button input is meaningful). */
+  private circuitRun = false;
 
   constructor(private readonly deps: UnoSimulationDeps) {}
 
@@ -129,7 +145,8 @@ export class UnoSimulation {
       view.baud === this.viewValue.baud &&
       view.inputDropped === this.viewValue.inputDropped &&
       view.servoDeg === this.viewValue.servoDeg &&
-      view.speed === this.viewValue.speed
+      view.speed === this.viewValue.speed &&
+      view.solved === this.viewValue.solved
     )
       return;
     this.viewValue = view;
@@ -167,6 +184,49 @@ export class UnoSimulation {
         this.set({ displays: p });
       }
     }, wait);
+  }
+
+  private clearSolvedThrottle(): void {
+    if (this.solvedTimer !== null) clearTimeout(this.solvedTimer);
+    this.solvedTimer = null;
+    this.solvedPending = null;
+  }
+
+  /** Leading edge at once, then the LAST solve of each 100 ms window (the canvas is never stale). */
+  private takeSolved(solved: UnoSolved): void {
+    const wait = this.solvedAt + SOLVED_INTERVAL_MS - Date.now();
+    if (wait <= 0) {
+      this.clearSolvedThrottle();
+      this.solvedAt = Date.now();
+      this.set({ solved });
+      return;
+    }
+    this.solvedPending = solved;
+    if (this.solvedTimer !== null) return;
+    this.solvedTimer = setTimeout(() => {
+      this.solvedTimer = null;
+      const p = this.solvedPending;
+      this.solvedPending = null;
+      if (p && this.viewValue.status === 'running') {
+        this.solvedAt = Date.now();
+        this.set({ solved: p });
+      }
+    }, wait);
+  }
+
+  /**
+   * A push button of the circuit is pressed or released (transient input, never saved). False when
+   * no circuit run is going: nothing is queued for later.
+   */
+  momentary(component: string, pressed: boolean): boolean {
+    if (this.viewValue.status !== 'running' || !this.worker || !this.circuitRun) return false;
+    this.worker.postMessage({ type: 'momentary', component, pressed });
+    return true;
+  }
+
+  /** Tell subscribers that something outside the view changed (the host's held buttons). */
+  touch(): void {
+    for (const l of this.listeners) l();
   }
 
   /** Bytes go into the ring at once; the view takes one snapshot per 50 ms (leading and trailing). */
@@ -223,6 +283,7 @@ export class UnoSimulation {
   private killWorker(): void {
     this.clearSerialThrottle();
     this.clearDisplayThrottle();
+    this.clearSolvedThrottle();
     this.clearTimer();
     const w = this.worker;
     this.worker = null;
@@ -236,9 +297,10 @@ export class UnoSimulation {
   private fail(code: string): void {
     this.epoch++;
     this.clearDisplayThrottle();
+    this.clearSolvedThrottle();
     if (this.serialDirty) this.flushSerial(); // what the sketch printed before the fault stays readable
     this.clearSerialThrottle();
-    this.set({ status: 'failed', ledOn: false, fault: code, servoDeg: null });
+    this.set({ status: 'failed', ledOn: false, fault: code, servoDeg: null, solved: null });
   }
 
   private ensureWorker(): UnoWorkerLike {
@@ -264,12 +326,17 @@ export class UnoSimulation {
         this.sendPot(); // a slider moved while the board was starting
       } else if (this.viewValue.status !== 'failed') {
         if (this.serialDirty) this.flushSerial();
-        this.set({ status: 'stopped', speed: null, servoDeg: null });
+        this.clearSolvedThrottle();
+        this.set({ status: 'stopped', speed: null, servoDeg: null, solved: null });
       }
     } else if (m.type === 'pad') {
       // Only while running: a pad edge in flight after Stop must not move the frozen LED.
       if (m.pad === LED_PAD && this.viewValue.status === 'running')
         this.set({ ledOn: m.drive === 'output-high' });
+    } else if (m.type === 'solved') {
+      // Like a pad edge: a solve in flight after Stop must not move the frozen canvas.
+      if (this.viewValue.status === 'running')
+        this.takeSolved({ components: m.components, warnings: m.warnings, pads: m.pads });
     } else if (m.type === 'i2cDisplays') {
       // Like a pad edge: a message in flight after Stop must not move the frozen glass.
       if (this.viewValue.status === 'running') this.takeDisplays(m.displays);
@@ -307,10 +374,14 @@ export class UnoSimulation {
     const epoch = ++this.epoch;
     this.clearDisplayThrottle();
     this.displayAt = Number.NEGATIVE_INFINITY;
+    this.clearSolvedThrottle();
+    this.solvedAt = Number.NEGATIVE_INFINITY;
+    this.circuitRun = false;
     this.clearSerialThrottle();
     this.serialBuffer.clear();
     this.set({
       status: 'starting',
+      solved: null,
       ledOn: false,
       fault: null,
       displays: [],
@@ -331,6 +402,7 @@ export class UnoSimulation {
       const built = toUnoCircuit(doc);
       if (isUnoCircuitError(built)) return this.fail(`circuit_${built.error}`);
       circuit = built;
+      this.circuitRun = true;
     }
     let hex: string;
     try {
@@ -378,11 +450,12 @@ export class UnoSimulation {
     this.epoch++;
     this.clearTimer();
     this.clearDisplayThrottle();
+    this.clearSolvedThrottle();
     // The text stays readable after Stop: show what arrived so far.
     if (this.serialDirty) this.flushSerial();
     this.clearSerialThrottle();
     this.worker?.postMessage({ type: 'stop' });
-    this.set({ status: 'stopped', fault: null, speed: null, servoDeg: null });
+    this.set({ status: 'stopped', fault: null, speed: null, servoDeg: null, solved: null });
   }
 
   /** Power-on state: the LED is off; a running program restarts from its first instruction. */

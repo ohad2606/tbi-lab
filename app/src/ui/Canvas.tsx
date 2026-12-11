@@ -12,6 +12,7 @@ import { boundsOf, drawnBoxes, fitCamera, overlayBoxes } from './fitCamera.js';
 import { PanButtons, SHORT_VIEW_PX } from './PanButtons.js';
 import { revealDelta, type Box } from './revealDelta.js';
 import { ScrollNote } from './scrollNote.js';
+import { placeSpot } from '../geometry/placeSpot.js';
 import { panCamera } from './viewPan.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -477,14 +478,20 @@ export function Canvas({
     });
   };
 
-  const focusComponent = (id: string) =>
-    requestAnimationFrame(() =>
+  // Moves focus to the new part on the next frame, but only if the student has not moved focus
+  // since (a quick Tab or Enter on the next palette item would otherwise be stolen and land on the
+  // part instead: the focus is theirs, WCAG 3.2.1).
+  const focusComponent = (id: string) => {
+    const from = document.activeElement;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== from) return;
       (
         svgRef.current?.querySelector(
           `[data-hit="component"][data-id="${id}"]`,
         ) as SVGElement | null
-      )?.focus(),
-    );
+      )?.focus();
+    });
+  };
 
   const place = (type: ComponentTypeId, at: Point) => {
     // The palette offers only what this project's board runtime can simulate (Sprint 10); an
@@ -512,23 +519,9 @@ export function Canvas({
         x: camera.x + size.w / camera.scale / 2,
         y: camera.y + size.h / camera.scale / 2,
       });
-      // Sprint 13 OS-04: the nearest place to the centre where the new part overlaps nothing
-      // (the same rule the edit gate applies), searched ring by ring in a fixed order.
-      const free = (p: Point) => {
-        const r = addComponent(doc, type, p);
-        return r.ok && bodyOverlaps(r.doc, new Set([r.id])).length === 0;
-      };
-      let at = center;
-      search: for (let ring = 1; !free(at) && ring <= 24; ring++)
-        for (let dy = -ring; dy <= ring; dy++)
-          for (let dx = -ring; dx <= ring; dx++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-            const p = { x: center.x + dx * GRID * 2, y: center.y + dy * GRID * 2 };
-            if (free(p)) {
-              at = p;
-              break search;
-            }
-          }
+      // Sprint 13 OS-04 + UNO-REL: the nearest place to the centre where the new part overlaps
+      // nothing and touches no other part's terminal.
+      const at = placeSpot(doc, type, center);
       const id = place(type, at);
       if (id) focusComponent(id);
     },
@@ -2333,6 +2326,11 @@ function ComponentView({
     : t('canvas.componentLabel', { ref: c.id, type: typeName });
   return (
     <>
+      {/* The "not simulated" note is the Uno's aria-describedby target. It sits BESIDE the button, not
+          inside it, so a screen reader does not read it twice (once as content, once as description). */}
+      {c.type === 'board.arduino_uno_r3' && (
+        <desc id={`uno-limits-${c.id}`}>{t('unoboard.limits')}</desc>
+      )}
       <g
         data-hit="component"
         data-id={c.id}
@@ -2367,9 +2365,6 @@ function ComponentView({
         }
         onFocus={(e) => onFocus(e.currentTarget)}
       >
-        {c.type === 'board.arduino_uno_r3' && (
-          <desc id={`uno-limits-${c.id}`}>{t('unoboard.limits')}</desc>
-        )}
         <rect
           class="focus-ring"
           x={box.minX - 8}
