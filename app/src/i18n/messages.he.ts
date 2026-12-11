@@ -36,7 +36,7 @@ export const he: Record<MessageKey, string> = {
   'board.change.removed.none': '{n} חוטים יוסרו יחד עם הלוח:',
   'board.change.removed.none.one': 'חוט אחד יוסר יחד עם הלוח:',
   'board.change.noneRemoved': 'אף חוט לא יוסר.',
-  'board.change.kept': 'חוטי GND, ‏5V ו-3.3V נשארים מחוברים.',
+  'board.change.kept': 'חוטי GND נשארים מחוברים.',
   'board.change.code': 'הקוד של {old} לא עובר ללוח החדש. ביטול (Ctrl+Z) מחזיר הכול.',
   'board.change.why':
     'למה? ב-ESP32 הפינים הם מספרי GPIO, וב-Uno הם D0–D13 ו-A0–A5. אותו מספר הוא לא אותו פין, ולכן לא מנחשים. פיני Uno נותנים 5V ופיני ESP32 ‏3.3V: בדקו את ערכי הנגדים.',

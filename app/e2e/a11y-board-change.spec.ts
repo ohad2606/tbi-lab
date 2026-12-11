@@ -27,7 +27,7 @@ const T = {
     done: 'Board changed to',
     one: '1 wire removed',
     stop: 'Stop the run first.',
-    kept: 'GND, 5V and 3.3V wires stay connected.',
+    kept: 'GND wires stay connected.',
     removed: '1 wire will be removed',
   },
   he: {

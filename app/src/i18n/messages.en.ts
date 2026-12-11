@@ -37,7 +37,7 @@ export const en = {
   'board.change.removed.none': '{n} wires will be removed together with the board:',
   'board.change.removed.none.one': '1 wire will be removed together with the board:',
   'board.change.noneRemoved': 'No wire will be removed.',
-  'board.change.kept': 'GND, 5V and 3.3V wires stay connected.',
+  'board.change.kept': 'GND wires stay connected.',
   'board.change.code':
     'The {old} code does not move to the new board. Undo (Ctrl+Z) brings everything back.',
   'board.change.why':
