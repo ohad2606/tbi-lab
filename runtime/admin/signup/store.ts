@@ -651,19 +651,32 @@ export class PendingStore {
     return next;
   }
 
+  /**
+   * Record files the last `list()` skipped as unreadable (they exist but could not be read: EACCES,
+   * EIO, a link, special, foreign-owned or oversize file). Corrupt and vanished files are not counted.
+   */
+  listUnreadable = 0;
+  /** The unreadable count of each array `list()` returned (purge reads its own call's, race-free). */
+  private readonly unreadableOf = new WeakMap<SignupRecord[], number>();
+
   /** All readable records, oldest first; corrupt files are skipped (and left for the operator). */
   async list(): Promise<SignupRecord[]> {
     const out: SignupRecord[] = [];
+    let unreadable = 0;
     for (const f of await readdir(this.dir)) {
       const m = /^([0-9A-HJKMNP-TV-Z]{26})\.json$/.exec(f);
       if (!m) continue;
       try {
         out.push(await this.get(m[1]!));
-      } catch {
-        /* skipped */
+      } catch (e) {
+        // Skipped as before; an unreadable one is only counted.
+        if (e instanceof StoreError && e.code === 'unreadable') unreadable++;
       }
     }
-    return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    this.listUnreadable = unreadable;
+    this.unreadableOf.set(out, unreadable);
+    return out;
   }
 
   /**
@@ -980,8 +993,59 @@ export class PendingStore {
    * caller logs the count; the next run retries.
    */
   purgeIncomplete = 0;
+  /**
+   * G1: record files of the last purge run that exist but could not be read (never judged, kept).
+   * Counted in its listing and at the locked re-read of a candidate; not again in the corrupt scan.
+   */
+  purgeUnreadable = 0;
+  /**
+   * G1: address markers of the last purge run kept because they exist but could not be examined
+   * or read (EACCES, EIO, foreign-owned, oversize...): never treated as holding nothing.
+   */
+  purgeMarksKept = 0;
+  /**
+   * G1: side-file unlinks of the last purge run that failed with anything but ENOENT (the file
+   * stays for the next run; the record removal, its order and the removed ids are unchanged).
+   */
+  purgeUnlinkFailed = 0;
 
   async purge(retention: Retention = DEFAULT_RETENTION, horizonMs = 0): Promise<string[]> {
+    this.purgeUnreadable = 0;
+    this.purgeMarksKept = 0;
+    this.purgeUnlinkFailed = 0;
+    const unlinkClasses = new Set<string>();
+    try {
+      return await this.purgeRun(retention, horizonMs, unlinkClasses);
+    } finally {
+      // Once per run, counts and fixed class codes only (no id, address, hash, name or path).
+      if (this.purgeUnreadable || this.purgeMarksKept)
+        this.opts.log?.(
+          `signup: purge kept unreadable records=${this.purgeUnreadable} marks=${this.purgeMarksKept}`,
+        );
+      if (this.purgeUnlinkFailed)
+        this.opts.log?.(
+          `signup: purge unlink failed ${this.purgeUnlinkFailed} (${[...unlinkClasses].sort().join(',')})`,
+        );
+    }
+  }
+
+  /** A purge side-file unlink: ENOENT is "already gone"; any other failure is counted, never thrown. */
+  private async purgeUnlink(name: string, classes: Set<string>): Promise<void> {
+    try {
+      await unlink(join(this.dir, name));
+    } catch (e) {
+      if (errCode(e) === 'ENOENT') return;
+      this.purgeUnlinkFailed++;
+      classes.add(logClass(e));
+    }
+  }
+
+  private async purgeRun(
+    retention: Retention,
+    horizonMs: number,
+    unlinkClasses: Set<string>,
+  ): Promise<string[]> {
+    const side = (name: string) => this.purgeUnlink(name, unlinkClasses);
     const t = this.now();
     const expired = (r: SignupRecord): boolean => {
       const limit =
@@ -1004,17 +1068,23 @@ export class PendingStore {
         return false;
       }
     };
-    for (const candidate of await this.list()) {
+    const listed = await this.list();
+    this.purgeUnreadable += this.unreadableOf.get(listed) ?? 0;
+    for (const candidate of listed) {
       if (!expired(candidate)) continue;
       const id = candidate.id;
       const gone = await serialById(id, async () => {
-        const cur = await this.get(id).catch(() => null);
+        const cur = await this.get(id).catch((e: unknown) => {
+          // Readable when listed, unreadable now: kept as before, and counted.
+          if (e instanceof StoreError && e.code === 'unreadable') this.purgeUnreadable++;
+          return null;
+        });
         if (!cur || !expired(cur)) return false;
         if (!(await dropRecord(id))) return false;
-        await unlink(join(this.dir, `${id}.notified`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.notifyq`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.web`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.rq`)).catch(() => undefined);
+        await side(`${id}.notified`);
+        await side(`${id}.notifyq`);
+        await side(`${id}.web`);
+        await side(`${id}.rq`);
         await this.removed(id);
         return true;
       });
@@ -1037,10 +1107,10 @@ export class PendingStore {
         const s = await stat(this.path(id)).catch(() => null);
         if (!s || t + horizonMs - s.mtimeMs < notApproved) return false;
         if (!(await dropRecord(id))) return false;
-        await unlink(join(this.dir, `${id}.notified`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.notifyq`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.web`)).catch(() => undefined);
-        await unlink(join(this.dir, `${id}.rq`)).catch(() => undefined);
+        await side(`${id}.notified`);
+        await side(`${id}.notifyq`);
+        await side(`${id}.web`);
+        await side(`${id}.rq`);
         await this.removed(id);
         return true;
       });
@@ -1049,10 +1119,31 @@ export class PendingStore {
     // Address markers whose record is gone, and orphaned temp files from a crash.
     for (const f of await readdir(this.dir)) {
       if (f.endsWith('.mark')) {
-        const s = await lstat(join(this.dir, f)).catch(() => null);
+        // G1: only ENOENT / ENOTDIR mean "gone"; any other failure to examine or read the marker
+        // (EACCES, EIO, foreign-owned, oversize...) keeps it and is counted, never read as empty.
+        const gone = (e: unknown): boolean => {
+          const code = errCode(e);
+          if (code === 'ENOENT' || code === 'ENOTDIR') return true;
+          this.purgeMarksKept++;
+          return false;
+        };
+        let s: Stats;
+        try {
+          s = await lstat(join(this.dir, f));
+        } catch (e) {
+          gone(e);
+          continue;
+        }
         // Not a regular file: not a marker of ours; neither followed nor removed.
-        if (!s?.isFile()) continue;
-        const id = await markText(join(this.dir, f));
+        if (!s.isFile()) continue;
+        let id: string;
+        try {
+          // null: vanished or swapped for a non-file since the lstat (holds no id, as before).
+          id = (await readMark(join(this.dir, f))) ?? '';
+        } catch (e) {
+          if (!gone(e)) continue;
+          id = '';
+        }
         const live =
           REQUEST_ID_RE.test(id) &&
           // Unreadable (not absent) keeps its marker.
@@ -1060,8 +1151,7 @@ export class PendingStore {
             () => true,
             (e: unknown) => !goneOrCorrupt(e),
           ));
-        if (!live && t - s.mtimeMs > 3600_000)
-          await unlink(join(this.dir, f)).catch(() => undefined);
+        if (!live && t - s.mtimeMs > 3600_000) await side(f);
         continue;
       }
       // Confirm markers whose record is gone (G1-AUTO-VERIFY): nothing can consume them any more.
@@ -1073,7 +1163,7 @@ export class PendingStore {
             (e: unknown) => errCode(e) !== 'ENOENT',
           ))
         )
-          await unlink(join(this.dir, f)).catch(() => undefined);
+          await side(f);
         continue;
       }
       // Owner-alert markers whose record is gone. By name and lstat only: never followed or read.
@@ -1102,13 +1192,12 @@ export class PendingStore {
           (e: unknown) => errCode(e) === 'ENOENT',
         );
         const s = await stat(join(this.dir, f)).catch(() => null);
-        if (gone && s && t - s.mtimeMs > 3600_000)
-          await unlink(join(this.dir, f)).catch(() => undefined);
+        if (gone && s && t - s.mtimeMs > 3600_000) await side(f);
         continue;
       }
       if (!f.endsWith('.tmp')) continue;
       const s = await stat(join(this.dir, f)).catch(() => null);
-      if (s && t - s.mtimeMs > 3600_000) await unlink(join(this.dir, f)).catch(() => undefined);
+      if (s && t - s.mtimeMs > 3600_000) await side(f);
     }
     return removed;
   }
