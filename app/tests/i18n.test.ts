@@ -112,6 +112,8 @@ describe('locale bundles', () => {
       'unit.second.symbol',
       'unit.volt.symbol',
       'unit.watt.symbol',
+      // Phase 7 S2 part 1: the silkscreen line on the Uno drawing (a technical marking, never translated).
+      'unoboard.silk',
       // Sprint 10: "Commit" is the professional term for the build identity (version details).
       'version.commit',
     ]);

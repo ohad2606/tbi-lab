@@ -1072,6 +1072,23 @@ export const en = {
   // ---- Sprint 6: Classic ESP32 through the R2 Session Host ----
   'component.board.esp32_devkitc_wroom32.name': 'ESP32 DevKitC (Classic ESP32)',
   'component.board.arduino_uno_r3.name': 'Uno (ATmega328P)',
+  'unoboard.pinLabel.free': '{component}, {pin} Not connected.',
+  'unoboard.pinLabel.connectedOne': '{component}, {pin} Connected to 1 wire.',
+  'unoboard.pinLabel.connected': '{component}, {pin} Connected to {n} wires.',
+  'unoboard.silk': 'UNO-compatible · ATmega328P',
+  'unoboard.pin.digital': 'Digital pin {n} ({name}), PWM: {pwm}.',
+  'unoboard.pin.pwmYes': 'yes (~)',
+  'unoboard.pin.pwmNo': 'no',
+  'unoboard.pin.d13': 'Digital pin 13 (D13), PWM: no, also drives the on-board LED L.',
+  'unoboard.pin.d0': 'Digital pin 0 (D0, RX), used by Serial.',
+  'unoboard.pin.d1': 'Digital pin 1 (D1, TX), used by Serial.',
+  'unoboard.pin.analog': 'Analog input {name}.',
+  'unoboard.pin.a4': 'Analog input A4, also I2C data (SDA).',
+  'unoboard.pin.a5': 'Analog input A5, also I2C clock (SCL).',
+  'unoboard.pin.gnd': 'Ground (GND), the pin next to D13.',
+  'unoboard.pin.unavailable': '{name}, not simulated in this lab.',
+  'unoboard.limits':
+    'Drawn but not simulated in this lab: 5V, 3V3, VIN, RESET, AREF, IOREF, SDA, SCL and the two extra GND pins. For ground use the GND pin next to D13.',
   'param.firmware': 'Firmware',
   'firmware.tbi-gpio-proof.name': 'Blink GPIO2/GPIO18, report GPIO5',
   'firmware.tbi-gpio-proof.description':
