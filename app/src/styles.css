@@ -2210,6 +2210,121 @@ select {
   stroke: var(--grid);
   stroke-dasharray: 2 2;
 }
+/* Phase 7 S2 part 1: the Arduino Uno R3 drawing (own artwork, tokens only; text is drawn upright by
+   the canvas, see .uno-label). Fills never carry meaning alone: every shape has an --ink outline. */
+.symbol .uno-body {
+  fill: var(--panel-alt);
+  stroke-width: 2;
+}
+.symbol .uno-hole {
+  fill: var(--canvas-bg);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.symbol .uno-usb {
+  fill: var(--header-bg);
+  stroke-width: 2;
+}
+.symbol .uno-usb-tongue,
+.symbol .uno-jack,
+.symbol .uno-mcu,
+.symbol .uno-icsp-bar,
+.symbol .uno-bar {
+  fill: var(--ink);
+  stroke: none;
+}
+.symbol .uno-jack-socket {
+  fill: none;
+  stroke: var(--canvas-bg);
+  stroke-width: 3;
+}
+.symbol .uno-reset {
+  fill: var(--border);
+  stroke-width: 2;
+}
+.symbol .uno-reset-cap,
+.symbol .uno-led {
+  fill: var(--canvas-bg);
+  stroke-width: 1.5;
+}
+.symbol .uno-pad {
+  fill: var(--canvas-bg);
+  stroke: var(--canvas-bg);
+  stroke-width: 1;
+}
+/* Not simulated: no pad fill and a dashed outline (shape, not colour), like .pin-unavailable. */
+.symbol .uno-pad.uno-pad-unavailable,
+.symbol .uno-icsp-pad {
+  fill: none;
+  stroke: var(--grid);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.uno-label {
+  font:
+    600 10px ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: -0.5px;
+  fill: var(--ink);
+  direction: ltr;
+  unicode-bidi: isolate;
+  pointer-events: none;
+}
+.uno-label-muted {
+  fill: var(--muted);
+  font-weight: 400;
+}
+.uno-label-on-dark {
+  fill: var(--canvas-bg);
+}
+.uno-tick {
+  stroke: var(--ink);
+  stroke-width: 1;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .symbol .uno-body,
+  .symbol .uno-usb,
+  .symbol .uno-reset,
+  .symbol .uno-hole {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .symbol .uno-usb-tongue,
+  .symbol .uno-jack,
+  .symbol .uno-mcu,
+  .symbol .uno-icsp-bar,
+  .symbol .uno-bar {
+    fill: CanvasText;
+  }
+  .symbol .uno-pad,
+  .symbol .uno-reset-cap,
+  .symbol .uno-led {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .symbol .uno-pad.uno-pad-unavailable,
+  .symbol .uno-icsp-pad {
+    fill: none;
+    stroke: GrayText;
+  }
+  .symbol .uno-jack-socket {
+    stroke: Canvas;
+  }
+  .uno-label,
+  .uno-label-muted {
+    fill: CanvasText;
+  }
+  .uno-label-on-dark {
+    fill: Canvas;
+  }
+  .uno-tick {
+    stroke: CanvasText;
+  }
+}
 .pin-label {
   font:
     600 8px ui-monospace,

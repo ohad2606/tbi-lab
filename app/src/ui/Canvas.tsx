@@ -24,6 +24,7 @@ import {
   emptySelection,
   moveWireSegment,
   ESP32_DEVKITC_WROOM32,
+  UNO_HEADER_PADS,
   boardPinPosition,
   boardTerminalId,
   autoRoute,
@@ -59,6 +60,7 @@ import {
 import type { ComponentResult } from '@tbi-lab/engine';
 import { formatAngle, formatResult } from '../sim/format.js';
 import { useAppState, useStore, useT } from './context.js';
+import { unoPinName } from '../uno/boardPinNames.js';
 import { checksFor } from './checks.js';
 import {
   MATRIX_COLS,
@@ -66,6 +68,7 @@ import {
   RGB_CHANNELS,
   SERVO_REST_DEG,
   SYMBOLS,
+  UNO_LEDS,
   lcdView,
   rgbTriangle,
   servoAngle,
@@ -905,15 +908,18 @@ export function Canvas({
     const n = endCounts.get(`${p.component}\u0000${p.terminal}`) ?? 0;
     const params = {
       component: isolateLtr(p.component),
-      pin: def ? catalogText(state.locale, def.labelKey) : p.terminal,
+      // The Uno names its pins in full (UNO-ARTWORK-SPEC section 2); every other part by its pin label.
+      pin:
+        c?.type === 'board.arduino_uno_r3'
+          ? unoPinName(state.locale, p.terminal)
+          : def
+            ? catalogText(state.locale, def.labelKey)
+            : p.terminal,
       n,
     };
+    const base = c?.type === 'board.arduino_uno_r3' ? 'unoboard.pinLabel' : 'kbwire.pinLabel';
     return t(
-      n === 0
-        ? 'kbwire.pinLabel.free'
-        : n === 1
-          ? 'kbwire.pinLabel.connectedOne'
-          : 'kbwire.pinLabel.connected',
+      n === 0 ? `${base}.free` : n === 1 ? `${base}.connectedOne` : `${base}.connected`,
       params,
     );
   };
@@ -2326,178 +2332,189 @@ function ComponentView({
     ? t('canvas.componentLabelWithText', { ref: c.id, text: drawn, type: typeName })
     : t('canvas.componentLabel', { ref: c.id, type: typeName });
   return (
-    <g
-      data-hit="component"
-      data-id={c.id}
-      data-type={c.type}
-      data-selected={selected ? 'true' : 'false'}
-      class={`component${selected ? ' selected' : ''}${overstressed ? ' overstressed' : ''}`}
-      data-overstressed={overstressed ? 'true' : undefined}
-      tabindex={0}
-      role="button"
-      aria-current={current ? 'true' : undefined}
-      aria-label={[name, motionState, screen, selectionState].filter(Boolean).join(', ')}
-      data-closed={c.type === 'component.toggle_switch' ? String(symbolState.closed) : undefined}
-      data-pressed={c.type === 'component.push_button' ? String(symbolState.pressed) : undefined}
-      data-energized={c.type === 'component.relay' ? String(!!symbolState.energized) : undefined}
-      data-motion={c.type === 'sensor.pir_hc_sr501' ? String(!!symbolState.motion) : undefined}
-      data-output={
-        c.type === 'sensor.pir_hc_sr501' || c.type === 'sensor.hc_sr04'
-          ? symbolState.outputHigh
-            ? 'high'
-            : 'low'
-          : undefined
-      }
-      data-backlight={
-        c.type === 'display.lcd1602_i2c' ? String(!!symbolState.lcd?.backlight) : undefined
-      }
-      data-sounding={c.type === 'component.buzzer' ? String(!!symbolState.sounding) : undefined}
-      data-angle={
-        c.type === 'component.servo_sg90'
-          ? String(symbolState.servoAngle ?? SERVO_REST_DEG)
-          : undefined
-      }
-      onFocus={(e) => onFocus(e.currentTarget)}
-    >
-      <rect
-        class="focus-ring"
-        x={box.minX - 8}
-        y={box.minY - 8}
-        width={box.maxX - box.minX + 16}
-        height={box.maxY - box.minY + 16}
-        rx={4}
-      />
-      <rect
-        class="component-hit"
-        x={box.minX - 4}
-        y={box.minY - 4}
-        width={box.maxX - box.minX + 8}
-        height={box.maxY - box.minY + 8}
-      />
-      <g class="symbol" transform={`translate(${p.x} ${p.y}) rotate(${p.rotation})`}>
-        {/* Components sit ON TOP of wires: an opaque knock-out behind the line-art symbol, so a
-            wire routed across a part is drawn passing behind it rather than through it. */}
+    <>
+      <g
+        data-hit="component"
+        data-id={c.id}
+        data-type={c.type}
+        data-selected={selected ? 'true' : 'false'}
+        class={`component${selected ? ' selected' : ''}${overstressed ? ' overstressed' : ''}`}
+        data-overstressed={overstressed ? 'true' : undefined}
+        tabindex={0}
+        role="button"
+        aria-current={current ? 'true' : undefined}
+        aria-label={[name, motionState, screen, selectionState].filter(Boolean).join(', ')}
+        aria-describedby={c.type === 'board.arduino_uno_r3' ? `uno-limits-${c.id}` : undefined}
+        data-closed={c.type === 'component.toggle_switch' ? String(symbolState.closed) : undefined}
+        data-pressed={c.type === 'component.push_button' ? String(symbolState.pressed) : undefined}
+        data-energized={c.type === 'component.relay' ? String(!!symbolState.energized) : undefined}
+        data-motion={c.type === 'sensor.pir_hc_sr501' ? String(!!symbolState.motion) : undefined}
+        data-output={
+          c.type === 'sensor.pir_hc_sr501' || c.type === 'sensor.hc_sr04'
+            ? symbolState.outputHigh
+              ? 'high'
+              : 'low'
+            : undefined
+        }
+        data-backlight={
+          c.type === 'display.lcd1602_i2c' ? String(!!symbolState.lcd?.backlight) : undefined
+        }
+        data-sounding={c.type === 'component.buzzer' ? String(!!symbolState.sounding) : undefined}
+        data-angle={
+          c.type === 'component.servo_sg90'
+            ? String(symbolState.servoAngle ?? SERVO_REST_DEG)
+            : undefined
+        }
+        onFocus={(e) => onFocus(e.currentTarget)}
+      >
+        {c.type === 'board.arduino_uno_r3' && (
+          <desc id={`uno-limits-${c.id}`}>{t('unoboard.limits')}</desc>
+        )}
         <rect
-          class="symbol-knockout"
-          x={def.bbox[0]}
-          y={def.bbox[1]}
-          width={def.bbox[2] - def.bbox[0]}
-          height={def.bbox[3] - def.bbox[1]}
+          class="focus-ring"
+          x={box.minX - 8}
+          y={box.minY - 8}
+          width={box.maxX - box.minX + 16}
+          height={box.maxY - box.minY + 16}
+          rx={4}
         />
-        {def.draw(symbolState)}
-        {def.actuator && (
+        <rect
+          class="component-hit"
+          x={box.minX - 4}
+          y={box.minY - 4}
+          width={box.maxX - box.minX + 8}
+          height={box.maxY - box.minY + 8}
+        />
+        <g class="symbol" transform={`translate(${p.x} ${p.y}) rotate(${p.rotation})`}>
+          {/* Components sit ON TOP of wires: an opaque knock-out behind the line-art symbol, so a
+            wire routed across a part is drawn passing behind it rather than through it. */}
           <rect
-            class="actuator"
-            data-hit="actuator"
-            data-id={c.id}
-            data-testid={`actuator-${c.id}`}
-            x={def.actuator[0]}
-            y={def.actuator[1]}
-            width={def.actuator[2] - def.actuator[0]}
-            height={def.actuator[3] - def.actuator[1]}
+            class="symbol-knockout"
+            x={def.bbox[0]}
+            y={def.bbox[1]}
+            width={def.bbox[2] - def.bbox[0]}
+            height={def.bbox[3] - def.bbox[1]}
           />
-        )}
-        {c.type === 'component.led' && result && result.current !== null && result.current > 0 && (
-          // Visual cue only: opacity follows the solved forward current (full at 20 mA). It is
-          // not a photometric model and feeds nothing back into the simulation.
-          <polygon
-            class="led-glow"
-            points="-12,-12 -12,12 12,0"
-            style={{
-              fill: ledLook(c.params.model).color,
-              fillOpacity: Math.min(1, Math.max(0.08, (result.current ?? 0) / 0.02)),
-            }}
-          />
-        )}
-        {c.type === 'component.rgb_led' &&
-          result?.currents &&
-          // Each channel's emitter glows by ITS solved current, in its datasheet colour: the mix
-          // the eye sees is whatever the circuit drives, never a selected colour.
-          RGB_CHANNELS.map(({ id, y }) => {
-            const i = result.currents?.[id] ?? 0;
-            return i !== null && i > 1e-6 ? (
+          {def.draw(symbolState)}
+          {def.actuator && (
+            <rect
+              class="actuator"
+              data-hit="actuator"
+              data-id={c.id}
+              data-testid={`actuator-${c.id}`}
+              x={def.actuator[0]}
+              y={def.actuator[1]}
+              width={def.actuator[2] - def.actuator[0]}
+              height={def.actuator[3] - def.actuator[1]}
+            />
+          )}
+          {c.type === 'component.led' &&
+            result &&
+            result.current !== null &&
+            result.current > 0 && (
+              // Visual cue only: opacity follows the solved forward current (full at 20 mA). It is
+              // not a photometric model and feeds nothing back into the simulation.
               <polygon
-                key={id}
-                class="led-glow rgb-glow"
-                data-channel={id}
-                points={rgbTriangle(y)}
+                class="led-glow"
+                points="-12,-12 -12,12 12,0"
                 style={{
-                  fill: RGB_LOOKS[id],
-                  fillOpacity: Math.min(1, Math.max(0.08, i / 0.02)),
+                  fill: ledLook(c.params.model).color,
+                  fillOpacity: Math.min(1, Math.max(0.08, (result.current ?? 0) / 0.02)),
                 }}
               />
-            ) : null;
-          })}
-        {c.type === 'display.led_matrix_8x8' &&
-          result?.array &&
-          // Each dot glows by ITS solved forward current (full at 20 mA): what the circuit drives.
-          result.array.currents.map((i, k) =>
-            i > 1e-6 ? (
-              <circle
-                key={k}
-                class="led-glow matrix-glow"
-                data-dot={`${Math.floor(k / result.array!.cols) + 1}.${(k % result.array!.cols) + 1}`}
-                cx={MATRIX_COLS[k % result.array!.cols]}
-                cy={MATRIX_ROWS[Math.floor(k / result.array!.cols)]}
-                r={6}
-                style={{ fillOpacity: Math.min(1, Math.max(0.15, i / 0.02)) }}
-              />
-            ) : null,
-          )}
+            )}
+          {c.type === 'component.rgb_led' &&
+            result?.currents &&
+            // Each channel's emitter glows by ITS solved current, in its datasheet colour: the mix
+            // the eye sees is whatever the circuit drives, never a selected colour.
+            RGB_CHANNELS.map(({ id, y }) => {
+              const i = result.currents?.[id] ?? 0;
+              return i !== null && i > 1e-6 ? (
+                <polygon
+                  key={id}
+                  class="led-glow rgb-glow"
+                  data-channel={id}
+                  points={rgbTriangle(y)}
+                  style={{
+                    fill: RGB_LOOKS[id],
+                    fillOpacity: Math.min(1, Math.max(0.08, i / 0.02)),
+                  }}
+                />
+              ) : null;
+            })}
+          {c.type === 'display.led_matrix_8x8' &&
+            result?.array &&
+            // Each dot glows by ITS solved forward current (full at 20 mA): what the circuit drives.
+            result.array.currents.map((i, k) =>
+              i > 1e-6 ? (
+                <circle
+                  key={k}
+                  class="led-glow matrix-glow"
+                  data-dot={`${Math.floor(k / result.array!.cols) + 1}.${(k % result.array!.cols) + 1}`}
+                  cx={MATRIX_COLS[k % result.array!.cols]}
+                  cy={MATRIX_ROWS[Math.floor(k / result.array!.cols)]}
+                  r={6}
+                  style={{ fillOpacity: Math.min(1, Math.max(0.15, i / 0.02)) }}
+                />
+              ) : null,
+            )}
+        </g>
+        {c.type === 'board.esp32_devkitc_wroom32' && (
+          <BoardPins rotation={p.rotation} at={p} levels={pinLevels} />
+        )}
+        {c.type === 'display.led_matrix_8x8' && (
+          <LinePins type={c.type} rotation={p.rotation} at={p} inward={matrixInward} />
+        )}
+        {SIDE_PIN_TYPES.has(c.type) && (
+          <LinePins type={c.type} rotation={p.rotation} at={p} inward={sideInward} />
+        )}
+        {c.type !== 'component.ground' && (
+          <text
+            class="ref-label"
+            x={side.x}
+            y={upright ? cy - 6 : box.minY - 8}
+            text-anchor={side.anchor}
+          >
+            {c.id}
+          </text>
+        )}
+        {/* Not drawn in SVG: keeps the part's texts separate words for text-reading tools. */}{' '}
+        {values && (
+          <text
+            class="value-label"
+            x={side.x}
+            y={upright ? cy + 14 : box.maxY + 20}
+            text-anchor={side.anchor}
+            data-testid={`value-${c.id}`}
+          >
+            {values}
+          </text>
+        )}
+        {switchState && (
+          <text
+            class="switch-state"
+            x={side.x}
+            y={upright ? cy + 14 : box.maxY + 18}
+            text-anchor={side.anchor}
+          >
+            {switchState}
+          </text>
+        )}
+        {runtime && (
+          <text
+            class="runtime-label"
+            x={side.x}
+            y={upright ? cy + (below ? 34 : 14) : box.maxY + (values ? 42 : switchState ? 36 : 22)}
+            text-anchor={side.anchor}
+            data-testid={`result-${c.id}`}
+          >
+            {runtime}
+          </text>
+        )}
       </g>
-      {c.type === 'board.esp32_devkitc_wroom32' && (
-        <BoardPins rotation={p.rotation} at={p} levels={pinLevels} />
-      )}
-      {c.type === 'display.led_matrix_8x8' && (
-        <LinePins type={c.type} rotation={p.rotation} at={p} inward={matrixInward} />
-      )}
-      {SIDE_PIN_TYPES.has(c.type) && (
-        <LinePins type={c.type} rotation={p.rotation} at={p} inward={sideInward} />
-      )}
-      {c.type !== 'component.ground' && (
-        <text
-          class="ref-label"
-          x={side.x}
-          y={upright ? cy - 6 : box.minY - 8}
-          text-anchor={side.anchor}
-        >
-          {c.id}
-        </text>
-      )}
-      {/* Not drawn in SVG: keeps the part's texts separate words for text-reading tools. */}{' '}
-      {values && (
-        <text
-          class="value-label"
-          x={side.x}
-          y={upright ? cy + 14 : box.maxY + 20}
-          text-anchor={side.anchor}
-          data-testid={`value-${c.id}`}
-        >
-          {values}
-        </text>
-      )}
-      {switchState && (
-        <text
-          class="switch-state"
-          x={side.x}
-          y={upright ? cy + 14 : box.maxY + 18}
-          text-anchor={side.anchor}
-        >
-          {switchState}
-        </text>
-      )}
-      {runtime && (
-        <text
-          class="runtime-label"
-          x={side.x}
-          y={upright ? cy + (below ? 34 : 14) : box.maxY + (values ? 42 : switchState ? 36 : 22)}
-          text-anchor={side.anchor}
-          data-testid={`result-${c.id}`}
-        >
-          {runtime}
-        </text>
-      )}
-    </g>
+      {/* Outside the part's button: its drawn pin names are not its label (WCAG 2.5.3). */}
+      {c.type === 'board.arduino_uno_r3' && <UnoPins rotation={p.rotation} at={p} />}
+    </>
   );
 }
 
@@ -2715,6 +2732,72 @@ function LinePins({
           </text>
         );
       })}
+    </g>
+  );
+}
+
+/**
+ * Arduino Uno silkscreen: pin names (header pads are in the catalog), the four small LEDs, the
+ * MCU marking and the short board label. Drawn upright at any rotation and always LTR (technical
+ * tokens); presentation only. Pins the engine does not model are muted and dashed (shape cue).
+ */
+const UNO_SECOND_ROW = new Set(['aref', 'reset', 'nc']);
+function UnoPins({ rotation, at }: { rotation: Rotation; at: Point }) {
+  const t = useT();
+  const place = (x: number, y: number) => {
+    const r = rotatePoint({ x, y }, rotation);
+    return { x: at.x + r.x, y: at.y + r.y + 3 };
+  };
+  const text = (
+    id: string,
+    content: string,
+    cls: string,
+    x: number,
+    y: number,
+    anchor = 'middle',
+  ) => {
+    const q = place(x, y);
+    return (
+      <text key={id} class={cls} x={q.x} y={q.y} text-anchor={anchor} direction="ltr">
+        {content}
+      </text>
+    );
+  };
+  return (
+    <g class="board-pins uno-pins" aria-hidden="true" data-testid="uno-pins">
+      {UNO_HEADER_PADS.map((pad) => {
+        const dir = pad.y < 0 ? 1 : -1;
+        const second = UNO_SECOND_ROW.has(pad.id);
+        const row = place(pad.x, pad.y + dir * (second ? 38 : 22));
+        const a = place(pad.x, pad.y + dir * 8);
+        const b = place(pad.x, pad.y + dir * 28);
+        return (
+          <g key={pad.id} data-pad={pad.id} data-simulated={pad.terminal ? 'true' : 'false'}>
+            {second && <line class="uno-tick" x1={a.x} y1={a.y - 3} x2={b.x} y2={b.y - 3} />}
+            <text
+              class={pad.terminal ? 'uno-label' : 'uno-label uno-label-muted'}
+              x={row.x}
+              y={row.y}
+              text-anchor="middle"
+              direction="ltr"
+            >
+              {pad.label}
+            </text>
+          </g>
+        );
+      })}
+      {UNO_LEDS.map((l) => text(l.id, l.label, 'uno-label', l.x + 12, l.y, 'start'))}
+      {text('mcu', 'ATmega328P', 'uno-label uno-label-on-dark', 95, 84)}
+      {text('icsp', 'ICSP', 'uno-label uno-label-muted', 219, -8, 'end')}
+      <text
+        class="uno-label uno-label-muted"
+        x={place(95, 122).x}
+        y={place(95, 122).y}
+        text-anchor="middle"
+        direction="ltr"
+      >
+        {t('unoboard.silk')}
+      </text>
     </g>
   );
 }

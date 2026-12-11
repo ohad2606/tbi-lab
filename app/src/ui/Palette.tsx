@@ -4,12 +4,14 @@ import { catalogText } from '../i18n/i18n.js';
 import type { MessageKey } from '../i18n/messages.en.js';
 import { useAppState, useT } from './context.js';
 import { SYMBOLS } from './symbols.js';
+import { unoDevLoader } from '../uno/flag.js';
 
 /**
  * Visual grouping of the V1 catalog (approved families, product scope §6.0). Every catalog type appears in exactly one group
  * (tests/palette.test.ts), in CATALOG_ORDER.
  */
-export const PALETTE_GROUPS: readonly { key: MessageKey; types: readonly ComponentTypeId[] }[] = [
+type PaletteGroup = { key: MessageKey; types: readonly ComponentTypeId[] };
+export const PALETTE_GROUPS: readonly PaletteGroup[] = [
   { key: 'palette.group.sources', types: ['instrument.lab_psu', 'component.ground'] },
   {
     key: 'palette.group.passive',
@@ -50,7 +52,18 @@ export const PALETTE_GROUPS: readonly { key: MessageKey; types: readonly Compone
   },
   { key: 'palette.group.mcu', types: ['board.esp32_devkitc_wroom32'] },
 ];
-const GROUPS = PALETTE_GROUPS;
+/**
+ * Phase 7 S2 part 1: the Uno is offered only under the dev flag (src/uno/flag.ts: a build-time
+ * literal, so production bundles contain no Uno entry). The picker that replaces this waits on DEC-66.
+ */
+export function paletteGroups(): readonly PaletteGroup[] {
+  if (unoDevLoader() === null) return PALETTE_GROUPS;
+  return PALETTE_GROUPS.map((g) =>
+    g.key === 'palette.group.mcu'
+      ? { ...g, types: [...g.types, 'board.arduino_uno_r3' as ComponentTypeId] }
+      : g,
+  );
+}
 
 interface Props {
   placing: ComponentTypeId | null;
@@ -86,7 +99,7 @@ export function Palette({ placing, onPick }: Props) {
           <LearnMore section="parts" />
         </p>
       ))}
-      {GROUPS.map((group) => (
+      {paletteGroups().map((group) => (
         <div
           class="palette-group"
           key={group.key}
