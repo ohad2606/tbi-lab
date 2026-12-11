@@ -8,6 +8,7 @@
  */
 
 import {
+  addComponent,
   CATALOG,
   PROGRAM_FIRMWARE,
   SCHEMA_VERSION,
@@ -48,6 +49,13 @@ import {
   type LocaleInfo,
   type MessageKey,
 } from '../i18n/i18n.js';
+import {
+  BOARD_CENTRE,
+  PREF_BOARD_CHOICE,
+  boardOptions,
+  resolveBoardChoice,
+  type BoardChoice,
+} from './boardChoice.js';
 import { Autosave, type SaveState } from '../persistence/autosave.js';
 import {
   ProjectExistsError,
@@ -443,7 +451,7 @@ export class AppStore {
    * "Untitled project 2", ...). A typed name that reads the same as an existing project's name
    * is refused: nothing is created and `nameConflict` explains it inline.
    */
-  async newProject(name: string): Promise<boolean> {
+  async newProject(name: string, board: BoardChoice = 'none'): Promise<boolean> {
     let names: string[];
     try {
       names = await this.libraryNames();
@@ -457,13 +465,29 @@ export class AppStore {
       return false;
     }
     this.deps.simulation?.stop();
-    const doc = createProject({
+    let doc = createProject({
       projectId: `prj_${this.deps.newId()}`,
       deviceId: this.deviceId,
       name: typed || this.defaultProjectName(names),
       appVersion: APP_VERSION,
       ...(this.deps.clock ? { clock: this.deps.clock } : {}),
     });
+    // Flow A (board picker): the chosen board at the centre, with its starter program (addComponent).
+    // "No board" is today's empty project. One status line, once.
+    let created: Notice | null = null;
+    const option = boardOptions(true).find((o) => o.choice === board);
+    if (option?.type) {
+      const placed = addComponent(doc, option.type, BOARD_CENTRE);
+      if (placed.ok) {
+        doc = placed.doc;
+        const label = translate(this.stateValue.locale, option.nameKey);
+        created = {
+          key: 'board.created',
+          params: { board: isolateLtr(label) },
+          tone: 'info',
+        };
+      }
+    }
     this.deps.prefs.set(PREF_LAST_PROJECT, doc.projectId);
     this.clearHistory();
     this.set({
@@ -472,7 +496,7 @@ export class AppStore {
       readOnly: null,
       unreadable: null,
       selection: emptySelection(),
-      notice: null,
+      notice: created,
       nameConflict: null,
     });
     this.autosave?.queue(doc);
@@ -749,6 +773,16 @@ export class AppStore {
   /** Remember (per device) that the first-run guide was dismissed; `false` shows it again. */
   setOnboardingDismissed(dismissed: boolean): void {
     this.deps.prefs.set(PREF_ONBOARDING, dismissed ? 'dismissed' : '');
+  }
+
+  /** The board last chosen for a new project on this device; unknown or unavailable = no board. */
+  lastBoardChoice(unoAvailable: boolean): BoardChoice {
+    return resolveBoardChoice(this.deps.prefs.get(PREF_BOARD_CHOICE), unoAvailable);
+  }
+
+  /** Remember (per device) the board chosen for the last new project (DEC-66(1)). */
+  setLastBoardChoice(choice: BoardChoice): void {
+    this.deps.prefs.set(PREF_BOARD_CHOICE, choice);
   }
 
   /** TBI-014: whether this device has finished with the first-run welcome. */

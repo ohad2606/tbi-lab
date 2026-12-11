@@ -16,6 +16,9 @@ import { FIRST_RUN_EXAMPLE } from './firstRun.js';
 import { GUIDES } from '../guides/catalog.js';
 import { openComponentGuide } from './componentGuideOpen.js';
 import { UnoDevLauncher } from '../uno/launcher.js';
+import { isAnonymousBuild } from '../anon.js';
+import { unoDevLoader } from '../uno/flag.js';
+import { boardOptions, type BoardChoice } from '../state/boardChoice.js';
 
 /** The project library: new project, examples, import, and every local project. */
 export function Home() {
@@ -27,6 +30,12 @@ export function Home() {
   const picker = useImportPicker();
   // Suggest the first free default name, so accepting the suggestion never conflicts.
   const value = name ?? store.defaultProjectName(state.projects.map((p) => p.name));
+  // Flow A: the Uno option exists only where this build has the Uno (the one dev gate). The
+  // no-sign-in build shows the same picker with its own hint texts (spec §5); nothing is called.
+  const anon = isAnonymousBuild();
+  const unoAvailable = unoDevLoader() !== null;
+  const options = boardOptions(unoAvailable);
+  const [board, setBoard] = useState<BoardChoice>(() => store.lastBoardChoice(unoAvailable));
   const createConflict = state.nameConflict?.scope === 'create' ? state.nameConflict : null;
   // Sprint 13 H4: the first-run guide, until dismissed on this device.
   const [guide, setGuide] = useState(() => !store.onboardingDismissed());
@@ -104,7 +113,8 @@ export function Home() {
               e.preventDefault();
               // Read the submitted field itself, not state that may not have rendered yet.
               const field = e.currentTarget.elements.namedItem('projectName') as HTMLInputElement;
-              void store.newProject(field.value);
+              store.setLastBoardChoice(board);
+              void store.newProject(field.value, board);
             }}
           >
             <label>
@@ -122,6 +132,39 @@ export function Home() {
                 }}
               />
             </label>
+            <fieldset class="board-picker" data-testid="board-picker">
+              <legend>{t('board.picker.legend')}</legend>
+              {options.map((o) => {
+                const nameId = `board-${o.choice}-name`;
+                const descId = `board-${o.choice}-desc`;
+                const name = t(o.nameKey);
+                return (
+                  <label
+                    key={o.choice}
+                    class="board-option"
+                    data-testid={`board-option-${o.choice}`}
+                  >
+                    <input
+                      type="radio"
+                      name="board"
+                      value={o.choice}
+                      checked={board === o.choice}
+                      aria-labelledby={nameId}
+                      aria-describedby={descId}
+                      onChange={() => setBoard(o.choice)}
+                    />
+                    <span class="board-option-text">
+                      <span class="board-option-name" id={nameId}>
+                        {o.ltrName ? <bdi dir="ltr">{name}</bdi> : name}
+                      </span>
+                      <span class="muted small" id={descId}>
+                        {t(anon && o.descAnonKey ? o.descAnonKey : o.descKey)}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
             <button type="submit" class="button button-primary" data-testid="create-project">
               {t('home.new.create')}
             </button>
