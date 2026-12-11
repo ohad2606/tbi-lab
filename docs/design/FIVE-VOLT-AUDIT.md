@@ -27,7 +27,7 @@ bench or board.
 | `component.capacitor` | passive | – | user-set rated voltage | `parts/capacitor.ts` | – |
 | `sensor.hc_sr04` | valid-5v | 4.5–5.5 V | ECHO to V_CC: inside the Uno pad range | Cytron / Elecfreaks (`parts/ultrasonic.ts`) | – |
 | `sensor.dht22` | valid-5v | 3.3–6 V | – | AM2302 / DHT22 sheets (`parts/dht22.ts`) | – |
-| `display.lcd1602_i2c` | valid-5v | 4.5–5.5 V | PCF8574 V_IH 0.7 V_DD; Uno I2C not modelled yet (slice 4) | JHD659, NXP PCF8574 (`parts/lcd.ts`) | – |
+| `display.lcd1602_i2c` | valid-5v | 4.5–5.5 V | PCF8574 V_IH 0.7 V_DD; on the Uno session the idle SDA/SCL levels are also checked against the Uno V_IH 3.0 V (`i2cLcdBridge.ts`, see "Uno I2C" below) | JHD659, NXP PCF8574 (`parts/lcd.ts`) | – |
 | `component.servo_sg90` | valid-5v | 4.8–6.0 V | holds and is flagged outside the range | TowerPro SG90 (`parts/servo.ts`) | signal thresholds 2.0/0.8 V (assumption); supply current not modelled |
 | `logic.gate_*` (AND, NAND, OR, NOR, XOR, NOT) | valid-5v | 1.65–5.5 V | V_CC 4.5–5.5 V row; an Uno pad on a gate is bounded with the ATmega328P levels (slice 4, `padBoundsFor`) | TI SN74LVC1G (`logic/lvc1g.ts`) | – |
 | `logic.quad_and` | **refused-5v** | 1.65–3.6 V | a 5 V supply → `logic_supply_uncharacterized` | TI SN74LVC08A §5.4 (`logic/lvc08a.ts`) | – |
@@ -41,6 +41,17 @@ ATmega328P, Microchip DS40002061B (sha256 b9b9d83c…9320e), read from the PDF:
 - Table 30-1 notes 3–4 p. 323: V_OH / V_OL test condition **20 mA** at 5 V, "pins are not ensured to source
   [sink] current greater than the listed test condition" → `operating`; port-group sums ΣI_OH 150 mA
   (C0–C5 + D0–D4; B0–B5 + D5–D7) and ΣI_OL 100 mA (C0–C5; B0–B5 + D5–D7; D0–D4) → `gpio_port_current` (`operating`).
+
+## Uno I2C (PCF8574 LCD) and pull-ups
+The Uno session drives the PCF8574/HD44780 module from the sketch's Wire events (`packages/mcu/src/avr/i2cLcdBridge.ts`).
+SDA must be on A4's net and SCL on A5's; the module must be powered; both idle lines must reach the PCF8574 V_IH
+(0.7 V_DD) and the Uno V_IH (3.0 V). Only the DC level is checked, not rise time against bus capacitance.
+- **Uno: no external resistors needed.** `Wire.begin()` switches on the A4/A5 internal pull-ups (Wire `utility/twi.c:88-89`,
+  as on real hardware). The Uno pad model's pull-up is a real resistor (35 kΩ, `unoPad.ts`) in the solve, so it counts as the
+  bus pull-up. With the pull-ups off (or the wires missing) the address is not acknowledged (`no_pullup`).
+- **ESP32: external pull-ups needed.** The ESP32 runtime does not model pad pull-ups; the module is modelled without
+  on-board pull-ups and the bus works only through pull-ups present in the circuit (`packages/engine/src/parts/lcd.ts:17-19`).
+  Add real pull-up resistors from SDA and SCL to the supply.
 
 ## Open (slice 4 / Phase 7)
 - Guarantee bounds (`logic/bounds.ts`) with an Uno pad model; until then Uno pad + logic part is refused.
