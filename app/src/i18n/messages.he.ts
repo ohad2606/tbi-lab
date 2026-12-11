@@ -1049,6 +1049,23 @@ export const he: Record<MessageKey, string> = {
   // ---- Sprint 6: Classic ESP32 through the R2 Session Host ----
   'component.board.esp32_devkitc_wroom32.name': 'ESP32 DevKitC (ESP32 קלאסי)',
   'component.board.arduino_uno_r3.name': 'Uno (ATmega328P)',
+  'unoboard.pinLabel.free': '{component}, {pin} לא מחובר.',
+  'unoboard.pinLabel.connectedOne': '{component}, {pin} מחובר לחוט אחד.',
+  'unoboard.pinLabel.connected': '{component}, {pin} מחובר ל-{n} חוטים.',
+  'unoboard.silk': 'UNO-compatible · ATmega328P',
+  'unoboard.pin.digital': 'פין דיגיטלי {n} ({name}), PWM: {pwm}.',
+  'unoboard.pin.pwmYes': 'כן (~)',
+  'unoboard.pin.pwmNo': 'לא',
+  'unoboard.pin.d13': 'פין דיגיטלי 13 (D13), PWM: לא, מדליק גם את נורית ה-LED L שעל הלוח.',
+  'unoboard.pin.d0': 'פין דיגיטלי 0 (D0, RX), משמש את Serial.',
+  'unoboard.pin.d1': 'פין דיגיטלי 1 (D1, TX), משמש את Serial.',
+  'unoboard.pin.analog': 'כניסה אנלוגית {name}.',
+  'unoboard.pin.a4': 'כניסה אנלוגית A4, גם נתוני I2C (SDA).',
+  'unoboard.pin.a5': 'כניסה אנלוגית A5, גם שעון I2C (SCL).',
+  'unoboard.pin.gnd': 'אדמה (GND), הפין שליד D13.',
+  'unoboard.pin.unavailable': '{name}, לא מדומה במעבדה הזאת.',
+  'unoboard.limits':
+    'מצוירים אך לא מדומים במעבדה הזאת: 5V, 3V3, VIN, RESET, AREF, IOREF, SDA, SCL ושני פיני GND נוספים. לאדמה משתמשים בפין GND שליד D13.',
   'param.firmware': 'קושחה',
   'firmware.tbi-gpio-proof.name': 'הבהוב GPIO2/GPIO18, דיווח GPIO5',
   'firmware.tbi-gpio-proof.description':
