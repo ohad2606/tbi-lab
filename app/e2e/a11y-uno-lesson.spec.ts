@@ -206,7 +206,7 @@ for (const lang of ['he', 'en'] as const) {
       .poll(async () => page.getByTestId('uno-servo-horn').getAttribute('data-deg'), {
         timeout: 30_000,
       })
-      .not.toBeNull();
+      .toMatch(/^-?\d+(\.\d+)?$/);
     stops.push(await stop());
 
     // Spoken once each: four Running, four Stopped, five program changes: exactly one per event.
