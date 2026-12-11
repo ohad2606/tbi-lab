@@ -4,26 +4,28 @@ Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard
 
 ## עברית
 **הרצה אוטומטית (פקודה אחת):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
-(המבחן „a11y-uno-lesson” הוא ההדגמה, בעברית ובאנגלית, עם האטת מעבד פי 4. לא נשלחת אף בקשה לשרת שלנו.)
+(המבחן „a11y-uno-lesson” הוא ההדגמה, בעברית ובאנגלית, עם האטת מעבד פי 4. לא נשלחת אף בקשה לשרת שלנו. הפקודה דורשת את גרסת המפתחים: הפרויקט uno-dev מריץ שרת פיתוח עם דגל ה-Uno, והדגל אינו בגרסה הציבורית.)
+שימו לב: המבחן האוטומטי לא עובד כולו במקלדת. הוא קובע את רשימות הבחירה בטופס החיבור ופותח חלק מהחלונות בקוד, ולא בלחיצות מקלדת. ההוכחה האמיתית למקלדת היא השלבים ביד כאן ו-docs/a11y/uno-lesson-sr-checklist.md.
 
 **ביד** (בנייה למפתחים: `VITE_UNO_DEV=1 npm run dev`, Chrome או Edge, ממשק עברי, בלי עכבר):
 1. פרויקט חדש. ברשימת הרכיבים (בצד) הוסיפו עם Enter: לוח Uno, נגד, נורית, לחצן, פוטנציומטר, סרוו SG90.
 2. פתחו „חיבורים (רשימת טקסט)” וחברו: D13 לנגד, הנגד לנורית, הנורית ל-GND; D2 ללחצן והלחצן ל-GND; הפוטנציומטר בין GND לספק 5 V והמגב ל-A0 (וגם A3 ל-5 V); הסרוו: 5 V, GND, אות ל-D9.
 3. „פתיחת לוח הבדיקה למפתחים”. בחרו „הבהוב”, „הרצה”: הנורית מהבהבת. „עצירה” (נשמע „נעצר” תוך שנייה).
 4. „שלום טורי”, „הרצה”. על הלחצן בקנבס: Space לחוץ ושחרור. נשמע „נלחץ” ו„שוחרר”, וההדפסה מופיעה בצג הטורי.
-5. „קריאת פוטנציומטר”, „הרצה”: A0 מדפיס כ-512. בחרו את הפוטנציומטר (Enter), בשדה „מחוון”: End. עצירה והרצה: כ-1023. Home: כ-0.
+5. „קריאת פוטנציומטר”, „הרצה”: A0 מדפיס כ-512. בחרו את הפוטנציומטר (Enter), בשדה „מחוון”: End. בזמן ההרצה A0 מדפיס כ-1023, בלי עצירה והרצה מחדש. Home: כ-0.
 6. „סריקת סרוו”, „הרצה”: הזווית משתנה בטקסט (פעם בשנייה לכל היותר). „עצירה”.
-הפוטנציומטר משתנה בזמן הרצה רק בהרצה הבאה (עדיין אין שינוי חי).
+הפוטנציומטר בקנבס חי: המחוון משפיע מיד על הלוח שרץ. גם הלחצן בקנבס חי כך (Space לחוץ).
 
 ## English
 **Automatic run (one command):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
-(The spec `a11y-uno-lesson` is the demo, Hebrew and English, CPU throttled 4x. It sends no request to a server of ours.)
+(The spec `a11y-uno-lesson` is the demo, Hebrew and English, CPU throttled 4x. It sends no request to a server of ours. The command needs the developer build: the uno-dev project runs the dev server with the Uno flag, which is not in the public version.)
+Note: the automated spec is not fully keyboard-driven. It sets the connect-form selects and opens some panels programmatically, not with key presses. The real keyboard proof is the by-hand steps here plus docs/a11y/uno-lesson-sr-checklist.md.
 
 **By hand** (dev build: `VITE_UNO_DEV=1 npm run dev`, Chrome or Edge, Hebrew UI, no mouse):
 1. New project. In the component list (side panel) add with Enter: Uno board, resistor, LED, push button, potentiometer, SG90 servo.
 2. Open "Connections (text list)" and wire: D13 to the resistor, resistor to LED, LED to GND; D2 to the button, button to GND; potentiometer between GND and the 5 V supply, wiper to A0 (and A3 to 5 V); servo: 5 V, GND, signal to D9.
 3. "Open the developer test board". Choose "Blink", Run: the LED blinks. Stop ("Stopped" is heard within 1 s).
 4. "Hello Serial", Run. On the canvas button: hold Space, release. You hear "pressed" and "released", and the serial monitor prints it.
-5. "Potentiometer reading", Run: A0 prints about 512. Select the potentiometer (Enter), in its slider press End. Stop and Run: about 1023. Home: about 0.
+5. "Potentiometer reading", Run: A0 prints about 512. Select the potentiometer (Enter), in its slider press End: while it runs, A0 prints about 1023 (no Stop and Run needed). Home: about 0.
 6. "Servo sweep", Run: the angle text changes (at most once a second). Stop.
-The potentiometer changes while running only at the next run (no live change yet).
+The canvas potentiometer is live: the slider reaches the running board at once. The canvas push button is live the same way (hold Space).

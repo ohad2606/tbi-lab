@@ -22,6 +22,7 @@ const NOTHING_SOLVED: UnoSolved = { components: {}, warnings: [], pads: [] };
 export class UnoSimHost implements SimulationHost {
   private readonly pressed = new Set<string>();
   private revision = 0;
+  private potentiometers = new Map<string, boolean>();
   private solves = 0;
   private cache: { solved: UnoSolved | null; pressed: string; state: SimState } | null = null;
 
@@ -95,11 +96,28 @@ export class UnoSimHost implements SimulationHost {
   async run(doc: ProjectDocument): Promise<void> {
     this.pressed.clear(); // a new run starts with every button released
     this.revision = doc.revision.localRevision;
+    this.potentiometers = new Map(
+      doc.components.filter((c) => c.type === 'component.potentiometer').map((c) => [c.id, true]),
+    );
     await this.sim.run(doc);
   }
 
-  control(_component: string, _control: LiveControl, _projectRevision: number): boolean {
-    return false; // no live controls on the Uno canvas yet (potentiometer is a later slice)
+  /**
+   * The canvas potentiometer's wiper (`params.position`, percent) reaches the running circuit through the
+   * bench's own `control` message. Refused (false) for any other part or control, for a revision that is
+   * not newer than the last one applied (the store's revision rule), and when no circuit run is going.
+   */
+  control(component: string, control: LiveControl, projectRevision: number): boolean {
+    const position = control.params?.position;
+    if (typeof position !== 'number' || !Number.isFinite(position)) return false;
+    if (Object.keys(control).length !== 1 || Object.keys(control.params ?? {}).length !== 1)
+      return false;
+    if (this.potentiometers.get(component) !== true) return false;
+    if (projectRevision <= this.revision) return false;
+    if (!this.sim.control(component, { params: { position } }, projectRevision)) return false;
+    this.revision = projectRevision;
+    this.cache = null;
+    return true;
   }
 
   momentary(component: string, pressed: boolean): boolean {
