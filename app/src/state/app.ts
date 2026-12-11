@@ -765,15 +765,6 @@ export class AppStore {
    * and the in-memory document is exported, so an export right after an edit includes it (and
    * still works as a rescue copy if the browser storage is failing).
    */
-  /** The board last chosen for a new project on this device; unknown or unavailable = no board. */
-  lastBoardChoice(unoAvailable: boolean): BoardChoice {
-    return resolveBoardChoice(this.deps.prefs.get(PREF_BOARD_CHOICE), unoAvailable);
-  }
-
-  setLastBoardChoice(choice: BoardChoice): void {
-    this.deps.prefs.set(PREF_BOARD_CHOICE, choice);
-  }
-
   /** Sprint 13 H4: whether this device has dismissed the first-run guide. */
   onboardingDismissed(): boolean {
     return this.deps.prefs.get(PREF_ONBOARDING) === 'dismissed';
@@ -782,6 +773,16 @@ export class AppStore {
   /** Remember (per device) that the first-run guide was dismissed; `false` shows it again. */
   setOnboardingDismissed(dismissed: boolean): void {
     this.deps.prefs.set(PREF_ONBOARDING, dismissed ? 'dismissed' : '');
+  }
+
+  /** The board last chosen for a new project on this device; unknown or unavailable = no board. */
+  lastBoardChoice(unoAvailable: boolean): BoardChoice {
+    return resolveBoardChoice(this.deps.prefs.get(PREF_BOARD_CHOICE), unoAvailable);
+  }
+
+  /** Remember (per device) the board chosen for the last new project (DEC-66(1)). */
+  setLastBoardChoice(choice: BoardChoice): void {
+    this.deps.prefs.set(PREF_BOARD_CHOICE, choice);
   }
 
   /** TBI-014: whether this device has finished with the first-run welcome. */
