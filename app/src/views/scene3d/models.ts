@@ -62,6 +62,7 @@ import { buildLedHiFi } from './assets/led5mm.js';
 import { buildDo35 } from './assets/diodeDo35.js';
 import { buildGround, buildPsu, buildTactile, buildToggle } from './assets/benchParts.js';
 import { buildEsp32Asset } from './assets/esp32DevkitC.js';
+import { buildUnoAsset } from './assets/unoR3.js';
 import { buildDupont, dupontMaterials } from './assets/dupont.js';
 
 export { OwnedResources, roundPath };
@@ -1434,6 +1435,8 @@ const BUILDERS: Record<ModelKey, Builder> = {
     ),
 
   'board.esp32_devkitc': (c, m, own) => buildEsp32(c, m, own),
+  // The Uno R3: procedural, finished with its surface texture (assets/unoR3.ts).
+  'board.arduino_uno_r3': (c, _m, own) => buildUnoAsset(own, c.id),
 
   generic: (c, m, own) => {
     const g = new THREE.Group();

@@ -541,6 +541,7 @@ function contactTexture(): THREE.Texture {
  */
 const CONTACT: Partial<Record<ModelKey, { half?: number; strength: number; soft: number }>> = {
   'board.esp32_devkitc': { strength: 0.32, soft: 7 },
+  'board.arduino_uno_r3': { strength: 0.32, soft: 7 },
   'resistor.axial': { half: 3.4, strength: 0.3, soft: 2.2 },
   'diode.axial': { half: 2.2, strength: 0.22, soft: 1.8 },
   'switch.tactile': { half: 3.2, strength: 0.4, soft: 2.2 },
