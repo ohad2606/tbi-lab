@@ -119,6 +119,8 @@ export interface SimulationHost {
   control(component: string, control: LiveControl, projectRevision: number): boolean;
   momentary(component: string, pressed: boolean): boolean;
   stop(): void;
+  /** Dev flag (Uno): a host that takes the runs of a project with an Uno board while the bench is open. */
+  attachUno?(host: SimulationHost | null): void;
   /** K3-3: answer the idle warning (ESP32 sessions only); true once the host accepted. */
   stillHere?(): Promise<boolean>;
   dispose(): void;

@@ -12,7 +12,7 @@
  * own message, not also the "Stopped" it causes.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useAppState, useT } from '../ui/context.js';
+import { useAppState, useStore, useT } from '../ui/context.js';
 import { useAnnounce } from '../ui/useAnnounce.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
@@ -31,6 +31,7 @@ import { UnoPotView } from './potSlider.js';
 import { AngleThrottle, buildServoCircuit } from './servoModel.js';
 import { UnoServoView, servoText } from './servoView.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
+import { UnoSimHost } from './unoSimHost.js';
 import { createUnoWorker } from './unoWorkerClient.js';
 
 /** The board name inside the heading, isolated so the comma after it keeps its place in Hebrew. */
@@ -70,16 +71,21 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
       }),
     [],
   );
+  // The same run, seen by the canvas: the host translates the Worker's solves into the store's sim state.
+  const store = useStore();
+  const host = useMemo(() => new UnoSimHost(sim), [sim]);
   const [view, setView] = useState<UnoView>(sim.view);
   const [message, announce] = useAnnounce();
   const last = useRef<string>('stopped:');
   useEffect(() => {
     const off = sim.subscribe(() => setView(sim.view));
+    store.attachUno(host);
     // A closing page or a closed bench releases the Worker (R10).
     const onHide = () => sim.dispose();
     addEventListener('pagehide', onHide);
     return () => {
       off();
+      store.attachUno(null);
       removeEventListener('pagehide', onHide);
       sim.dispose();
     };
@@ -197,7 +203,9 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
                 ? sim.run(undefined, buildPotCircuit(pot))
                 : usesServo(program)
                   ? sim.run(undefined, buildServoCircuit())
-                  : sim.run(doc ?? undefined)),
+                  : doc
+                    ? host.run(doc)
+                    : sim.run()),
           )}
         >
           {t('sim.run')}
@@ -207,7 +215,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           class="button uno-btn"
           data-testid="uno-stop"
           aria-disabled={active ? undefined : 'true'}
-          onClick={press(!active, () => sim.stop())}
+          onClick={press(!active, () => host.stop())}
         >
           {t('sim.stop')}
         </button>

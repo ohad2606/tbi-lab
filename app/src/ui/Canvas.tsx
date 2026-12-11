@@ -2333,6 +2333,11 @@ function ComponentView({
     : t('canvas.componentLabel', { ref: c.id, type: typeName });
   return (
     <>
+      {/* The "not simulated" note is the Uno's aria-describedby target. It sits BESIDE the button, not
+          inside it, so a screen reader does not read it twice (once as content, once as description). */}
+      {c.type === 'board.arduino_uno_r3' && (
+        <desc id={`uno-limits-${c.id}`}>{t('unoboard.limits')}</desc>
+      )}
       <g
         data-hit="component"
         data-id={c.id}
@@ -2367,9 +2372,6 @@ function ComponentView({
         }
         onFocus={(e) => onFocus(e.currentTarget)}
       >
-        {c.type === 'board.arduino_uno_r3' && (
-          <desc id={`uno-limits-${c.id}`}>{t('unoboard.limits')}</desc>
-        )}
         <rect
           class="focus-ring"
           x={box.minX - 8}

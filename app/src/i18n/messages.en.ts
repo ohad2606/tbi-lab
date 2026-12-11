@@ -1491,6 +1491,8 @@ export const en = {
   'uno.fault.hex_empty': 'The program file is empty.',
   'uno.fault.unknown_request': 'The board received a request it does not understand.',
   'uno.fault.mcu_not_loaded': 'No program is loaded. Press Run.',
+  'uno.fault.pad_current_over_abs_max':
+    'A board pin would carry more than its {maxMa} absolute maximum (is the {led} on {pinD13} missing a resistor?). Add a resistor of about {ohm220} in series with the {led}, then press Run.',
   'uno.fault.unknown': 'The board reported a problem. Press Run to try again.',
 
   'uno.fault.mcu_unsupported_analog':

@@ -14,6 +14,14 @@ import {
 
 const cache = new WeakMap<SolveSuccess, RatingWarning[]>();
 
+/**
+ * A run whose host already rated its parts (the Uno Worker knows the board's per-pin limits) states the
+ * rows for its outcome; `warningsFor` then returns them instead of recomputing.
+ */
+export function presetWarnings(outcome: SolveSuccess, rows: RatingWarning[]): void {
+  cache.set(outcome, rows);
+}
+
 export function warningsFor(doc: ProjectDocument, outcome: SolveSuccess): RatingWarning[] {
   let w = cache.get(outcome);
   if (!w) {
