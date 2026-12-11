@@ -1266,7 +1266,11 @@ export class EngineSession {
       ];
       // Would the island be referenced if the disabled supplies were on? Then say so.
       const withOff = islandsWithout(true).floating;
-      const offSupplies = elements.filter((e) => !e.active).map((e) => e.component.id);
+      // Only bench supplies are "outputs switched off": an open user switch or an open contact of a
+      // part (a module's output stage, kept in the live pre-pass) is not.
+      const offSupplies = elements
+        .filter((e) => e.kind === 'psu' && !e.active)
+        .map((e) => e.component.id);
       const error: EngineError = { code: 'floating_circuit', components: ids, nets };
       if (withOff.length === 0 && offSupplies.length) error.outputOffSupplies = offSupplies;
       return this.fail(error);

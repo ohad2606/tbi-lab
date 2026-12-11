@@ -204,3 +204,134 @@ describe('HC-SR04 behind ESP32 pads, a power LED on its rail: PSU output switche
       expect(cold.pins).toEqual(off.pins);
     });
 });
+
+/**
+ * #288 QA minor: only provably passive rails make the module unsupplied. Anything on the rail that
+ * can source current (a charged capacitor, an MCU pad driving through a resistor) keeps the old
+ * behaviour; a potentiometer is resistive and, on an otherwise passive rail, is passive. (The
+ * catalog has no battery part.)
+ */
+describe('Supply off live: what else on the rail decides powered vs unsupplied', () => {
+  const dht = () => {
+    const b = new Bench();
+    const p = b.add('sensor.dht22');
+    b.psu(5, 0.2).wire('PSU1.positive', `${p}.vdd`).wire(`${p}.gnd`, 'GND1.ref');
+    b.wire('PSU1.negative', 'GND1.ref');
+    return { b, p };
+  };
+  const off = (s: EngineSession) =>
+    expect(s.applyPsuControl('PSU1', { outputEnabled: false }, 1)).toBeNull();
+
+  it('a charged capacitor on the rail: not a passive rail, explicit stop, never "unsupplied"', () => {
+    const { b, p } = dht();
+    const c = b.add('component.capacitor');
+    b.set(c, 'capacitance', { value: 1e-3, unit: 'farad' });
+    b.wire(`${c}.a`, `${p}.vdd`).wire(`${c}.b`, 'GND1.ref');
+    const s = new EngineSession(b.snapshot());
+    expect(ok(s.solve()).components[p]!.state).toMatchObject({ powered: true });
+    off(s);
+    // Unchanged by #288 (the rail is not provably passive): the stale 1.5 mA draw has only a
+    // capacitor (open at DC) to come from, so the solve stops explicitly; never a false "unpowered".
+    const o = s.solve();
+    expect(o.ok).toBe(false);
+    if (!o.ok) expect(o.error.code).toBe('singular_circuit');
+  });
+
+  it('a potentiometer (A to the rail, B to GND, wiper open): passive, the module is unpowered', () => {
+    const { b, p } = dht();
+    const rv = b.add('component.potentiometer');
+    b.set(rv, 'resistance', { value: 10_000, unit: 'ohm' }).set(rv, 'position', {
+      value: 50,
+      unit: 'percent',
+    });
+    b.wire(`${rv}.a`, `${p}.vdd`).wire(`${rv}.b`, 'GND1.ref');
+    const s = new EngineSession(b.snapshot());
+    expect(ok(s.solve()).components[p]!.state).toMatchObject({ powered: true });
+    off(s);
+    const o = ok(s.solve());
+    expect(o.components[p]!.state).toMatchObject({ powered: false });
+    expect(o.components[p]!.currents!.supply).toBe(0);
+    expect(o.components[p]!.terminals!.vdd).toBe(0);
+  });
+
+  it('an MCU pad driving the rail through 330 Ω: the pad is a source, not declared unsupplied', () => {
+    const bb = boardBench((b, u) => {
+      const p = b.add('sensor.dht22');
+      const r = b.add('component.resistor');
+      b.psu(5, 0.2).wire('PSU1.positive', `${p}.vdd`).wire(`${p}.gnd`, 'GND1.ref');
+      b.ohms(r, 330).wire(`${u}.gpio5`, `${r}.a`).wire(`${r}.b`, `${p}.vdd`);
+    });
+    const s = new EngineSession(bb.projected, { pins: bb.pins });
+    s.setPinMode(5, 'output-high');
+    expect(ok(s.solve()).components.U2!.state).toMatchObject({ powered: true });
+    off(s);
+    // Unchanged by #288: the 3.3 V pad is a source, so the module is not declared unsupplied. At
+    // 3.3 V minus the drop it hunts around its 3.3 V minimum: reported, not settled.
+    const o = s.solve();
+    expect(o.ok).toBe(false);
+    if (!o.ok) expect(o.error.code).toBe('no_steady_state');
+  });
+});
+
+describe('DHT22 with a 10 kΩ pull-up VCC to DATA (DATA on no MCU), PSU output off', () => {
+  const build = () => {
+    const b = new Bench();
+    const p = b.add('sensor.dht22');
+    const r = b.add('component.resistor');
+    b.psu(5, 0.2).wire('PSU1.positive', `${p}.vdd`).wire(`${p}.gnd`, 'GND1.ref');
+    b.wire('PSU1.negative', 'GND1.ref').ohms(r, 10_000);
+    b.wire(`${r}.a`, `${p}.vdd`).wire(`${r}.b`, `${p}.data`);
+    return { b, p };
+  };
+  const failure = (o: SolveOutcome) => {
+    if (o.ok) throw new Error('expected a failure');
+    return o.error;
+  };
+  it('live and cold list only the real supply in outputOffSupplies', () => {
+    const { b, p } = build();
+    const live = new EngineSession(b.snapshot());
+    ok(live.solve());
+    expect(live.applyPsuControl('PSU1', { outputEnabled: false }, 1)).toBeNull();
+    const cold = new EngineSession(b.snapshot());
+    expect(cold.applyPsuControl('PSU1', { outputEnabled: false }, 1)).toBeNull();
+    const l = failure(live.solve());
+    const c = failure(cold.solve());
+    expect(c.code).toBe('floating_circuit');
+    expect(c.outputOffSupplies).toEqual(['PSU1']);
+    expect(l.code).toBe('floating_circuit');
+    expect(l.outputOffSupplies).toEqual(['PSU1']);
+    expect(l.outputOffSupplies).not.toContain(p);
+  });
+});
+
+/**
+ * The live pre-pass keeps the module's stale powered elements, whose open part contacts (the
+ * HC-SR04 output stage: one of HIGH/LOW is always open) were counted as "outputs switched off".
+ * Only a bench supply is one, live or cold; a user switch left open is not either.
+ */
+describe('outputOffSupplies lists only bench supplies', () => {
+  it('HC-SR04 (open output contact), 10 kΩ pull-up VCC to ECHO, a user switch open: [PSU1], live and cold', () => {
+    const b = new Bench();
+    const p = b.add('sensor.hc_sr04');
+    const r = b.add('component.resistor');
+    const sw = b.add('component.toggle_switch');
+    b.psu(5, 0.2).wire('PSU1.positive', `${p}.vcc`).wire(`${p}.gnd`, 'GND1.ref');
+    b.wire('PSU1.negative', 'GND1.ref').ohms(r, 10_000);
+    b.wire(`${r}.a`, `${p}.vcc`).wire(`${r}.b`, `${sw}.a`).wire(`${sw}.b`, `${p}.echo`);
+    b.set(sw, 'closed', false);
+    const run = (live: boolean) => {
+      const s = new EngineSession(b.snapshot());
+      if (live) ok(s.solve());
+      expect(s.applyPsuControl('PSU1', { outputEnabled: false }, 1)).toBeNull();
+      const o = s.solve();
+      if (o.ok) throw new Error('expected a failure');
+      return o.error;
+    };
+    const cold = run(false);
+    const live = run(true);
+    expect(cold.code).toBe('floating_circuit');
+    expect(cold.outputOffSupplies).toEqual(['PSU1']);
+    expect(live.code).toBe('floating_circuit');
+    expect(live.outputOffSupplies).toEqual(['PSU1']);
+  });
+});
