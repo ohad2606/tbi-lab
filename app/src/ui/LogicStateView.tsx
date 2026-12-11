@@ -664,7 +664,7 @@ function InputControls({
           const pinText = isolateLtr(datasheetPinName(r.pin));
           if (r.kind === 'mcu')
             return (
-              <li key={`${r.pin}-${r.id}`} data-testid={`logic-mcu-${r.pin}`}>
+              <li key={`${r.pin}-${r.id}-${r.gpio}`} data-testid={`logic-mcu-${r.pin}`}>
                 {logicMcuControlText(t, r)}
               </li>
             );
