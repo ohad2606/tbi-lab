@@ -3,6 +3,10 @@
 Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard only, in Hebrew, on a weak PC.
 
 ## עברית
+**הערות למורה על הסדר ועל מה שונה מהכיתה (DEC-67):**
+- בתוכנית „מבוא למערכות משובצות מחשב” הפרק הראשון הוא המסוף (Serial), ולכן הסדר שלנו מתחיל בו: קודם `uno-ex00-serial-hello.md`, ורק אחריו EX-01 (נורית). את EX-05 (זמזם) מלמדים אחרי EX-06 ו-EX-07 (פוטנציומטר ואנלוגי), כמו בתוכנית כיתה י' ובחוברת התלמיד. הסדר של בניית האפליקציה שונה, והוא לא קובע את סדר ההוראה. לזמזם עדיין אין שיעור כתוב.
+- EX-10 (מד מרחק) יהיה בהתחלה עם פלט במסוף (Serial) בלבד. בכיתה מלמדים צג LiquidCrystal מקבילי, ולכן זה שונה ממה שמורים מכירים. אין עדיין שיעור כתוב ל-EX-10.
+
 **הרצה אוטומטית (פקודה אחת):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
 (המבחן „a11y-uno-lesson” הוא ההדגמה, בעברית ובאנגלית, עם האטת מעבד פי 4. לא נשלחת אף בקשה לשרת שלנו. הפקודה דורשת את גרסת המפתחים: הפרויקט uno-dev מריץ שרת פיתוח עם דגל ה-Uno, והדגל אינו בגרסה הציבורית.)
 שימו לב: המבחן האוטומטי לא עובד כולו במקלדת. הוא קובע את רשימות הבחירה בטופס החיבור ופותח חלק מהחלונות בקוד, ולא בלחיצות מקלדת. ההוכחה האמיתית למקלדת היא השלבים ביד כאן ו-docs/a11y/uno-lesson-sr-checklist.md.
@@ -17,6 +21,10 @@ Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard
 הפוטנציומטר בקנבס חי: המחוון משפיע מיד על הלוח שרץ. גם הלחצן בקנבס חי כך (Space לחוץ).
 
 ## English
+**Teacher notes on order and on what differs from class (DEC-67):**
+- In the Ministry programme "Introduction to embedded systems" the first chapter is the Serial terminal, so our order starts with it: first `uno-ex00-serial-hello.md`, and only then EX-01 (LED). EX-05 (buzzer) is taught after EX-06 and EX-07 (potentiometer and analog), as in the grade 10 curriculum and the student booklet. The order we build the app in is different and does not set the teaching order. There is no written lesson for the buzzer yet.
+- EX-10 (distance meter) will start with Serial terminal output only. Classes teach a parallel LiquidCrystal display, so this differs from what teachers know. There is no written lesson for EX-10 yet.
+
 **Automatic run (one command):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
 (The spec `a11y-uno-lesson` is the demo, Hebrew and English, CPU throttled 4x. It sends no request to a server of ours. The command needs the developer build: the uno-dev project runs the dev server with the Uno flag, which is not in the public version.)
 Note: the automated spec is not fully keyboard-driven. It sets the connect-form selects and opens some panels programmatically, not with key presses. The real keyboard proof is the by-hand steps here plus docs/a11y/uno-lesson-sr-checklist.md.
