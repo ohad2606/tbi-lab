@@ -18,12 +18,14 @@ import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
 import {
   UNO_PROGRAMS,
+  fixtureHexSource,
   isProgramId,
-  loadProgramHex,
   usesAnalog,
   usesServo,
   type UnoProgramId,
 } from './devHex.js';
+import { hexSources, hexTextOrReject } from './hexSource.js';
+import { hasUnoBoard } from './toUnoCircuit.js';
 import { UnoSerialMonitor } from './serialMonitor.js';
 import { UnoLcd } from './lcd.js';
 import { buildPotCircuit } from './potCircuit.js';
@@ -33,6 +35,11 @@ import { UnoServoView, servoText } from './servoView.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { UnoSimHost } from './unoSimHost.js';
 import { createUnoWorker } from './unoWorkerClient.js';
+
+/** The one live source of programs in this slice (S4); example and build answer "not available". */
+const HEX_SOURCES = hexSources([fixtureHexSource]);
+
+const NO_HELD: readonly string[] = [];
 
 /** The board name inside the heading, isolated so the comma after it keeps its place in Hebrew. */
 const BOARD_NAME = 'Uno (ATmega328P)';
@@ -57,7 +64,11 @@ export function chooseProgram(
 
 export function UnoDevBench({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const { doc } = useAppState();
+  const appState = useAppState();
+  const { doc } = appState;
+  // The student's circuit on the canvas has a board: every program then runs on THAT circuit (the
+  // lesson run), and the bench's own pot slider / servo circuit are only for a canvas with no Uno.
+  const canvasRun = !!doc && hasUnoBoard(doc);
   const [program, setProgram] = useState<UnoProgramId>('blink');
   const programRef = useRef(program);
   programRef.current = program;
@@ -67,7 +78,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
     () =>
       new UnoSimulation({
         createWorker: createUnoWorker,
-        loadHex: () => loadProgramHex(programRef.current),
+        loadHex: () => hexTextOrReject(HEX_SOURCES, { kind: 'fixture', id: programRef.current }),
       }),
     [],
   );
@@ -112,6 +123,20 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
     if (slow && !wasSlow.current) announce(t('uno.speed.announce'));
     wasSlow.current = slow;
   }, [slow]);
+
+  // A push button of the canvas circuit goes down or up: one polite sentence per change of the held
+  // set (not per pad edge, and not for the LED it lights). A run that ends releases silently.
+  const heldNow = appState.sim.status === 'running' ? appState.sim.pressed : NO_HELD;
+  const held = useRef<readonly string[]>(NO_HELD);
+  useEffect(() => {
+    const before = held.current;
+    held.current = heldNow;
+    if (view.status !== 'running') return;
+    for (const id of heldNow.filter((x) => !before.includes(x)))
+      announce(t('uno.button.pressed', { ref: isolateLtr(id) }));
+    for (const id of before.filter((x) => !heldNow.includes(x)))
+      announce(t('uno.button.released', { ref: isolateLtr(id) }));
+  }, [heldNow.join('\n')]);
 
   // The servo angle is spoken at most once a second and only when it changed (AngleThrottle); the
   // visible text follows every whole degree. A pending trailing announcement waits on a timer.
@@ -177,7 +202,7 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </fieldset>
-      {usesAnalog(program) && (
+      {usesAnalog(program) && !canvasRun && (
         <UnoPotView
           t={t}
           tenths={pot}
@@ -199,12 +224,12 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           onClick={press(
             active,
             () =>
-              void (usesAnalog(program)
-                ? sim.run(undefined, buildPotCircuit(pot))
-                : usesServo(program)
-                  ? sim.run(undefined, buildServoCircuit())
-                  : doc
-                    ? host.run(doc)
+              void (canvasRun
+                ? host.run(doc)
+                : usesAnalog(program)
+                  ? sim.run(undefined, buildPotCircuit(pot))
+                  : usesServo(program)
+                    ? sim.run(undefined, buildServoCircuit())
                     : sim.run()),
           )}
         >
@@ -236,28 +261,25 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           {t('uno.dev.close')}
         </button>
       </div>
-      {failed ? (
-        <div
-          class="uno-status uno-fault"
-          role="alert"
-          data-testid="uno-status"
-          data-status="failed"
-        >
-          {statusText}
-          {fault && (
-            <>
-              {' '}
-              <bdi dir="ltr" class="mono">
-                ({fault})
-              </bdi>
-            </>
-          )}
-        </div>
-      ) : (
-        <p class="uno-status" data-testid="uno-status" data-status={view.status}>
-          {statusText}
-        </p>
-      )}
+      <p class="uno-status" data-testid="uno-status" data-status={view.status}>
+        {failed ? t('uno.status.failed') : statusText}
+      </p>
+      {/* ONE persistent alert container: it is never re-mounted, so each fault is spoken once. */}
+      <div role="alert" class={failed ? 'uno-status uno-fault' : undefined} data-testid="uno-fault">
+        {failed && (
+          <>
+            {statusText}
+            {fault && (
+              <>
+                {' '}
+                <bdi dir="ltr" class="mono">
+                  ({fault})
+                </bdi>
+              </>
+            )}
+          </>
+        )}
+      </div>
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-announce">
         {message}
       </div>
