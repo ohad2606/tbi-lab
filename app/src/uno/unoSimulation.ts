@@ -228,6 +228,7 @@ export class UnoSimulation {
   /** Power-on state: the LED is off; a running program restarts from its first instruction. */
   reset(): void {
     this.clearDisplayThrottle();
+    this.displayAt = Number.NEGATIVE_INFINITY;
     this.set({
       ledOn: false,
       displays: [],

@@ -1,17 +1,19 @@
 /**
  * `UnoLcd`: a 16x2 character display drawn from the worker's `UnoI2cDisplayState` (PLAN-UNO Phase 7,
- * EX-10). Reuses the ESP32 canvas LCD's texts (`lcd.screen`, `lcd.blank`: two lines, verbatim in an
- * LTR run) and its yellow-green glass look.
+ * EX-10). Same two-line spoken form as the ESP32 canvas LCD, but with this view's own keys
+ * (`uno.lcd.spoken`/`uno.lcd.blank`) so the live text and the hidden list use one term ("LCD" /
+ * "צג LCD"); its yellow-green glass look.
  *
  * Accessibility: the grid is a picture (aria-hidden); its text alternative is a visually hidden list
  * "LCD, line 1/2: <text>" with the text isolated LTR. A visible caption says why the glass shows
- * nothing (no power / display off / backlight off), so state is never colour alone. Changes are
- * spoken through ONE polite live region, at most once per 2 s and only when the text changed (the
+ * nothing (no power / display off / backlight off), so state is never colour alone. Changes of text or
+ * of that notice are spoken through this view's polite live region (kept apart from the bench's: a
+ * shared one would drop a bench message landing in the same frame), at most once per 2 s (the
  * ESP32 canvas has no live updates; a sketch can rewrite the glass many times a second, so every
  * write must not be spoken). Forced colours: Canvas/CanvasText, placeholders keep a dashed outline.
  */
-import { useEffect, useRef } from 'preact/hooks';
-import type { VNode } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Ref, VNode } from 'preact';
 import type { UnoI2cDisplayState } from '@tbi-lab/mcu';
 import type { MessageKey } from '../i18n/messages.en.js';
 import { isolateLtr } from '../i18n/i18n.js';
@@ -23,16 +25,29 @@ type T = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The spoken form: the same sentence the ESP32 canvas uses for the part. */
 export function lcdScreenText(t: T, state: UnoI2cDisplayState): string {
-  return lcdIsBlank(state)
-    ? t('lcd.blank')
-    : t('lcd.screen', {
+  const notice = lcdGrid(state).notice;
+  const screen = lcdIsBlank(state)
+    ? t('uno.lcd.blank')
+    : t('uno.lcd.spoken', {
         line1: isolateLtr(lcdLineText(state, 0)),
         line2: isolateLtr(lcdLineText(state, 1)),
       });
+  return notice
+    ? `${t(`uno.lcd.notice.${notice}` as 'uno.lcd.notice.unpowered')} ${screen}`
+    : screen;
 }
 
 /** The picture and its text alternative; no hooks, so tests can walk the returned tree. */
-export function UnoLcdView({ state, t }: { state: UnoI2cDisplayState; t: T }): VNode {
+export function UnoLcdView({
+  state,
+  t,
+  scroll,
+}: {
+  state: UnoI2cDisplayState;
+  t: T;
+  /** Set by `UnoLcd`: the scroll box's ref, and whether it overflows (then it is a focusable region). */
+  scroll?: { ref: Ref<HTMLDivElement>; focusable: boolean };
+}): VNode {
   const grid = lcdGrid(state);
   return (
     <figure
@@ -43,19 +58,27 @@ export function UnoLcdView({ state, t }: { state: UnoI2cDisplayState; t: T }): V
       aria-label={t('uno.lcd.name')}
     >
       <div
-        dir="ltr"
-        class={grid.lit ? 'uno-lcd-glass uno-lcd-lit' : 'uno-lcd-glass'}
-        aria-hidden="true"
+        class="uno-lcd-scroll"
+        ref={scroll?.ref}
+        {...(scroll?.focusable
+          ? { tabIndex: 0, role: 'region', 'aria-label': t('uno.lcd.scroll') }
+          : {})}
       >
-        {grid.rows.map((row, r) => (
-          <div class="uno-lcd-row" key={r} data-testid={`uno-lcd-row-${r + 1}`}>
-            {row.map((cell, c) => (
-              <span class={`uno-lcd-cell uno-lcd-${cell.kind}`} key={c} data-kind={cell.kind}>
-                {cell.ch}
-              </span>
-            ))}
-          </div>
-        ))}
+        <div
+          dir="ltr"
+          class={grid.lit ? 'uno-lcd-glass uno-lcd-lit' : 'uno-lcd-glass'}
+          aria-hidden="true"
+        >
+          {grid.rows.map((row, r) => (
+            <div class="uno-lcd-row" key={r} data-testid={`uno-lcd-row-${r + 1}`}>
+              {row.map((cell, c) => (
+                <span class={`uno-lcd-cell uno-lcd-${cell.kind}`} key={c} data-kind={cell.kind}>
+                  {cell.ch}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
       <ul class="visually-hidden" data-testid="uno-lcd-text">
         {Array.from({ length: LCD_ROWS }, (_, r) => (
@@ -98,9 +121,23 @@ export function UnoLcd({ state }: { state: UnoI2cDisplayState }) {
     announcer.current?.push(state);
   }, [state]);
   useEffect(() => () => announcer.current?.dispose(), []);
+  // The glass keeps a readable minimum size, so at narrow widths or large text it scrolls sideways
+  // (1.4.4); the box is a keyboard stop only while it actually overflows.
+  const box = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <>
-      <UnoLcdView state={state} t={t} />
+      <UnoLcdView state={state} t={t} scroll={{ ref: box, focusable: overflow }} />
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-lcd-announce">
         {message}
       </div>

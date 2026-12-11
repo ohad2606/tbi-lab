@@ -121,9 +121,51 @@ describe('UnoLcdView text alternative', () => {
       he['uno.lcd.notice.displayOff'],
     );
   });
-  it('speaks the ESP32 sentence, or "blank"', () => {
-    expect(lcdScreenText(t(en as Lang), state({}, 'Hi', ''))).toContain('line 1: ⁦Hi⁩');
-    expect(lcdScreenText(t(en as Lang), state({ displayOn: false }))).toBe(en['lcd.blank']);
+  it('speaks with the same LCD term as the hidden list, in both languages', () => {
+    const term = { en: 'LCD', he: 'צג LCD' };
+    for (const [code, lang] of [
+      ['en', en],
+      ['he', he],
+    ] as [keyof typeof term, Lang][]) {
+      const spoken = lcdScreenText(t(lang), state({}, 'Hi', ''));
+      expect(spoken).toContain(`${term[code]}, `);
+      expect(spoken).toContain('⁦Hi⁩');
+      expect(lcdScreenText(t(lang), state({}, '', ''))).toContain(term[code]);
+      expect(lang['uno.lcd.line1']).toContain(term[code]);
+      expect(lang['uno.lcd.name']).toContain(term[code]);
+      for (const k of Object.keys(lang).filter((k) => k.startsWith('uno.lcd.notice.')))
+        expect(lang[k as keyof typeof lang]).toContain(term[code]);
+    }
+    expect(lcdScreenText(t(en as Lang), state({ displayOn: false }))).toContain('LCD blank');
+  });
+  it('speaks a notice before the screen text', () => {
+    const s = lcdScreenText(t(en as Lang), state({ backlight: false }, 'Hi'));
+    expect(s.startsWith(en['uno.lcd.notice.noBacklight'])).toBe(true);
+    expect(s).toContain('⁦Hi⁩');
+  });
+  it('never uses the literal placeholder glyph in spoken or caption text', () => {
+    for (const lang of [en, he] as Lang[])
+      for (const [k, v] of Object.entries(lang))
+        if (k.startsWith('uno.lcd.')) expect(v).not.toContain('▯');
+    const v = UnoLcdView({ state: state({}, 'A�'), t: t(he as Lang) });
+    expect(textOf(find(v, (p) => p['data-testid'] === 'uno-lcd-undefined')[0])).not.toContain('▯');
+  });
+  it('the LCD region never speaks what the bench region speaks', () => {
+    // Two polite regions stay separate (a shared one would drop a bench message that lands in the
+    // same frame); this proves their texts can never be the same string.
+    for (const lang of [en, he] as Lang[]) {
+      const bench = Object.entries(lang)
+        .filter(([k]) => k.startsWith('uno.status.') || k.startsWith('uno.announce.'))
+        .map(([, v]) => v);
+      const lcd = [
+        lcdScreenText(t(lang), state({}, 'Reset', 'Running')),
+        lcdScreenText(t(lang), state({}, '', '')),
+        ...Object.keys(lang)
+          .filter((k) => k.startsWith('uno.lcd.notice.'))
+          .map((k) => lang[k as keyof typeof lang]),
+      ];
+      for (const x of lcd) for (const b of bench) expect(x).not.toBe(b);
+    }
   });
   it('has the same uno.lcd keys in both languages', () => {
     const keys = (o: object) =>
@@ -167,7 +209,7 @@ describe('LcdAnnouncer', () => {
 
   it('is silent for a blank first state and for unchanged text', () => {
     const a = mk();
-    a.push(state({ displayOn: false }));
+    a.push(state({}, '', ''));
     a.push(state({}, 'Hi'));
     a.push(state({}, 'Hi'));
     expect(spoken).toEqual(['Hi\nWorld']);
@@ -209,12 +251,25 @@ describe('LcdAnnouncer', () => {
     advance(5000);
     expect(spoken).toHaveLength(2);
   });
+  it('a notice-only change is spoken, still rate-limited', () => {
+    const a = mk();
+    a.push(state({}, 'A'));
+    advance(100);
+    a.push(state({ backlight: false }, 'A'));
+    expect(spoken).toHaveLength(1);
+    advance(1900);
+    expect(spoken).toHaveLength(2);
+    a.push(state({ backlight: false, powered: false }, 'A'));
+    advance(2000);
+    expect(spoken).toHaveLength(3);
+    expect(new Set(spoken).size).toBe(3);
+  });
   it('a display switched off is announced as blank', () => {
     const a = mk();
     a.push(state({}, 'A'));
     advance(2000);
     a.push(state({ displayOn: false }));
-    expect(spoken).toEqual(['A\nWorld', '']);
+    expect(spoken).toEqual(['A\nWorld', 'displayOff|']);
   });
 });
 
@@ -285,5 +340,12 @@ describe('UnoSimulation display plumbing', () => {
     expect(sim.view.displays).toEqual([]);
     vi.advanceTimersByTime(500);
     expect(sim.view.displays).toEqual([]);
+  });
+  it('the first update after a reset is not delayed', () => {
+    post('a');
+    vi.advanceTimersByTime(10);
+    sim.reset();
+    post('b');
+    expect(sim.view.displays[0]?.text[0]?.trim()).toBe('b');
   });
 });
