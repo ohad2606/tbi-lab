@@ -310,6 +310,24 @@ describe('links: display name (security F1)', () => {
     expect(isolated.match(/\u2069/g)?.length).toBe(1); // only our closing PDI
     expect(isolated.match(/\u2068/g)?.length).toBe(1);
   });
+  it('is idempotent: capping twice never adds a second ellipsis', () => {
+    const samples = [
+      'x'.repeat(61),
+      'x'.repeat(60) + '…',
+      'x'.repeat(59) + ' ' + 'y'.repeat(30),
+      'a'.repeat(58) + '\u{1F600}\u{1F600}\u{1F600}',
+      '…',
+      '   ',
+      '\u202e\u2069',
+      'x'.repeat(5000),
+      'a\u2069b ' + 'z'.repeat(80),
+    ];
+    for (const s of samples) {
+      const once = displayName(s);
+      expect(displayName(once)).toBe(once);
+      expect(once.endsWith('……')).toBe(false);
+    }
+  });
   it('an empty or all-control name still shows something', () => {
     expect(displayName('\u202e\u2069')).toBe('…');
   });
