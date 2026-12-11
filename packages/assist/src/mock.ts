@@ -36,7 +36,11 @@ export function templateParams(
 ): Record<string, string | { value: number; unit: string }> {
   const p: Record<string, string | { value: number; unit: string }> = {
     components: f.components.join(', '),
-    pins: f.pins.map((g) => `GPIO${g}`).join(', '),
+    // PLAN-UNO stream B: a non-ESP32 board's pins by their board labels (diagnose.ts).
+    pins:
+      typeof f.facts.pinNames === 'string'
+        ? f.facts.pinNames
+        : f.pins.map((g) => `GPIO${g}`).join(', '),
     code: f.code,
   };
   const unit = typeof f.facts.unit === 'string' ? f.facts.unit : '';
@@ -52,6 +56,8 @@ export function templateParams(
 /** The template a finding is explained with: its id's own, else its family's. */
 export function templateKey(f: Finding, has: (key: string) => boolean): string {
   const own = `assist.mock.${f.id}`;
+  // PLAN-UNO stream B: a board other than the ESP32 has its own board-neutral wording.
+  if (typeof f.facts.board === 'string' && has(`${own}.board`)) return `${own}.board`;
   if (has(own)) return own;
   return `assist.mock.family.${f.family}${f.certainty === 'indeterminate' ? '.indeterminate' : ''}`;
 }

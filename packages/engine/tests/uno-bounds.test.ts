@@ -293,3 +293,21 @@ describe('an Uno input reading a plain source (no logic part: no bounds)', () =>
     expect(new EngineSession(bench.snapshot(), { pins, board: UNO }).padModel).toBe(UNO_PAD);
   });
 });
+
+describe('PLAN-UNO stream B: a logic refusal names a non-ESP32 board (detail.board)', () => {
+  it('an Uno refusal carries board = the Uno; the same circuit on the ESP32 carries no board key', () => {
+    const { bench, pins } = padIntoGate(4700);
+    const uno = fails(run(bench, pins, { 2: 'output-high' }).o);
+    expect(uno.code).toBe('logic_mcu_output_uncharacterized');
+    expect(uno.detail).toMatchObject({ board: UNO, gpio: 2 });
+    const esp = fails(run(bench, pins, { 2: 'output-high' }, DEFAULT_BOARD).o);
+    expect(esp.code.startsWith('logic_')).toBe(true);
+    expect(esp.detail).not.toHaveProperty('board');
+  });
+
+  it('an Uno floating-input refusal names the board next to its input-mode pads', () => {
+    const { bench, pins } = padIntoGate();
+    const e = fails(run(bench, pins, {}).o);
+    expect(e).toMatchObject({ code: 'logic_input_floating', detail: { pads: [2], board: UNO } });
+  });
+});

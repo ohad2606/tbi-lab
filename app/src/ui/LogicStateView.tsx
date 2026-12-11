@@ -29,7 +29,7 @@ import {
 } from '@tbi-lab/engine';
 import { formatNumber, isMessageKey, isolateLtr, type LocaleInfo } from '../i18n/i18n.js';
 import type { MessageKey } from '../i18n/messages.en.js';
-import { datasheetPinName, formatResult } from '../sim/format.js';
+import { datasheetPinName, formatResult, otherBoard, padName } from '../sim/format.js';
 import { useAppState, useStore, useT } from './context.js';
 import { controlKind, pressControl, toggleControl } from './controls.js';
 
@@ -422,10 +422,15 @@ function pinViews({
       vil?: number;
       limit?: number;
       pads?: number[];
+      board?: string;
       worst?: number;
       causes?: string[];
     };
     const supplyCodes = ['logic_supply_current_uncharacterized', 'logic_supply_not_guaranteed'];
+    // PLAN-UNO stream B: a board other than the ESP32 names its pins as on the board (D2, A0).
+    const board = otherBoard(d.board);
+    const onBoard = (k: MessageKey): MessageKey =>
+      board && isMessageKey(`${k}.board`) ? (`${k}.board` as MessageKey) : k;
     return all.map(([pin, input]) => {
       if (failure.param !== pin)
         return {
@@ -440,10 +445,10 @@ function pinViews({
               : supplyCodes.includes(failure.code)
                 ? t('logic.why.supplyNotGuaranteed')
                 : failure.code === 'logic_mcu_input_not_guaranteed'
-                  ? t('logic.why.mcuInput')
+                  ? t(onBoard('logic.why.mcuInput'))
                   : failure.code === 'logic_mcu_output_uncharacterized' ||
                       failure.code === 'logic_mcu_pull_uncharacterized'
-                    ? t('logic.why.mcuDrive')
+                    ? t(onBoard('logic.why.mcuDrive'))
                     : t('logic.why.refusedElsewhere'),
         };
       const v = L(V(d.value));
@@ -470,11 +475,17 @@ function pinViews({
             volts: null,
             why: d.pads?.length
               ? t(
-                  (d.pads ?? []).length > 1
-                    ? 'logic.why.floatingPadsMany'
-                    : 'logic.why.floatingPads',
+                  onBoard(
+                    (d.pads ?? []).length > 1
+                      ? 'logic.why.floatingPadsMany'
+                      : 'logic.why.floatingPads',
+                  ),
                   {
-                    pads: L((d.pads ?? []).map((g) => `GPIO${g}`).join(', ')),
+                    pads: L(
+                      (d.pads ?? [])
+                        .map((g) => (board ? padName(board, g) : `GPIO${g}`))
+                        .join(', '),
+                    ),
                   },
                 )
               : t('logic.why.floating'),

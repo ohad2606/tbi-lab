@@ -11,6 +11,7 @@
  *
  * This is the trusted layer the AI explanation may only explain (provider.ts validates that).
  */
+import { ESP32_DEVKITC_BOARD, boardDef, isBoardId } from '@tbi-lab/domain';
 import type { EngineeringContext } from './context.js';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -419,6 +420,16 @@ export function diagnose(ctx: EngineeringContext): Finding[] {
     if (r.value) facts.value = r.value.value;
     if (r.gpio !== undefined) facts.gpio = r.gpio;
     if (r.otherGpio !== undefined) facts.otherGpio = r.otherGpio;
+    // PLAN-UNO stream B: a pad row of a board other than the ESP32 names that board and its pins
+    // as on the board (D13, A0), so no explanation calls them ESP32 GPIOs. ESP32 rows: unchanged.
+    if (r.gpio !== undefined && isBoardId(r.model) && r.model !== ESP32_DEVKITC_BOARD.id) {
+      const def = boardDef(r.model);
+      facts.board = r.model;
+      facts.pinNames = [r.gpio, r.otherGpio]
+        .filter((g): g is number => g !== undefined)
+        .map((g) => def.pins.find((p) => p.mcuPin === g)?.label ?? String(g))
+        .join(', ');
+    }
     push(
       id,
       {

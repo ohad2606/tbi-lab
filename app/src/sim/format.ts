@@ -107,7 +107,7 @@ type RatingLike = Pick<RatingWarning, 'component' | 'code' | 'value' | 'limit'> 
  * The board a pad row is about, when it is not the classic ESP32 (PLAN-UNO stream B): the engine
  * names a pad row's board type in `model`. Null for the ESP32 and for rows without a board.
  */
-function otherBoard(model: string | undefined): BoardDef | null {
+export function otherBoard(model: string | undefined): BoardDef | null {
   return model !== undefined && isBoardId(model) && model !== ESP32_DEVKITC_BOARD.id
     ? boardDef(model)
     : null;
@@ -117,7 +117,7 @@ function otherBoard(model: string | undefined): BoardDef | null {
  * A pad as the student sees it on the board: the ESP32's `IO<n>` (unchanged), any other board's
  * silkscreen label from its BoardDef (the Uno's `D13`, `A0`).
  */
-function padName(board: BoardDef | null, gpio: number): string {
+export function padName(board: BoardDef | null, gpio: number): string {
   if (!board) return `IO${gpio}`;
   return board.pins.find((p) => p.mcuPin === gpio)?.label ?? String(gpio);
 }
@@ -410,11 +410,17 @@ export function engineErrorMessage(
         reverse?: boolean;
         check?: string;
         forcedV?: number;
+        board?: string;
+        padVoh?: number;
       };
       const V = (v: number | undefined) =>
         typeof v === 'number' ? formatResult(locale, v, 'volt') : '';
+      // PLAN-UNO stream B: a board other than the ESP32 (engine `detail.board`) names its pins
+      // as on the board (D2, A0) and is worded by its `.board` variant, never as an ESP32 GPIO.
+      const board = otherBoard(d.board);
+      const gpioName = (g: number) => (board ? padName(board, g) : `GPIO${g}`);
       const pin = error.param?.startsWith('gpio')
-        ? isolateLtr(`GPIO${error.param.slice(4)}`)
+        ? isolateLtr(gpioName(Number(error.param.slice(4))))
         : isolateLtr(datasheetPinName(error.param ?? ''));
       // L3: a device whose datasheet rows differ from the single gates' words them itself
       // (`sim.error.<code>.<part>`), never with another device's figures.
@@ -464,10 +470,13 @@ export function engineErrorMessage(
       const reason = `sim.bound.reason.${d.condition ?? ''}`;
       const range = (r: [number, number] | undefined) =>
         r ? isolateLtr(r[0] === r[1] ? `V_CC = ${V(r[0])}` : `${V(r[0])} – ${V(r[1])}`) : '';
-      return t(isMessageKey(own) ? own : `sim.error.${error.code}`, {
+      const base: MessageKey = isMessageKey(own) ? own : `sim.error.${error.code}`;
+      const boardKey = `${base}.board`;
+      return t(board && isMessageKey(boardKey) ? boardKey : base, {
         components,
         pin,
-        pads: list((d.pads ?? []).map((g) => `GPIO${g}`)),
+        pads: list((d.pads ?? []).map(gpioName)),
+        voh: typeof d.padVoh === 'number' ? isolateLtr(`V_OH ≥ ${V(d.padVoh)}`) : '',
         // Each label with its value as ONE LTR run (never reordered or mirrored in RTL).
         vih: typeof d.vih === 'number' ? isolateLtr(`V_IH ${V(d.vih)}`) : '',
         vil: typeof d.vil === 'number' ? isolateLtr(`V_IL ${V(d.vil)}`) : '',
