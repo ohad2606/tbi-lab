@@ -258,6 +258,66 @@ const ACSR_ACIC = 0x04;
 const DIDR1 = 0x7f;
 const DIDR1_AIN = 0x03;
 
+const TIFR1_ICF1 = 0x20;
+const ICF1_BIT = 5;
+
+/** The data address and register of an IN/LDS (load) or OUT/STS (store) at word `pc`, or null. */
+function moveAt(
+  cpu: CPU,
+  pc: number,
+  load: boolean,
+): { addr: number; reg: number; words: number } | null {
+  const op = cpu.progMem[pc] ?? 0;
+  const reg = (op >> 4) & 0x1f;
+  if ((op & 0xf800) === (load ? 0xb000 : 0xb800))
+    return { addr: ((op & 0xf) | ((op & 0x600) >> 5)) + 32, reg, words: 1 };
+  if ((op & 0xfe0f) === (load ? 0x9000 : 0x9200))
+    return { addr: cpu.progMem[pc + 1] ?? 0, reg, words: 2 };
+  return null;
+}
+
+/** ORI/SBR or ANDI/CBR at word `pc`: the register (r16-r31), the constant and which one. */
+function immediateAt(cpu: CPU, pc: number): { reg: number; k: number; and: boolean } | null {
+  const op = cpu.progMem[pc] ?? 0;
+  const kind = op & 0xf000;
+  if (kind !== 0x6000 && kind !== 0x7000) return null;
+  return { reg: 16 + ((op >> 4) & 0xf), k: (op & 0xf) | ((op >> 4) & 0xf0), and: kind === 0x7000 };
+}
+
+/**
+ * The instruction reading `addr` (at `cpu.pc` during a read hook) is the first of a
+ * read-modify-write: SBI/CBI, or load into Rd, ORI/ANDI on Rd, store Rd back to `addr`
+ * (avr-gcc's `REG |= k` / `REG &= k`). The value read then only goes back into the register.
+ */
+function readModifyWrite(cpu: CPU, addr: number): boolean {
+  if (((cpu.progMem[cpu.pc] ?? 0) & 0xfd00) === 0x9800) return true; // SBI / CBI (read via addr)
+  const load = moveAt(cpu, cpu.pc, true);
+  if (!load || load.addr !== addr) return false;
+  const imm = immediateAt(cpu, cpu.pc + load.words);
+  if (!imm || imm.reg !== load.reg) return false;
+  const store = moveAt(cpu, cpu.pc + load.words + 1, false);
+  return !!store && store.addr === addr && store.reg === load.reg;
+}
+
+/**
+ * Whether the instruction reading TIFR1 (at `cpu.pc`) can see ICF1. Only forms that provably
+ * ignore bit 5 pass: SBIS/SBIC on another bit, a load followed by SBRS/SBRC on another bit or by
+ * ANDI without bit 5, or a read-modify-write. Any other read (the whole byte kept) counts.
+ */
+function readsIcf1(cpu: CPU, tifr: number): boolean {
+  const op = cpu.progMem[cpu.pc] ?? 0;
+  if ((op & 0xfd00) === 0x9900) return (op & 7) === ICF1_BIT; // SBIC / SBIS
+  if (readModifyWrite(cpu, tifr)) return false;
+  const load = moveAt(cpu, cpu.pc, true);
+  if (!load) return true;
+  const next = cpu.progMem[cpu.pc + load.words] ?? 0;
+  if ((next & 0xfc08) === 0xfc00 && ((next >> 4) & 0x1f) === load.reg)
+    return (next & 7) === ICF1_BIT; // SBRC / SBRS
+  const imm = immediateAt(cpu, cpu.pc + load.words);
+  if (imm && imm.and && imm.reg === load.reg) return !!(imm.k & TIFR1_ICF1);
+  return true;
+}
+
 /** Run `check` before the hook avr8js already put on `addr` (public `writeHooks`). */
 function chainWriteHook(cpu: CPU, addr: number, check: (value: number) => void): void {
   const next = cpu.writeHooks[addr];
@@ -296,11 +356,11 @@ const PORTS = [
  *    `endTransmission()` returns 2 and `requestFrom()` 0. SDA/SCL show no edges: only the
  *    pull-ups `Wire.begin` sets.
  *  - SPI, Timer 1 input capture and the TWI peripheral role stop the core (`onUnsupported`).
- *    Input capture is found from the registers a sketch writes or reads (see `guardInputCapture`);
- *    a sketch that only polls ICF1 in TIFR1 with the default settings is not found.
+ *    Input capture is found from the registers a sketch writes or reads (see `guardInputCapture`),
+ *    including a TIFR1 read that can see ICF1. The instruction pattern is read from flash, so a
+ *    TIFR1 read whose bit test the compiler moved away from the load also stops (never a miss).
  *  - The watchdog and the analog comparator stop the core too (`guardWatchdog`,
- *    `guardAnalogComparator`). `ACSR |= _BV(ACD)` (a read, then a write) stops as well: write
- *    `ACSR = _BV(ACD)` instead. Polling ACI/ACO only through Timer 1 (ICF1) is not found.
+ *    `guardAnalogComparator`). `ACSR |= _BV(ACD)` runs on (a recognised read-modify-write).
  *  - EEPROM: an erase-and-write takes 2 x 1.8 ms = 3.6 ms (avr8js adds the erase and the write
  *    times); the datasheet gives 3.4 ms for the atomic operation. Erase-only and write-only modes
  *    take 1.8 ms, as on the chip. No wear-out and no power-loss corruption are modelled.
@@ -402,7 +462,9 @@ export class Avr8jsCore implements AvrCore {
   /**
    * Timer 1 input capture needs the ICP1 pin (D8) edge time, which avr8js does not model. Writing
    * ICIE1, ICES1 or ICNC1, or reading ICR1 while ICR1 is not the timer's TOP (WGM 8, 10, 12, 14),
-   * stops the core. Chained after avr8js's own timer hooks, which still run.
+   * stops the core. So does a TIFR1 read that can see ICF1 (`readsIcf1`): avr8js never sets ICF1,
+   * neither on a D8 edge nor at TOP in the ICR1 modes, so polling it would wait for ever.
+   * Chained after avr8js's own timer hooks, which still run.
    */
   private guardInputCapture(cpu: CPU): void {
     const { TIMSK, TCCRA, TCCRB, ICR } = timer1Config;
@@ -422,6 +484,11 @@ export class Avr8jsCore implements AvrCore {
     };
     cpu.readHooks[ICR] = read;
     cpu.readHooks[ICR + 1] = read;
+    const { TIFR } = timer1Config;
+    cpu.readHooks[TIFR] = (addr) => {
+      if (readsIcf1(cpu, TIFR)) refuse();
+      return cpu.data[addr]!;
+    };
   }
 
   /**
@@ -459,7 +526,10 @@ export class Avr8jsCore implements AvrCore {
   /**
    * The analog comparator (AIN0 = D6, AIN1 = D7) is not modelled: avr8js has none, so ACO and ACI
    * would read whatever was last written. The run stops on any read of ACSR (ACO/ACI are the
-   * comparator's output), on ACIE or ACIC written while the comparator is on (ACD = 0: an
+   * comparator's output) except a read-modify-write (`ACSR |= _BV(ACD)`, `ACSR &= ~_BV(ACIE)`),
+   * whose value only goes back into ACSR (ACO is read-only and ACI is never set here, as on a
+   * chip whose comparator never fired; the written value is checked like any other), on ACIE or
+   * ACIC written while the comparator is on (ACD = 0: an
    * interrupt or a Timer 1 capture that would never come), and on DIDR1 bits (the chip then reads
    * D6/D7 as 0, which avr8js does not do). Writing ACD, ACBG or ACIS alone and ADCSRB.ACME change
    * nothing a program can observe without one of those, so they run on.
@@ -472,7 +542,7 @@ export class Avr8jsCore implements AvrCore {
       if (!(value & ACSR_ACD) && value & (ACSR_ACIE | ACSR_ACIC)) refuse();
     });
     cpu.readHooks[ACSR] = (addr) => {
-      refuse();
+      if (!readModifyWrite(cpu, ACSR)) refuse();
       return cpu.data[addr]!;
     };
     chainWriteHook(cpu, DIDR1, (value) => {

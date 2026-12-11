@@ -193,5 +193,63 @@ describe('Uno peripherals: modelled or an explicit stop', () => {
       );
       expect(error).toBeNull();
     });
+    // `ACSR |= _BV(ACD)` (avr-gcc: in r24,0x30; ori r24,0x80; out 0x30,r24) only switches the
+    // comparator off: the value read goes straight back into ACSR, nothing else sees ACO.
+    it('ACSR |= _BV(ACD) (read-modify-write that switches the comparator off) runs on', () => {
+      expect(runAsm(asm.in(24, 0x30), asm.ori(24, 0x80), asm.out(0x30, 24))).toBeNull();
+    });
+    it('ACSR &= ~_BV(ACIE) (read-modify-write that only clears bits) runs on', () => {
+      expect(runAsm(asm.in(24, 0x30), asm.andi(24, 0xf7), asm.out(0x30, 24))).toBeNull();
+    });
+    it('ACSR |= _BV(ACIE) with the comparator on still stops the run', () => {
+      const error = runAsm(asm.in(24, 0x30), asm.ori(24, 0x08), asm.out(0x30, 24));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+    });
+    it('testing ACO (in, then sbrs on bit 5) stops the run', () => {
+      const error = runAsm(asm.in(24, 0x30), asm.sbrs(24, 5), asm.inc(16));
+      expect(error?.code).toBe('mcu_unsupported_analog_comparator');
+    });
+
+    // TIFR1 (I/O 0x16, data 0x36): ICF1 is bit 5. avr8js never sets it (no ICP1 edges, and not
+    // at TOP in the ICR1 modes), so polling it is input capture without the interrupt.
+    it('polling ICF1 (sbis TIFR1, 5) stops the run', () => {
+      const error = runAsm(asm.sbis(0x16, 5), asm.inc(16));
+      expect(error?.code).toBe('mcu_unsupported_input_capture');
+      expect(error?.message).toContain('timer1_input_capture');
+    });
+    it('polling ICF1 (sbic TIFR1, 5) stops the run', () => {
+      expect(runAsm(asm.sbic(0x16, 5), asm.inc(16))?.code).toBe('mcu_unsupported_input_capture');
+    });
+    it('testing ICF1 after in (sbrc / andi) stops the run', () => {
+      expect(runAsm(asm.in(24, 0x16), asm.sbrc(24, 5), asm.inc(16))?.code).toBe(
+        'mcu_unsupported_input_capture',
+      );
+      expect(runAsm(asm.lds(24, 0x36), asm.andi(24, 0x20), asm.inc(16))?.code).toBe(
+        'mcu_unsupported_input_capture',
+      );
+    });
+    it('reading all of TIFR1 into a variable stops the run (ICF1 would be in it)', () => {
+      expect(runAsm(asm.in(24, 0x16), asm.sts(0x100, 24))?.code).toBe(
+        'mcu_unsupported_input_capture',
+      );
+    });
+    it('polling TOV1 / OCF1A in TIFR1 (other bits) runs on', () => {
+      const error = runAsm(
+        asm.sbis(0x16, 0),
+        asm.inc(16),
+        asm.sbic(0x16, 1),
+        asm.inc(16),
+        asm.in(24, 0x16),
+        asm.sbrs(24, 2),
+        asm.inc(16),
+        asm.in(24, 0x16),
+        asm.andi(24, 0x01),
+        asm.in(24, 0x16), // TIFR1 |= _BV(TOV1): the value read only goes back into TIFR1
+        asm.ori(24, 0x01),
+        asm.out(0x16, 24),
+        [0x9a00 | (0x16 << 3) | 1], // sbi TIFR1, OCF1A (the Servo library's TIFR1 |= _BV(OCF1A))
+      );
+      expect(error).toBeNull();
+    });
   });
 });
