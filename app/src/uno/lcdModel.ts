@@ -73,9 +73,11 @@ export function lcdIsBlank(state: UnoI2cDisplayState): boolean {
   return Array.from({ length: LCD_ROWS }, (_, r) => lcdLineText(state, r)).every((l) => l === '');
 }
 
-/** The key the spoken update is compared on: only a change of what is shown is news. */
+/** The key the spoken update is compared on: a change of what is shown, or of why it is dark, is news. */
 export function lcdSpokenKey(state: UnoI2cDisplayState): string {
-  return lcdIsBlank(state) ? '' : `${lcdLineText(state, 0)}\n${lcdLineText(state, 1)}`;
+  const text = lcdIsBlank(state) ? '' : `${lcdLineText(state, 0)}\n${lcdLineText(state, 1)}`;
+  const notice = lcdGrid(state).notice;
+  return notice ? `${notice}|${text}` : text;
 }
 
 export interface LcdAnnouncerDeps {

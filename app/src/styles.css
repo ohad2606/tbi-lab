@@ -5831,14 +5831,18 @@ select {
   max-width: 26rem;
   container-type: inline-size;
 }
+.uno-lcd-scroll {
+  overflow-x: auto;
+}
 .uno-lcd-glass {
+  min-width: min-content;
   background: #c3cbb0;
   color: #18200c;
   border: 3px solid var(--ink);
   border-radius: 4px;
   padding: 0.5rem;
   font:
-    600 min(1.25rem, 4.6cqw) ui-monospace,
+    600 clamp(1rem, 4.6cqw, 1.25rem) ui-monospace,
     'SFMono-Regular',
     Menlo,
     Consolas,
@@ -5849,7 +5853,7 @@ select {
 }
 .uno-lcd-row {
   display: grid;
-  grid-template-columns: repeat(16, minmax(0, 1fr));
+  grid-template-columns: repeat(16, minmax(1ch, 1fr));
   gap: 1px;
 }
 .uno-lcd-cell {
@@ -5857,7 +5861,7 @@ select {
   line-height: 1.6;
   background: rgba(0, 0, 0, 0.1);
   white-space: pre;
-  min-width: 0;
+  min-width: 1ch;
 }
 .uno-lcd-undefined {
   outline: 1px dashed #18200c;
