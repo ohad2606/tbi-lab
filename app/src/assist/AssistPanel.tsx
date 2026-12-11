@@ -73,7 +73,10 @@ export function findingText(locale: LocaleInfo, a: Analysis, f: Finding): string
       );
   }
   const key = `assist.analysis.${f.id}`;
-  const subjects = [...f.components, ...f.pins.map((p) => `GPIO${p}`)].join(', ');
+  const subjects = [
+    ...f.components,
+    ...(typeof f.facts.pinNames === 'string' ? [f.facts.pinNames] : f.pins.map((p) => `GPIO${p}`)),
+  ].join(', ');
   const feature =
     typeof f.facts.feature === 'string'
       ? f.facts.feature

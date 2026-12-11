@@ -778,8 +778,17 @@ export class EngineSession {
     };
   }
 
+  /**
+   * PLAN-UNO stream B: a logic refusal of a session whose board is not the classic ESP32 names
+   * that board (`detail.board`, a BoardId), so the app words the pins and limits for it (D2, A0),
+   * never as ESP32 GPIOs. Additive only: an ESP32 session's errors are unchanged.
+   */
   private fail(error: EngineError): SolveFailure {
-    return { ok: false, ...this.base(), error };
+    const named =
+      this.board !== DEFAULT_BOARD && error.code.startsWith('logic_')
+        ? { ...error, detail: { ...error.detail, board: this.board } }
+        : error;
+    return { ok: false, ...this.base(), error: named };
   }
 
   private psuSettings(c: ComponentInstance) {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { simLimitText, simLimitUi } from '../runtime/limits.js';
 import { LearnMore, sectionForFailure } from './Capabilities.js';
 import { PREVIEW_NAME } from '../deployment.js';
-import { isolateLtr } from '../i18n/i18n.js';
+import { isolateLtr, type LocaleInfo } from '../i18n/i18n.js';
 import type { SimFailure } from '../sim/controller.js';
 import type { RatingWarning } from '@tbi-lab/engine';
 import { engineErrorParts, groupByComponent, ratingRow, simFailureMessage } from '../sim/format.js';
@@ -389,13 +389,36 @@ export function RatingGroup({ component, rows }: { component: string; rows: Rati
           { component: isolateLtr(component) },
         )}
       </span>
-      <ul class="rating-list">
-        {rows.map((w) => (
-          <li key={w.code} data-code={w.code} data-unreliable={w.unreliable ? 'true' : undefined}>
-            {ratingRow(locale, w)}
-          </li>
-        ))}
-      </ul>
+      <RatingList locale={locale} rows={rows} />
     </div>
+  );
+}
+
+/**
+ * A stable, unique key per rating row (a11y review of #293): two pads of one board can share a
+ * code (the Uno's D13 and D12 both over their source current), so the key is the code with the
+ * pad(s) and channel, plus the row's index only if that still repeats.
+ */
+export function ratingRowKeys(rows: readonly RatingWarning[]): string[] {
+  const seen = new Set<string>();
+  return rows.map((w, i) => {
+    const base = [w.code, w.gpio ?? '', w.otherGpio ?? '', w.channel ?? ''].join(':');
+    const key = seen.has(base) ? `${base}#${i}` : base;
+    seen.add(key);
+    return key;
+  });
+}
+
+/** The rows of one over-stressed part (no hooks: rendered by RatingGroup, tested directly). */
+export function RatingList({ locale, rows }: { locale: LocaleInfo; rows: RatingWarning[] }) {
+  const keys = ratingRowKeys(rows);
+  return (
+    <ul class="rating-list">
+      {rows.map((w, i) => (
+        <li key={keys[i]} data-code={w.code} data-unreliable={w.unreliable ? 'true' : undefined}>
+          {ratingRow(locale, w)}
+        </li>
+      ))}
+    </ul>
   );
 }

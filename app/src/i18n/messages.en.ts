@@ -347,10 +347,28 @@ export const en = {
     'Not simulated: the ESP32 pin reading this output would not read a guaranteed level (see the message above).',
   'logic.why.mcuDrive':
     'Not simulated: the ESP32 pin driving this part’s input has no guaranteed level here (see the message above).',
+  'logic.why.mcuInput.board':
+    'Not simulated: the board pin reading this output would not read a guaranteed level (see the message above).',
+  'logic.why.mcuDrive.board':
+    'Not simulated: the board pin driving this part’s input has no guaranteed level here (see the message above).',
   'sim.error.logic_mcu_input_not_guaranteed.low':
     '{components}: {pin}, an ESP32 input, reads this logic output at {voltage} in the simulation, but within the datasheet bounds ({causes}) it can be at {worst}, {cmp}. The ESP32 would not read a guaranteed LOW, so the circuit is not simulated. A gate output LOW is guaranteed close to GND only at light load (the datasheet row V_OL ≤ 0.1 V at up to 100 µA): lighten what the output sinks (e.g. a larger pull-up) or what lies between it and the pin.',
   'sim.error.logic_mcu_pull_uncharacterized.reads':
     '{components}: {pin}, an ESP32 input that reads this logic output, has its internal pull resistor enabled. The ESP32 datasheet gives that resistor only as typical (45 kΩ, no minimum or maximum), so the load it puts on the output, and the level the pin reads, are not guaranteed: the circuit is not simulated. Turn the internal pull off (a plain input).',
+  'sim.error.logic_input_undefined.mcu_high.board':
+    '{components}: input {pin} is at {voltage}, driven HIGH by {pads}, a board pin whose datasheet guarantees only {voh}. That is between {vil} and {vih} ({vccEq}): the pin cannot drive a guaranteed HIGH into this gate here, so the circuit is not simulated. Lighten the load on the pin, or power the gate where the pin’s guaranteed HIGH reaches its V_IH.',
+  'sim.error.logic_mcu_input_not_guaranteed.board':
+    '{components}: {pin}, a board input, reads this logic output at {voltage} in the simulation, but within the datasheet bounds ({causes}) it can be at {worst}, {cmp}. The board would not read a guaranteed HIGH, so the circuit is not simulated. A gate output HIGH is guaranteed close to its rail only at light load (the datasheet row V_OH ≥ V_CC − 0.1 V at up to 100 µA): lighten the load on that output.',
+  'sim.error.logic_mcu_input_not_guaranteed.undefined.board':
+    '{components}: {pin}, a board input, reads this logic output at {voltage}, between the board’s {vil} and {vih}: no defined level, so the circuit is not simulated.',
+  'sim.error.logic_mcu_input_not_guaranteed.low.board':
+    '{components}: {pin}, a board input, reads this logic output at {voltage} in the simulation, but within the datasheet bounds ({causes}) it can be at {worst}, {cmp}. The board would not read a guaranteed LOW, so the circuit is not simulated. A gate output LOW is guaranteed close to GND only at light load (the datasheet row V_OL ≤ 0.1 V at up to 100 µA): lighten what the output sinks (e.g. a larger pull-up) or what lies between it and the pin.',
+  'sim.error.logic_mcu_output_uncharacterized.board':
+    '{components}: {pin} drives a logic input while carrying {current}, more than {limit}. The board’s datasheet guarantees its output levels (V_OH, V_OL) at its own test current; next to a logic part the simulator relies on them only up to 100 µA, the standard CMOS-load test current (a conservative engineering assumption, owner decision S30-L1, applied to every board), so the level under this load is not guaranteed and the circuit is not simulated. Use a larger pull resistor or a lighter load.',
+  'sim.error.logic_mcu_pull_uncharacterized.board':
+    '{components}: {pin} holds a logic input through its internal pull resistor. The simulator does not yet use a guaranteed range for this board’s internal pull resistor in the logic checks, so the level is not guaranteed and the circuit is not simulated. Use an external pull resistor.',
+  'sim.error.logic_mcu_pull_uncharacterized.reads.board':
+    '{components}: {pin}, a board input that reads this logic output, has its internal pull resistor enabled. The simulator does not yet use a guaranteed range for this board’s internal pull resistor in the logic checks, so the load it puts on the output, and the level the pin reads, are not guaranteed: the circuit is not simulated. Turn the internal pull off (a plain input).',
   'sim.error.logic_output_uncharacterized.forced':
     '{components}: output {pin} would be pulled {forced} past its own rail (above V_CC while HIGH, or below GND while LOW; that is the overdrive with the output modelled as blocking, not a voltage the real part reaches). The datasheet characterizes no current into a HIGH output (or out of a LOW one) and the simulator does not invent one, so the circuit is not simulated. Remove whatever pulls the output past its rail — another driver, or a resistor to a higher (lower) voltage.',
   'sim.error.logic_output_uncharacterized.reverse':
@@ -417,6 +435,10 @@ export const en = {
     'Nothing drives this input: the only possible source on its net (directly or through resistors) is {pads}, an ESP32 pin in input mode (high impedance). The simulation is refused. Add a pull-down or pull-up (10 kΩ).',
   'logic.why.floatingPadsMany':
     'Nothing drives this input: the only possible sources on its net (directly or through resistors) are {pads}, ESP32 pins in input mode (high impedance). The simulation is refused. Add a pull-down or pull-up (10 kΩ).',
+  'logic.why.floatingPads.board':
+    'Nothing drives this input: the only possible source on its net (directly or through resistors) is {pads}, a board pin in input mode (high impedance). The simulation is refused. Add a pull-down or pull-up (10 kΩ).',
+  'logic.why.floatingPadsMany.board':
+    'Nothing drives this input: the only possible sources on its net (directly or through resistors) are {pads}, board pins in input mode (high impedance). The simulation is refused. Add a pull-down or pull-up (10 kΩ).',
   'logic.why.floating':
     'Nothing drives this input: no resistive or source path reaches it (unconnected, or only through an LED, diode, transistor junction, buzzer or capacitor, which set no level). A floating CMOS input has no defined level, so the simulation is refused.',
   'logic.why.undefined':
@@ -2240,6 +2262,10 @@ export const en = {
     '{components}: nothing drives input {pin}. The only possible source on its net (directly or through resistors) is {pads}, an ESP32 pin in input mode (high impedance), for example before the firmware’s setup() makes it an output. An undriven CMOS input has no defined level (the datasheet: do not leave CMOS inputs floating). Add a pull-down or pull-up resistor (TI recommends 10 kΩ) so the input is defined while the pin is not driving.',
   'sim.error.logic_input_floating.mcu_inputs':
     '{components}: nothing drives input {pin}. The only possible sources on its net (directly or through resistors) are {pads}, ESP32 pins in input mode (high impedance), for example before the firmware’s setup() makes them outputs. An undriven CMOS input has no defined level (the datasheet: do not leave CMOS inputs floating). Add a pull-down or pull-up resistor (TI recommends 10 kΩ) so the input is defined while the pins are not driving.',
+  'sim.error.logic_input_floating.mcu_input.board':
+    '{components}: nothing drives input {pin}. The only possible source on its net (directly or through resistors) is {pads}, a board pin in input mode (high impedance), for example before the program’s setup() makes it an output. An undriven CMOS input has no defined level (the datasheet: do not leave CMOS inputs floating). Add a pull-down or pull-up resistor (TI recommends 10 kΩ) so the input is defined while the pin is not driving.',
+  'sim.error.logic_input_floating.mcu_inputs.board':
+    '{components}: nothing drives input {pin}. The only possible sources on its net (directly or through resistors) are {pads}, board pins in input mode (high impedance), for example before the program’s setup() makes them outputs. An undriven CMOS input has no defined level (the datasheet: do not leave CMOS inputs floating). Add a pull-down or pull-up resistor (TI recommends 10 kΩ) so the input is defined while the pins are not driving.',
   'limitation.logic_package_dc_no_delay':
     'DC only: propagation delay is not simulated (SN74LVC08A datasheet §5.9, −40 °C to 85 °C: t_pd 1–4.1 ns at V_CC 3.3 V ± 0.3 V; 1–4.8 ns at 2.7 V; 1–6.9 ns at 2.5 V ± 0.2 V; 1–9.8 ns at 1.8 V ± 0.15 V). Circuits that depend on it are refused: feedback between gates (latches, oscillators), PWM into a gate, clocks.',
   'limitation.logic_package_input_band':
@@ -2545,6 +2571,8 @@ export const en = {
     'The electrical result puts more current through {components} than its datasheet maximum of {limit}.',
   'assist.mock.gpio.drive_current':
     'An ESP32 pad ({pins}) would have to supply more current than the datasheet allows a pad ({limit}). Something on that pin draws too much, typically an LED without a resistor.',
+  'assist.mock.gpio.drive_current.board':
+    'A board pin ({pins}) would carry more current than the datasheet allows a pin ({limit}). Something on that pin draws too much, typically an LED without a resistor.',
   'assist.mock.i2c.clock_exceeded':
     'The program runs the I2C bus faster than {components} is rated for, so the simulator does not claim the transfer works.',
   'assist.mock.build.compile_error':
