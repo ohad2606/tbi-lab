@@ -21,12 +21,15 @@ import {
   isProgramId,
   loadProgramHex,
   usesAnalog,
+  usesServo,
   type UnoProgramId,
 } from './devHex.js';
 import { UnoSerialMonitor } from './serialMonitor.js';
 import { UnoLcd } from './lcd.js';
 import { buildPotCircuit } from './potCircuit.js';
 import { UnoPotView } from './potSlider.js';
+import { AngleThrottle, buildServoCircuit } from './servoModel.js';
+import { UnoServoView, servoText } from './servoView.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
 
@@ -104,6 +107,31 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
     wasSlow.current = slow;
   }, [slow]);
 
+  // The servo angle is spoken at most once a second and only when it changed (AngleThrottle); the
+  // visible text follows every whole degree. A pending trailing announcement waits on a timer.
+  const throttle = useRef(new AngleThrottle());
+  const servoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const servoRunning = view.status === 'running' && usesServo(program);
+  useEffect(() => {
+    const clearTimer = () => {
+      if (servoTimer.current !== null) clearTimeout(servoTimer.current);
+      servoTimer.current = null;
+    };
+    clearTimer();
+    const deg = view.servoDeg;
+    if (!servoRunning || deg === null) {
+      throttle.current.reset();
+      return;
+    }
+    const step = () => {
+      const r = throttle.current.offer(deg, performance.now());
+      if (r.say !== null) announce(servoText(t, r.say, true));
+      if (r.waitMs !== null) servoTimer.current = setTimeout(step, r.waitMs);
+    };
+    step();
+    return clearTimer;
+  }, [servoRunning, view.servoDeg]);
+
   const active = view.status === 'starting' || view.status === 'running';
   const press = (disabled: boolean, fn: () => void) => () => {
     if (!disabled) fn();
@@ -153,6 +181,9 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
           }}
         />
       )}
+      {usesServo(program) && (
+        <UnoServoView t={t} deg={view.servoDeg} running={view.status === 'running'} />
+      )}
       <div class="sim-controls uno-controls" role="group" aria-label={t('uno.controls')}>
         <button
           type="button"
@@ -164,7 +195,9 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
             () =>
               void (usesAnalog(program)
                 ? sim.run(undefined, buildPotCircuit(pot))
-                : sim.run(doc ?? undefined)),
+                : usesServo(program)
+                  ? sim.run(undefined, buildServoCircuit())
+                  : sim.run(doc ?? undefined)),
           )}
         >
           {t('sim.run')}

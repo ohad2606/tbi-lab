@@ -55,9 +55,11 @@ describe('K9 a11y', () => {
     const all = blocks.join('\n');
     expect(all).toContain('.build-icon.spinning');
     expect(all).toContain('.mcu-terminal-chevron');
+    // PLAN-UNO Phase 7 S3: the Uno dev-bench servo horn turns with a short transition.
+    expect(all).toContain('.uno-servo-arm-group');
     const uses = (css.match(/^\s*(?:animation|transition)[a-z-]*:.*$/gm) ?? []).filter(
       (l) => !/:\s*none/.test(l),
     );
-    expect(uses.length).toBe(2);
+    expect(uses.length).toBe(3);
   });
 });

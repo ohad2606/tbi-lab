@@ -4,11 +4,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
-import type { UnoWorkerMessage, UnoWorkerRequest } from '@tbi-lab/mcu';
+import { SERIAL_RX_BACKLOG_MAX, type UnoWorkerMessage, type UnoWorkerRequest } from '@tbi-lab/mcu';
 import { en } from '../i18n/messages.en.js';
 import { he } from '../i18n/messages.he.js';
 import {
   AnnounceThrottle,
+  type InputDropped,
+  RX_BACKLOG_BYTES,
   NO_INPUT_DROPPED,
   droppedSentences,
   takeDropped,
@@ -176,5 +178,21 @@ describe('the monitor markup', () => {
     const attrs = n!.props as Record<string, unknown>;
     expect(attrs['aria-live']).toBeUndefined();
     expect(attrs.role).toBeUndefined();
+  });
+  it('describes the input by the hint, then the notice, only while the notice is shown', () => {
+    const inputOf = (d: InputDropped) =>
+      find(UnoSerialMonitorView(props(d)), 'uno-serial-input')!.props as Record<string, unknown>;
+    expect(inputOf(NO_INPUT_DROPPED)['aria-describedby']).toBe('uno-serial-send-hint');
+    expect(inputOf({ stopped: 1, overflow: 0 })['aria-describedby']).toBe(
+      'uno-serial-send-hint uno-serial-notdelivered',
+    );
+    const n = find(
+      UnoSerialMonitorView(props({ stopped: 1, overflow: 0 })),
+      'uno-serial-notdelivered',
+    );
+    expect((n!.props as Record<string, unknown>).id).toBe('uno-serial-notdelivered');
+  });
+  it('names the same backlog size as the board', () => {
+    expect(RX_BACKLOG_BYTES).toBe(SERIAL_RX_BACKLOG_MAX);
   });
 });
