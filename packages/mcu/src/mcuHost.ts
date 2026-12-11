@@ -182,6 +182,12 @@ export interface McuHost {
   /** Terminal -> MCU: bytes for the MCU's serial receiver (rule 4). Lost while the MCU is stopped. */
   writeSerial(bytes: Uint8Array): void;
   /**
+   * Optional. Cumulative bytes passed to `writeSerial` that did not reach the MCU: `stopped` =
+   * the board was stopped or held in reset, `overflow` = the host's input backlog was full.
+   * Lets the app say "N bytes were not delivered". Hosts that cannot tell leave it out.
+   */
+  readonly serialInputDropped?: { readonly stopped: number; readonly overflow: number };
+  /**
    * Engine -> MCU: the solved node voltage on an analog pad from now on, and the source (Thevenin)
    * resistance behind it (rule 6). Refuses a pad without an analog input with `mcu_unknown_pad`.
    */

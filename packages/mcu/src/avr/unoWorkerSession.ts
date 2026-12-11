@@ -121,6 +121,16 @@ export type UnoWorkerMessage =
       readonly baud: number;
     }
   | { readonly type: 'state'; readonly state: 'running' | 'stopped'; readonly timeNs: number }
+  /**
+   * Typed bytes that did not reach the board, cumulative; posted when the totals change.
+   * `stopped`: the board was stopped / in reset. `overflow`: the input backlog was full.
+   */
+  | {
+      readonly type: 'serialInputDropped';
+      readonly stopped: number;
+      readonly overflow: number;
+      readonly timeNs: number;
+    }
   /** Virtual seconds per wall second; below 1 the machine is slower than real time. */
   | { readonly type: 'speed'; readonly speed: number; readonly timeNs: number }
   /** `engine`: the engine's own stable error, with code `circuit_refused`. */
@@ -207,6 +217,7 @@ export class UnoWorkerSession {
   private readonly loop: RunLoop;
   private loaded = false;
   private serialOut: number[] = [];
+  private postedDropped = { stopped: 0, overflow: 0 };
   private serialAtNs = 0;
   /** A fault was posted while handling the current request: do not start running after it. */
   private failed = false;
@@ -309,6 +320,14 @@ export class UnoWorkerSession {
         }
       } else {
         this.host.writeSerial(request.bytes);
+        const d = this.host.serialInputDropped;
+        if (
+          d.stopped !== this.postedDropped.stopped ||
+          d.overflow !== this.postedDropped.overflow
+        ) {
+          this.postedDropped = d;
+          this.post({ type: 'serialInputDropped', ...d, timeNs: this.host.timeNs });
+        }
       }
     } catch (error) {
       this.fault(faultCode(error), engineErrorOf(error));

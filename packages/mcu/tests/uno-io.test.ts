@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   McuHostError,
+  SERIAL_RX_BACKLOG_MAX,
   UnoHost,
   parseIntelHex,
   unoPadOf,
@@ -230,5 +231,52 @@ describe('Arduino core on the Uno: Serial and time (5.1 s of virtual time)', () 
       const simulatedUs = (mark.timeNs - marks[0]!.timeNs) / 1000;
       expect(Math.abs(simulatedUs - (micros[i]! - micros[0]!))).toBeLessThan(10);
     });
+  });
+});
+
+describe('Serial input guards: huge pastes and a stopped board', () => {
+  const echo = () =>
+    rig(
+      program(
+        asm.ldi(16, 0x02), asm.sts(UCSR0A, 16),
+        asm.ldi(16, 16), asm.sts(UBRR0L, 16),
+        asm.ldi(16, 0x18), asm.sts(UCSR0B, 16),
+        asm.lds(18, UCSR0A),
+        asm.sbrs(18, 7), asm.rjmp(12, 9),
+        asm.lds(17, UDR0), asm.sts(UDR0, 17), asm.rjmp(17, 9),
+      ),
+    ); // prettier-ignore
+
+  it('a 1 MiB paste does not throw; the backlog is capped and the overflow is counted', () => {
+    const r = echo();
+    r.host.runUntil(1 * MS);
+    const big = new Uint8Array(1024 * 1024).fill(0x41);
+    expect(() => r.host.writeSerial(big)).not.toThrow();
+    // The first SERIAL_RX_BACKLOG_MAX bytes of one paste are kept; the rest is counted.
+    const d = r.host.serialInputDropped;
+    expect(d.stopped).toBe(0);
+    expect(d.overflow).toBe(big.length - SERIAL_RX_BACKLOG_MAX);
+  });
+
+  it('bytes that arrive while stopped are counted, not delivered later', () => {
+    const r = echo();
+    r.host.runUntil(1 * MS);
+    r.host.stop();
+    r.host.writeSerial(new Uint8Array(7));
+    r.host.writeSerial(new Uint8Array(3));
+    expect(r.host.serialInputDropped).toEqual({ stopped: 10, overflow: 0 });
+    r.host.reset();
+    r.host.runUntil(r.host.timeNs + 2 * MS);
+    expect(text(r.serial)).toBe('');
+  });
+
+  it('a normal input is delivered complete and in order, even in two writes', () => {
+    const r = echo();
+    r.host.runUntil(1 * MS);
+    r.host.writeSerial(new TextEncoder().encode('Hel'));
+    r.host.writeSerial(new TextEncoder().encode('lo, world'));
+    r.host.runUntil(r.host.timeNs + 20 * MS);
+    expect(text(r.serial)).toBe('Hello, world');
+    expect(r.host.serialInputDropped).toEqual({ stopped: 0, overflow: 0 });
   });
 });

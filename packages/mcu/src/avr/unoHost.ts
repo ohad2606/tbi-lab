@@ -108,6 +108,14 @@ interface ScheduledInput {
   readonly cycle: number;
 }
 
+/**
+ * Most bytes the host keeps waiting for the receiver. The real chip holds 1 byte in UDR0 plus
+ * the Arduino core's 64-byte ring; a person types or pastes a line or two. 4096 bytes (about
+ * 4 s of 9600-baud traffic) covers any sensible paste and bounds memory on a weak PC; the rest
+ * is dropped and counted in `serialInputDropped.overflow`, never silently.
+ */
+export const SERIAL_RX_BACKLOG_MAX = 4096;
+
 export class UnoHost implements McuHost {
   private core: AvrCore | null = null;
   private cycleOrigin = 0;
@@ -119,8 +127,12 @@ export class UnoHost implements McuHost {
   private stretchEnd: number | null = null;
   /** Inputs that are due later, in the order they apply. */
   private scheduled: ScheduledInput[] = [];
+  /** Bytes waiting for the receiver; `rxHead` is the next one (no O(n) `shift`). */
   private rxQueue: number[] = [];
+  private rxHead = 0;
   private rxBusy = false;
+  private droppedStopped = 0;
+  private droppedOverflow = 0;
   /** What the circuit put on A0-A5 (index = ADC channel): it outlives reset, stop and load. */
   private readonly analog: ({ volts: number; sourceOhm: number } | undefined)[] = [];
   /**
@@ -278,9 +290,24 @@ export class UnoHost implements McuHost {
 
   writeSerial(bytes: Uint8Array): void {
     this.requireCore();
-    if (this.stopped) return; // held in reset: the receiver is off, the bytes are lost
-    this.rxQueue.push(...bytes);
+    if (this.stopped) {
+      this.droppedStopped += bytes.length; // held in reset: the receiver is off, the bytes are lost
+      return;
+    }
+    // Appended one by one: spreading a huge paste into `push(...)` overflows the call stack.
+    for (let i = 0; i < bytes.length; i++) {
+      if (this.rxQueue.length - this.rxHead >= SERIAL_RX_BACKLOG_MAX) {
+        this.droppedOverflow += bytes.length - i; // the rest of this paste does not fit
+        break;
+      }
+      this.rxQueue.push(bytes[i]!);
+    }
     this.pumpSerialInput();
+  }
+
+  /** Cumulative bytes typed to the board that never reached it, by reason (see `McuHost`). */
+  get serialInputDropped(): { readonly stopped: number; readonly overflow: number } {
+    return { stopped: this.droppedStopped, overflow: this.droppedOverflow };
   }
 
   /** The real baud rate of USART0 as the sketch configured it (see `AvrCore.serialBaud`). */
@@ -340,12 +367,13 @@ export class UnoHost implements McuHost {
 
   /** One frame after another; a byte that meets a disabled receiver is lost. */
   private pumpSerialInput(): void {
-    while (!this.rxBusy && this.rxQueue.length > 0) {
-      const result = this.core!.serialReceive(this.rxQueue[0]!);
+    while (!this.rxBusy && this.rxHead < this.rxQueue.length) {
+      const result = this.core!.serialReceive(this.rxQueue[this.rxHead]!);
       if (result === 'busy') return;
-      this.rxQueue.shift();
+      this.rxHead++;
       this.rxBusy = result === 'accepted';
     }
+    if (this.rxHead === this.rxQueue.length) this.dropSerialInput(); // drained: reuse the array
   }
 
   /**
@@ -362,6 +390,7 @@ export class UnoHost implements McuHost {
   /** A reset ends the frame on the wire and whatever waited behind it. */
   private dropSerialInput(): void {
     this.rxQueue = [];
+    this.rxHead = 0;
     this.rxBusy = false;
   }
 

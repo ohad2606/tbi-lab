@@ -242,6 +242,22 @@ describe('Uno worker session: button -> digitalRead -> LED, and Serial (closed l
     expect(of('serial').length).toBeLessThan(40);
   });
 
+  it('relays the count of typed bytes that were not delivered, only when it changes', () => {
+    const { clock, session, of } = setup(0.05);
+    session.handle({ type: 'start', hex: buttonSerialHexText() });
+    clock.runUntil(10);
+    session.handle({ type: 'serial', bytes: new Uint8Array(10_000).fill(0x41) });
+    const first = of('serialInputDropped');
+    expect(first.length).toBe(1);
+    expect(first[0]!.stopped).toBe(0);
+    expect(first[0]!.overflow).toBeGreaterThan(5000);
+    session.handle({ type: 'serial', bytes: new Uint8Array(0) });
+    expect(of('serialInputDropped').length).toBe(1);
+    session.handle({ type: 'stop' });
+    session.handle({ type: 'serial', bytes: new Uint8Array(5) });
+    expect(of('serialInputDropped').at(-1)).toMatchObject({ stopped: 5 });
+  });
+
   it('the bench refuses a pad current above the absolute maximum instead of reporting it', () => {
     const bench = new UnoBench();
     bench.setDrive('D2', 'output-high'); // a sketch that drives the button pin HIGH
