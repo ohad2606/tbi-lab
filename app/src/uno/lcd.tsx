@@ -46,11 +46,13 @@ export function UnoLcdView({
   state: UnoI2cDisplayState;
   t: T;
   /** Set by `UnoLcd`: the scroll box's ref, and whether it overflows (then it is a focusable region). */
-  scroll?: { ref: Ref<HTMLDivElement>; focusable: boolean };
+  scroll?: { ref: Ref<HTMLDivElement>; focusable: boolean; figure?: Ref<HTMLElement> };
 }): VNode {
   const grid = lcdGrid(state);
   return (
     <figure
+      ref={scroll?.figure}
+      tabIndex={-1}
       class="uno-lcd"
       data-testid="uno-lcd"
       data-lit={grid.lit ? '1' : '0'}
@@ -103,6 +105,21 @@ export function UnoLcdView({
   );
 }
 
+/**
+ * Does the scroll box overflow now? When it stops overflowing while it holds focus, it stops being a
+ * tab stop (its tabindex goes away), so focus is moved to the figure first (tabindex -1) instead of
+ * being dropped to the page body (2.4.3; found in review of the LCD view).
+ */
+export function measureOverflow(
+  box: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>,
+  figure: { focus: () => void } | null,
+  doc: { activeElement: unknown } | null,
+): boolean {
+  const overflow = box.scrollWidth > box.clientWidth + 1;
+  if (!overflow && figure && doc && doc.activeElement === box) figure.focus();
+  return overflow;
+}
+
 export function UnoLcd({ state }: { state: UnoI2cDisplayState }) {
   const t = useT() as T;
   const [message, announce] = useAnnounce();
@@ -124,11 +141,15 @@ export function UnoLcd({ state }: { state: UnoI2cDisplayState }) {
   // The glass keeps a readable minimum size, so at narrow widths or large text it scrolls sideways
   // (1.4.4); the box is a keyboard stop only while it actually overflows.
   const box = useRef<HTMLDivElement>(null);
+  const figure = useRef<HTMLElement>(null);
   const [overflow, setOverflow] = useState(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    const measure = () =>
+      setOverflow(
+        measureOverflow(el, figure.current, typeof document === 'undefined' ? null : document),
+      );
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
@@ -137,7 +158,7 @@ export function UnoLcd({ state }: { state: UnoI2cDisplayState }) {
   }, []);
   return (
     <>
-      <UnoLcdView state={state} t={t} scroll={{ ref: box, focusable: overflow }} />
+      <UnoLcdView state={state} t={t} scroll={{ ref: box, focusable: overflow, figure }} />
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-lcd-announce">
         {message}
       </div>

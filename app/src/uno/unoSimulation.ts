@@ -19,6 +19,7 @@ import type {
   UnoWorkerMessage,
   UnoWorkerRequest,
 } from '@tbi-lab/mcu';
+import { EMPTY_SERIAL, SerialBuffer, baudText, type SerialSnapshot } from './serialBuffer.js';
 import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
 export interface UnoWorkerLike {
@@ -38,6 +39,12 @@ export interface UnoView {
   readonly fault: string | null;
   /** I2C LCD modules of the circuit (empty without one), at most ~10 updates a second. */
   readonly displays: readonly UnoI2cDisplayState[];
+  /** Serial monitor text (USART0 TX), updated at most 20 times a second. */
+  readonly serial: SerialSnapshot;
+  /** The rate the sketch configured ("9600"), or null while Serial is not begun. */
+  readonly baud: string | null;
+  /** Virtual seconds per wall second, one decimal; null before the first report. Below 1 = slow. */
+  readonly speed: number | null;
 }
 
 export interface UnoSimulationDeps {
@@ -49,12 +56,24 @@ export interface UnoSimulationDeps {
 }
 
 export const START_TIMEOUT_MS = 5000;
+/** Serial text reaches the view in batches, at most 20 a second (50 ms). */
+export const SERIAL_INTERVAL_MS = 50;
 /** The Worker may post a display change every run slice; the view takes one per 100 ms (10 Hz). */
 export const DISPLAY_INTERVAL_MS = 100;
 const LED_PAD = 'D13';
 
+const INITIAL_VIEW: UnoView = {
+  status: 'stopped',
+  ledOn: false,
+  fault: null,
+  displays: [],
+  serial: EMPTY_SERIAL,
+  baud: null,
+  speed: null,
+};
+
 export class UnoSimulation {
-  private viewValue: UnoView = { status: 'stopped', ledOn: false, fault: null, displays: [] };
+  private viewValue: UnoView = INITIAL_VIEW;
   private listeners = new Set<() => void>();
   private worker: UnoWorkerLike | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -64,6 +83,9 @@ export class UnoSimulation {
   private displayAt = Number.NEGATIVE_INFINITY;
   private displayPending: readonly UnoI2cDisplayState[] | null = null;
   private displayTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly serialBuffer = new SerialBuffer();
+  private serialDirty = false;
+  private serialTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: UnoSimulationDeps) {}
 
@@ -91,7 +113,10 @@ export class UnoSimulation {
       view.status === this.viewValue.status &&
       view.ledOn === this.viewValue.ledOn &&
       view.fault === this.viewValue.fault &&
-      view.displays === this.viewValue.displays
+      view.displays === this.viewValue.displays &&
+      view.serial === this.viewValue.serial &&
+      view.baud === this.viewValue.baud &&
+      view.speed === this.viewValue.speed
     )
       return;
     this.viewValue = view;
@@ -131,7 +156,59 @@ export class UnoSimulation {
     }, wait);
   }
 
+  /** Bytes go into the ring at once; the view takes one snapshot per 50 ms (leading and trailing). */
+  private takeSerial(bytes: Uint8Array, baud: number): void {
+    this.serialBuffer.push(bytes);
+    this.serialDirty = true;
+    const b = baudText(baud);
+    if (b !== this.viewValue.baud) this.set({ baud: b });
+    if (this.serialTimer !== null) return;
+    this.flushSerial();
+    this.armSerialWindow();
+  }
+
+  /** After a flush the next one waits a full window; a trailing flush opens a new window. */
+  private armSerialWindow(): void {
+    this.serialTimer = setTimeout(() => {
+      this.serialTimer = null;
+      if (this.serialDirty && this.viewValue.status === 'running') {
+        this.flushSerial();
+        this.armSerialWindow();
+      }
+    }, SERIAL_INTERVAL_MS);
+  }
+
+  private flushSerial(): void {
+    this.serialDirty = false;
+    this.set({ serial: this.serialBuffer.snapshot() });
+  }
+
+  private clearSerialThrottle(): void {
+    if (this.serialTimer !== null) clearTimeout(this.serialTimer);
+    this.serialTimer = null;
+    this.serialDirty = false;
+  }
+
+  /** The student empties the monitor (or a new run begins). */
+  clearSerial(): void {
+    this.clearSerialThrottle();
+    this.serialBuffer.clear();
+    this.set({ serial: EMPTY_SERIAL });
+  }
+
+  /**
+   * Typed text for the sketch's `Serial.read()` (ASCII plus a newline, like the Arduino monitor's
+   * "Newline" setting). Returns false when no program is running: nothing is queued for later.
+   */
+  sendSerial(text: string): boolean {
+    if (this.viewValue.status !== 'running' || !this.worker) return false;
+    const bytes = new TextEncoder().encode(`${text}\n`);
+    this.worker.postMessage({ type: 'serial', bytes });
+    return true;
+  }
+
   private killWorker(): void {
+    this.clearSerialThrottle();
     this.clearDisplayThrottle();
     this.clearTimer();
     const w = this.worker;
@@ -146,6 +223,8 @@ export class UnoSimulation {
   private fail(code: string): void {
     this.epoch++;
     this.clearDisplayThrottle();
+    if (this.serialDirty) this.flushSerial(); // what the sketch printed before the fault stays readable
+    this.clearSerialThrottle();
     this.set({ status: 'failed', ledOn: false, fault: code });
   }
 
@@ -168,7 +247,10 @@ export class UnoSimulation {
     if (m.type === 'state') {
       this.clearTimer();
       if (m.state === 'running') this.set({ status: 'running', fault: null });
-      else if (this.viewValue.status !== 'failed') this.set({ status: 'stopped' });
+      else if (this.viewValue.status !== 'failed') {
+        if (this.serialDirty) this.flushSerial();
+        this.set({ status: 'stopped', speed: null });
+      }
     } else if (m.type === 'pad') {
       // Only while running: a pad edge in flight after Stop must not move the frozen LED.
       if (m.pad === LED_PAD && this.viewValue.status === 'running')
@@ -176,6 +258,12 @@ export class UnoSimulation {
     } else if (m.type === 'i2cDisplays') {
       // Like a pad edge: a message in flight after Stop must not move the frozen glass.
       if (this.viewValue.status === 'running') this.takeDisplays(m.displays);
+    } else if (m.type === 'serial') {
+      if (this.viewValue.status === 'running') this.takeSerial(m.bytes, m.baud);
+    } else if (m.type === 'speed') {
+      // One decimal: the notice must not flicker on every slice.
+      const speed = Math.round(m.speed * 10) / 10;
+      if (this.viewValue.status === 'running') this.set({ speed });
     } else if (m.type === 'fault') {
       this.clearTimer();
       this.fail(m.code);
@@ -192,7 +280,17 @@ export class UnoSimulation {
     const epoch = ++this.epoch;
     this.clearDisplayThrottle();
     this.displayAt = Number.NEGATIVE_INFINITY;
-    this.set({ status: 'starting', ledOn: false, fault: null, displays: [] });
+    this.clearSerialThrottle();
+    this.serialBuffer.clear();
+    this.set({
+      status: 'starting',
+      ledOn: false,
+      fault: null,
+      displays: [],
+      serial: EMPTY_SERIAL,
+      baud: null,
+      speed: null,
+    });
     let circuit: UnoCircuit | undefined;
     if (doc && hasUnoBoard(doc)) {
       const built = toUnoCircuit(doc);
@@ -221,8 +319,11 @@ export class UnoSimulation {
     this.epoch++;
     this.clearTimer();
     this.clearDisplayThrottle();
+    // The text stays readable after Stop: show what arrived so far.
+    if (this.serialDirty) this.flushSerial();
+    this.clearSerialThrottle();
     this.worker?.postMessage({ type: 'stop' });
-    this.set({ status: 'stopped', fault: null });
+    this.set({ status: 'stopped', fault: null, speed: null });
   }
 
   /** Power-on state: the LED is off; a running program restarts from its first instruction. */
@@ -243,6 +344,6 @@ export class UnoSimulation {
     this.epoch++;
     this.killWorker();
     this.listeners.clear();
-    this.viewValue = { status: 'stopped', ledOn: false, fault: null, displays: [] };
+    this.viewValue = INITIAL_VIEW;
   }
 }
