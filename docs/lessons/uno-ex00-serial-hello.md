@@ -9,10 +9,10 @@
 ### המטרה
 להבין שהלוח יכול „לדבר” עם המחשב: הוא שולח טקסט דרך מסוף (Serial), ואנחנו קוראים אותו על המסך ואפילו עונים לו. כך מתחילים לפני שמחברים נורית, כי זה הכלי שבעזרתו בודקים כל תוכנית אחר כך.
 
-בתוכנית הלימודים של משרד החינוך (מבוא למערכות משובצות מחשב) הפרק הראשון הוא `Serial.print` למסוף, לפני הנורית. לכן השיעור הזה בא לפני EX-01.
+בתוכנית של משרד החינוך „מבוא למערכות משובצות מחשב” (כיתה י') הפרק הראשון הוא `Serial.print` למסוף, לפני הנורית. בחוברות אחרות של המשרד מתחילים בנורית. בחרנו לפתוח במסוף, ולכן השיעור הזה בא לפני EX-01.
 
 ### מילון קצר
-- **מסוף (Serial):** הקו שבו הלוח שולח למחשב טקסט (ומקבל ממנו). בתוכנית הלימודים קוראים לצג הטקסט „מסוף”. באפליקציה הוא נקרא „צג טורי”.
+- **מסוף (Serial):** הקו שבו הלוח שולח למחשב טקסט (ומקבל ממנו). בתוכנית „מבוא למערכות משובצות מחשב” קוראים לצג הטקסט „מסוף”, ובחוברת התלמיד „מסך סריאלי”. באפליקציה הוא נקרא „צג טורי”.
 - **באוד (baud):** כמה סימנים בשנייה עוברים בקו. כאן 9600.
 - **הדק (pin):** נקודת החיבור של הלוח, למשל D2 או D13.
 
@@ -24,7 +24,7 @@
 - לחלק הראשון (טקסט בלבד): אין חיווט.
 - לחלק השני (לחצן): „הדק a” של הלחצן ל-D2, ו„הדק b” ללחצן ל-GND בלוח. אותו חיווט כמו ב-EX-03.
 
-דרך המקלדת: פתחו „חיבורים (רשימת טקסט)”. תחת „חיבור שתי נקודות” בחרו ב„נקודה ראשונה” רכיב והדק, ב„נקודה שנייה” רכיב והדק, ולחצו „חיבור”. התוצאה זהה לגרירת חוט בעכבר.
+דרך המקלדת: פתחו „חיבורים (רשימת טקסט)”. תחת „חיבור שתי נקודות” בחרו ב„נקודה ראשונה” רכיב ופין, ב„נקודה שנייה” רכיב ופין, ולחצו „חיבור”. התוצאה זהה לגרירת חוט בעכבר.
 
 ### התוכנית
 זו התוכנית שרצה בפועל (הקובץ `button_serial.ino` שבבדיקות שלנו, מועתק כמו שהוא):
@@ -138,10 +138,10 @@ void loop() {}
 ### Goal
 Understand that the board can "talk" to the computer: it sends text through the Serial terminal, we read it on screen, and we can even answer it. We start here, before wiring an LED, because this is the tool we use to check every program afterwards.
 
-In the Ministry of Education curriculum (introduction to embedded systems) the first chapter is `Serial.print` to the terminal, before the LED. That is why this lesson comes before EX-01.
+In the Ministry of Education programme "Introduction to embedded systems" (grade 10) the first chapter is `Serial.print` to the terminal, before the LED. Other Ministry booklets start with the LED. We chose to open with the terminal, so this lesson comes before EX-01.
 
 ### Short glossary
-- **Terminal (Serial):** the line the board uses to send text to the computer (and receive text from it). The curriculum calls the text display the "terminal" (מסוף). In the app it is called "Serial monitor" (Hebrew UI: "צג טורי").
+- **Terminal (Serial):** the line the board uses to send text to the computer (and receive text from it). The "Introduction to embedded systems" programme calls the text display the "terminal" (מסוף); the student booklet calls it "serial screen" (מסך סריאלי). In the app it is called "Serial monitor" (Hebrew UI: "צג טורי").
 - **Baud:** how many symbols per second travel on the line. Here, 9600.
 - **Pin:** a connection point on the board, for example D2 or D13.
 

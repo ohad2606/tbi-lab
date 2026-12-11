@@ -4,7 +4,7 @@ Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard
 
 ## עברית
 **הערות למורה על הסדר ועל מה שונה מהכיתה (DEC-67):**
-- סדר השיעורים לפי תוכנית הלימודים מתחיל במסוף (Serial): קודם `uno-ex00-serial-hello.md`, ורק אחריו EX-01 (נורית). את EX-05 (זמזם) מלמדים אחרי EX-06 ו-EX-07 (פוטנציומטר ואנלוגי), כמו בתוכנית כיתה י' ובחוברת התלמיד. הסדר של בניית האפליקציה שונה, והוא לא קובע את סדר ההוראה. לזמזם עדיין אין שיעור כתוב.
+- בתוכנית „מבוא למערכות משובצות מחשב” הפרק הראשון הוא המסוף (Serial), ולכן הסדר שלנו מתחיל בו: קודם `uno-ex00-serial-hello.md`, ורק אחריו EX-01 (נורית). את EX-05 (זמזם) מלמדים אחרי EX-06 ו-EX-07 (פוטנציומטר ואנלוגי), כמו בתוכנית כיתה י' ובחוברת התלמיד. הסדר של בניית האפליקציה שונה, והוא לא קובע את סדר ההוראה. לזמזם עדיין אין שיעור כתוב.
 - EX-10 (מד מרחק) יהיה בהתחלה עם פלט במסוף (Serial) בלבד. בכיתה מלמדים צג LiquidCrystal מקבילי, ולכן זה שונה ממה שמורים מכירים. אין עדיין שיעור כתוב ל-EX-10.
 
 **הרצה אוטומטית (פקודה אחת):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
@@ -22,7 +22,7 @@ Goal: a student runs blink, button, potentiometer and servo on the Uno, keyboard
 
 ## English
 **Teacher notes on order and on what differs from class (DEC-67):**
-- The curriculum order starts with the Serial terminal: first `uno-ex00-serial-hello.md`, and only then EX-01 (LED). EX-05 (buzzer) is taught after EX-06 and EX-07 (potentiometer and analog), as in the grade 10 curriculum and the student booklet. The order we build the app in is different and does not set the teaching order. There is no written lesson for the buzzer yet.
+- In the Ministry programme "Introduction to embedded systems" the first chapter is the Serial terminal, so our order starts with it: first `uno-ex00-serial-hello.md`, and only then EX-01 (LED). EX-05 (buzzer) is taught after EX-06 and EX-07 (potentiometer and analog), as in the grade 10 curriculum and the student booklet. The order we build the app in is different and does not set the teaching order. There is no written lesson for the buzzer yet.
 - EX-10 (distance meter) will start with Serial terminal output only. Classes teach a parallel LiquidCrystal display, so this differs from what teachers know. There is no written lesson for EX-10 yet.
 
 **Automatic run (one command):** `npx playwright test -c playwright.app.config.ts --project=uno-dev a11y-uno-lesson`
