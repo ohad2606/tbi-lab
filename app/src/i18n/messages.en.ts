@@ -1395,6 +1395,13 @@ export const en = {
   'uno.announce.reset': 'Reset. The board is at power-on.',
   'uno.led.on': 'on',
   'uno.led.off': 'off',
+  'uno.lcd.name': 'LCD display, 16 columns by 2 rows',
+  'uno.lcd.line1': 'LCD, line 1: {text}',
+  'uno.lcd.line2': 'LCD, line 2: {text}',
+  'uno.lcd.notice.unpowered': 'The display has no power.',
+  'uno.lcd.notice.displayOff': 'Display off: the program switched the characters off.',
+  'uno.lcd.notice.noBacklight': 'Backlight off.',
+  'uno.lcd.undefined': 'A cell marked ▯ holds a character this display has no picture for.',
   'uno.fault.worker_timeout':
     'The board did not start within 5 seconds, so it was stopped. Press Run to try again.',
   'uno.fault.worker_crashed':

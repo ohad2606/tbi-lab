@@ -13,7 +13,12 @@
  * (20 Run/Reset cycles = 1 Worker); it is terminated on dispose and after a crash or timeout.
  */
 import type { ProjectDocument } from '@tbi-lab/domain';
-import type { UnoCircuit, UnoWorkerMessage, UnoWorkerRequest } from '@tbi-lab/mcu';
+import type {
+  UnoCircuit,
+  UnoI2cDisplayState,
+  UnoWorkerMessage,
+  UnoWorkerRequest,
+} from '@tbi-lab/mcu';
 import { hasUnoBoard, isUnoCircuitError, toUnoCircuit } from './toUnoCircuit.js';
 
 export interface UnoWorkerLike {
@@ -31,6 +36,8 @@ export interface UnoView {
   readonly ledOn: boolean;
   /** Stable fault code while `status` is `failed`. */
   readonly fault: string | null;
+  /** I2C LCD modules of the circuit (empty without one), at most ~10 updates a second. */
+  readonly displays: readonly UnoI2cDisplayState[];
 }
 
 export interface UnoSimulationDeps {
@@ -42,16 +49,21 @@ export interface UnoSimulationDeps {
 }
 
 export const START_TIMEOUT_MS = 5000;
+/** The Worker may post a display change every run slice; the view takes one per 100 ms (10 Hz). */
+export const DISPLAY_INTERVAL_MS = 100;
 const LED_PAD = 'D13';
 
 export class UnoSimulation {
-  private viewValue: UnoView = { status: 'stopped', ledOn: false, fault: null };
+  private viewValue: UnoView = { status: 'stopped', ledOn: false, fault: null, displays: [] };
   private listeners = new Set<() => void>();
   private worker: UnoWorkerLike | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped by every Run/Stop/dispose: a late `loadHex` of an older request is dropped. */
   private epoch = 0;
   private disposed = false;
+  private displayAt = Number.NEGATIVE_INFINITY;
+  private displayPending: readonly UnoI2cDisplayState[] | null = null;
+  private displayTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: UnoSimulationDeps) {}
 
@@ -78,7 +90,8 @@ export class UnoSimulation {
     if (
       view.status === this.viewValue.status &&
       view.ledOn === this.viewValue.ledOn &&
-      view.fault === this.viewValue.fault
+      view.fault === this.viewValue.fault &&
+      view.displays === this.viewValue.displays
     )
       return;
     this.viewValue = view;
@@ -90,7 +103,36 @@ export class UnoSimulation {
     this.timer = null;
   }
 
+  private clearDisplayThrottle(): void {
+    if (this.displayTimer !== null) clearTimeout(this.displayTimer);
+    this.displayTimer = null;
+    this.displayPending = null;
+  }
+
+  /** Leading edge at once, then the LAST state of each 100 ms window (the glass is never stale). */
+  private takeDisplays(displays: readonly UnoI2cDisplayState[]): void {
+    const wait = this.displayAt + DISPLAY_INTERVAL_MS - Date.now();
+    if (wait <= 0) {
+      this.clearDisplayThrottle();
+      this.displayAt = Date.now();
+      this.set({ displays });
+      return;
+    }
+    this.displayPending = displays;
+    if (this.displayTimer !== null) return;
+    this.displayTimer = setTimeout(() => {
+      this.displayTimer = null;
+      const p = this.displayPending;
+      this.displayPending = null;
+      if (p && this.viewValue.status === 'running') {
+        this.displayAt = Date.now();
+        this.set({ displays: p });
+      }
+    }, wait);
+  }
+
   private killWorker(): void {
+    this.clearDisplayThrottle();
     this.clearTimer();
     const w = this.worker;
     this.worker = null;
@@ -103,6 +145,7 @@ export class UnoSimulation {
 
   private fail(code: string): void {
     this.epoch++;
+    this.clearDisplayThrottle();
     this.set({ status: 'failed', ledOn: false, fault: code });
   }
 
@@ -130,6 +173,9 @@ export class UnoSimulation {
       // Only while running: a pad edge in flight after Stop must not move the frozen LED.
       if (m.pad === LED_PAD && this.viewValue.status === 'running')
         this.set({ ledOn: m.drive === 'output-high' });
+    } else if (m.type === 'i2cDisplays') {
+      // Like a pad edge: a message in flight after Stop must not move the frozen glass.
+      if (this.viewValue.status === 'running') this.takeDisplays(m.displays);
     } else if (m.type === 'fault') {
       this.clearTimer();
       this.fail(m.code);
@@ -144,7 +190,9 @@ export class UnoSimulation {
   async run(doc?: ProjectDocument): Promise<void> {
     if (this.disposed || this.active) return;
     const epoch = ++this.epoch;
-    this.set({ status: 'starting', ledOn: false, fault: null });
+    this.clearDisplayThrottle();
+    this.displayAt = Number.NEGATIVE_INFINITY;
+    this.set({ status: 'starting', ledOn: false, fault: null, displays: [] });
     let circuit: UnoCircuit | undefined;
     if (doc && hasUnoBoard(doc)) {
       const built = toUnoCircuit(doc);
@@ -172,14 +220,17 @@ export class UnoSimulation {
   stop(): void {
     this.epoch++;
     this.clearTimer();
+    this.clearDisplayThrottle();
     this.worker?.postMessage({ type: 'stop' });
     this.set({ status: 'stopped', fault: null });
   }
 
   /** Power-on state: the LED is off; a running program restarts from its first instruction. */
   reset(): void {
+    this.clearDisplayThrottle();
     this.set({
       ledOn: false,
+      displays: [],
       ...(this.viewValue.status === 'failed' ? { status: 'stopped' as const, fault: null } : {}),
     });
     if (this.viewValue.status === 'running' && this.worker)
@@ -191,6 +242,6 @@ export class UnoSimulation {
     this.epoch++;
     this.killWorker();
     this.listeners.clear();
-    this.viewValue = { status: 'stopped', ledOn: false, fault: null };
+    this.viewValue = { status: 'stopped', ledOn: false, fault: null, displays: [] };
   }
 }

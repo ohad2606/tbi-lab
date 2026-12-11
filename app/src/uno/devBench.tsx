@@ -17,6 +17,7 @@ import { useAnnounce } from '../ui/useAnnounce.js';
 import { isolateLtr } from '../i18n/i18n.js';
 import { faultText } from './faults.js';
 import { loadBlinkHex } from './devHex.js';
+import { UnoLcd } from './lcd.js';
 import { UnoSimulation, type UnoView } from './unoSimulation.js';
 import { createUnoWorker } from './unoWorkerClient.js';
 
@@ -133,6 +134,9 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
       <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-announce">
         {message}
       </div>
+      {view.displays.map((d) => (
+        <UnoLcd key={d.id} state={d} />
+      ))}
       <div dir="ltr" class="uno-board">
         <svg viewBox="0 0 240 120" width="240" height="120" aria-hidden="true" focusable="false">
           <rect x="4" y="4" width="232" height="112" rx="8" class="uno-board-box" />
