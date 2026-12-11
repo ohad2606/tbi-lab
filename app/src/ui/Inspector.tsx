@@ -4,6 +4,7 @@ import {
   CATALOG,
   MODEL_LIMITATIONS,
   deleteSelection,
+  isBoardId,
   emptySelection,
   paramValue,
   setParam,
@@ -47,6 +48,7 @@ import { probeTargetName, readProbe, type Probe } from './probes.js';
 import { McuPanel } from './McuPanel.js';
 import { isLogicType, LogicStateView } from './LogicStateView.js';
 import { ValueControl } from './ValueControl.js';
+import { ChangeBoardButton } from './BoardChangeDialog.js';
 
 interface InspectorProps {
   probes: Probe[];
@@ -383,6 +385,7 @@ function ComponentProperties({
             ))}
         </section>
       )}
+      {isBoardId(c.type) && !readOnly && <ChangeBoardButton />}
       {c.type === 'board.esp32_devkitc_wroom32' && <McuPanel component={c} />}
       {c.type === 'component.push_button' && (
         <p class="muted small" data-testid="switch-hint">

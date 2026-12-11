@@ -409,7 +409,8 @@ select {
 }
 
 /* Board picker (Flow A): native radios; the whole card is the label. */
-.new-project .board-picker {
+.new-project .board-picker,
+.board-change-dialog .board-picker {
   flex: 1 1 100%;
   display: grid;
   gap: 0.5rem;
@@ -425,7 +426,8 @@ select {
   font-weight: 600;
 }
 
-.new-project .board-option {
+.new-project .board-option,
+.board-change-dialog .board-option {
   display: flex;
   flex: none;
   gap: 0.75rem;
@@ -449,7 +451,8 @@ select {
   outline-offset: 2px;
 }
 
-.new-project .board-option input {
+.new-project .board-option input,
+.board-change-dialog .board-option input {
   inline-size: 20px;
   block-size: 20px;
   margin: 2px 0 0;
@@ -6333,4 +6336,51 @@ select {
 .uno-serial-log {
   block-size: 10rem;
   resize: vertical;
+}
+
+/* Change board (Flow C): the dialog is wider than the shortcuts one; one column down to 320 px. */
+.board-change-dialog {
+  max-inline-size: min(36rem, calc(100vw - 1.5rem));
+  inline-size: 100%;
+  max-block-size: calc(100vh - 1.5rem);
+  overflow: auto;
+}
+.board-change-preview p {
+  margin-block: 0.5rem;
+}
+.board-change-list {
+  margin-block: 0.25rem 0.5rem;
+  padding-inline-start: 1.25rem;
+}
+.board-change-why {
+  margin-block-start: 0.5rem;
+}
+.board-change-why summary {
+  min-block-size: 24px;
+  cursor: pointer;
+}
+.board-change-block {
+  margin-block: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 4px solid var(--warning-ink);
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+.board-change-dialog .dialog-actions {
+  flex-wrap: wrap;
+}
+.board-change-dialog .button[aria-disabled='true'],
+.board-change-field .button[aria-disabled='true'] {
+  border-style: dashed;
+  opacity: 0.75;
+}
+.board-change-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.app-menu-reason {
+  display: block;
 }

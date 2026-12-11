@@ -1,5 +1,6 @@
 import { LearnMore } from './Capabilities.js';
-import { CATALOG, CATALOG_ORDER, placementBlock, type ComponentTypeId } from '@tbi-lab/domain';
+import { CATALOG, CATALOG_ORDER, type ComponentTypeId } from '@tbi-lab/domain';
+import { placementBlockWithBoard } from '../state/boardChange.js';
 import { catalogText } from '../i18n/i18n.js';
 import type { MessageKey } from '../i18n/messages.en.js';
 import { useAppState, useT } from './context.js';
@@ -79,8 +80,16 @@ export function Palette({ placing, onPick }: Props) {
     sim.status === 'starting' ||
     sim.status === 'stopping';
   const t = useT();
+  const groups = paletteGroups();
+  const blockOf = (type: ComponentTypeId) => (doc ? placementBlockWithBoard(doc, type) : null);
   const blocks = doc
-    ? [...new Set(CATALOG_ORDER.map((type) => placementBlock(doc, type)).filter((b) => b !== null))]
+    ? [
+        ...new Set(
+          [...CATALOG_ORDER, ...groups.flatMap((g) => g.types)]
+            .map(blockOf)
+            .filter((b) => b !== null),
+        ),
+      ]
     : [];
   return (
     <aside class="palette" aria-labelledby="palette-heading">
@@ -99,7 +108,7 @@ export function Palette({ placing, onPick }: Props) {
           <LearnMore section="parts" />
         </p>
       ))}
-      {paletteGroups().map((group) => (
+      {groups.map((group) => (
         <div
           class="palette-group"
           key={group.key}
@@ -113,7 +122,7 @@ export function Palette({ placing, onPick }: Props) {
             {group.types.map((type) => {
               const [x0, y0, x1, y1] = SYMBOLS[type].bbox;
               // Sprint 10: not offered when the project's board runtime cannot simulate it.
-              const block = doc ? placementBlock(doc, type) : null;
+              const block = blockOf(type);
               const noteId = `palette-note-${block}`;
               return (
                 <li key={type}>

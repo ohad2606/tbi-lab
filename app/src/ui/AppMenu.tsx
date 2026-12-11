@@ -14,6 +14,8 @@ import { downloadProject } from './download.js';
 import { forgetSessionConsents } from './signOut.js';
 import { openGuide } from './GuideDialog.js';
 import { openProblemReport } from './ProblemReport.js';
+import { openBoardChange } from './BoardChangeDialog.js';
+import { boardOf } from '../state/boardChange.js';
 
 /**
  * The editor's application menu: navigation, project files and the account action, kept out
@@ -103,6 +105,7 @@ export function AppMenu({ chooseImport }: { chooseImport: () => void }) {
     action();
   };
   const doc = state.doc;
+  const runActive = ['running', 'starting', 'stopping'].includes(state.sim.status);
   // The library's own order (most recently changed first), without the open project. Opening
   // one uses the Projects screen's path: simulation stopped, pending save flushed, then load.
   const recent = state.projects.filter((p) => p.projectId !== doc?.projectId).slice(0, 3);
@@ -228,6 +231,29 @@ export function AppMenu({ chooseImport }: { chooseImport: () => void }) {
             </>
           )}
           {doc && !state.readOnly && <div role="separator" class="app-menu-separator" />}
+          {doc && !state.readOnly && boardOf(doc) && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-testid="menu-change-board"
+              aria-haspopup="dialog"
+              aria-disabled={runActive ? 'true' : undefined}
+              onClick={
+                runActive
+                  ? () => {
+                      close(true);
+                      store.announceBoardChangeBlocked();
+                    }
+                  : run(() => openBoardChange(button.current))
+              }
+            >
+              {t('board.change.open')}
+              {runActive && (
+                <span class="app-menu-reason muted small"> {t('board.change.running')}</span>
+              )}
+            </button>
+          )}
           {doc && !state.readOnly && (
             <button
               type="button"

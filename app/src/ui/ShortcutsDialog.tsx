@@ -94,7 +94,7 @@ function Keys({ def }: { def: ShortcutDef }) {
 }
 
 const FOCUSABLE =
-  'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), a[href], input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /**
  * Keep Tab inside the modal: the browser would otherwise move on to its own controls. The heading
