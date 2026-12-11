@@ -8,7 +8,9 @@
 import type { ComponentResult, EngineError, LiveControl, RatingWarning } from '@tbi-lab/engine';
 import {
   McuHostError,
+  type I2cAddressEvent,
   type InputLevel,
+  type McuI2cTarget,
   type PadDrive,
   type PadEvent,
   type PadId,
@@ -28,6 +30,7 @@ import {
 import type { UnoServoState } from './servoBridge.js';
 import type { UnoPiezoState } from './piezoBridge.js';
 import type { SessionScheduledInput, UnoDistanceSensorState } from './distanceSensorBridge.js';
+import type { UnoI2cDisplayState } from './i2cLcdBridge.js';
 
 export type UnoWorkerRequest =
   /**
@@ -97,6 +100,15 @@ export type UnoWorkerMessage =
       readonly type: 'distanceSensors';
       readonly timeNs: number;
       readonly sensors: readonly UnoDistanceSensorState[];
+    }
+  /**
+   * Circuit runs with I2C LCD modules: their cell grid and backlight at the end of a run slice,
+   * posted only when changed since the previous one.
+   */
+  | {
+      readonly type: 'i2cDisplays';
+      readonly timeNs: number;
+      readonly displays: readonly UnoI2cDisplayState[];
     }
   /**
    * Bytes the sketch sent since the previous message (at most one run slice). `timeNs` is the start
@@ -209,6 +221,8 @@ export class UnoWorkerSession {
   private sensorsPosted = '';
   /** The piezo states last posted (JSON). */
   private piezosPosted = '';
+  /** The I2C LCD states last posted (JSON). */
+  private displaysPosted = '';
 
   constructor(
     private readonly post: (message: UnoWorkerMessage) => void,
@@ -222,6 +236,7 @@ export class UnoWorkerSession {
         if (this.serialOut.length === 0) this.serialAtNs = timeNs;
         this.serialOut.push(...bytes);
       },
+      i2cTarget: (event) => this.i2cTarget(event),
       // A conversion on a pad with no defined voltage (nothing wired, a floating net, or the fixed
       // bench, which has nothing on A0-A5) has no meaning: stop inside that instruction, so no
       // reading reaches the sketch.
@@ -237,6 +252,7 @@ export class UnoWorkerSession {
         this.postServos();
         this.postDistanceSensors();
         this.postPiezos();
+        this.postI2cDisplays();
       },
       onError: (error) => this.fault(faultCode(error)),
     });
@@ -262,6 +278,7 @@ export class UnoWorkerSession {
         this.servosPosted = '';
         this.sensorsPosted = '';
         this.piezosPosted = '';
+        this.displaysPosted = '';
         this.solve(this.host.timeNs); // the bench before the sketch has touched a pad
         if (!this.failed) this.run();
       } else if (!this.loaded) {
@@ -345,6 +362,43 @@ export class UnoWorkerSession {
     if (json === this.sensorsPosted) return;
     this.sensorsPosted = json;
     this.post({ type: 'distanceSensors', timeNs: this.host.timeNs, sensors });
+  }
+
+  private postI2cDisplays(): void {
+    if (!this.circuit?.hasI2cDisplays || this.failed) return;
+    const displays = this.circuit.i2cDisplayStates();
+    const json = JSON.stringify(displays);
+    if (json === this.displaysPosted) return;
+    this.displaysPosted = json;
+    this.post({ type: 'i2cDisplays', timeNs: this.host.timeNs, displays });
+  }
+
+  /**
+   * A START on the Uno's TWI (inside `runUntil`): the circuit's module at that address, judged by
+   * the last solve. A write that switches a backlight changes the circuit: it is solved at once.
+   * A refusal (read, clock above the rating) ends the run inside that byte.
+   */
+  private i2cTarget(event: I2cAddressEvent): McuI2cTarget | null {
+    const circuit = this.circuit;
+    if (!circuit?.hasI2cDisplays || this.faulting) return null;
+    let target: McuI2cTarget | null;
+    try {
+      target = circuit.i2cTarget(event);
+    } catch (error) {
+      this.failSolve(error);
+      return null;
+    }
+    if (!target) return null;
+    return {
+      begin: (direction) => target.begin(direction),
+      writeByte: (byte) => {
+        const ack = target.writeByte(byte);
+        if (circuit.i2cLoadChanged) this.solve(this.host.timeNs);
+        return ack;
+      },
+      readByte: () => target.readByte(),
+      end: () => target.end(),
+    };
   }
 
   private flushSerial(): void {
