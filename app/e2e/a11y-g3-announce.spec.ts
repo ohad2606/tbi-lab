@@ -189,18 +189,24 @@ for (const lang of ['en', 'he'] as const) {
     const button = page.getByTestId('view3d-control');
     const checked = () => button.getAttribute('aria-checked');
     const words = new RegExp(`${m['switch.state.open']}|${m['switch.state.closed']}`);
+    // The view operates its switch only once ITS render sees the run (the control's
+    // aria-disabled follows the same flag as the Enter handler), not when sim-status does.
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    const press = async () => {
+      await host.focus();
+      await expect(host).toBeFocused();
+      await page.keyboard.press('Enter');
+    };
 
-    await host.focus();
     let before = await checked();
-    await page.keyboard.press('Enter');
+    await press();
     await expect(said).toContainText(words);
     await expect(button).not.toHaveAttribute('aria-checked', before!);
     await page.getByTestId('undo').click();
     await expect(button).toHaveAttribute('aria-checked', before!);
     await expect(said).toHaveText('');
 
-    await host.focus();
-    await page.keyboard.press('Enter');
+    await press();
     await expect(said).toContainText(words);
     before = await checked();
     // The switch's own control in the Properties panel.
