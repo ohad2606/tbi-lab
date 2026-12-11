@@ -11,6 +11,7 @@ import {
   availableCategories,
   buildExampleIndex,
   categoriesOf,
+  exampleBoard,
   matchExamples,
   type ExampleCategory,
 } from '../src/examples/discover.js';
@@ -164,5 +165,21 @@ describe('search', () => {
   it('is deterministic', () => {
     expect(ids('LED sensor')).toEqual(ids('LED sensor'));
     expect(buildExampleIndex()).toEqual(index);
+  });
+});
+
+describe('exampleBoard (Flow B: the board named under each example title)', () => {
+  it('is derived from the parts: Uno, ESP32, or none for a circuit-only example', () => {
+    expect(exampleBoard({ parts: ['board.arduino_uno_r3', 'component.led'] })).toBe(
+      'board.arduino_uno_r3',
+    );
+    expect(exampleBoard({ parts: ['component.led', 'board.esp32_devkitc_wroom32'] })).toBe(
+      'board.esp32_devkitc_wroom32',
+    );
+    expect(exampleBoard({ parts: ['component.led', 'component.resistor'] })).toBeNull();
+  });
+  it('every shipped example answers consistently with its categories', () => {
+    for (const e of EXAMPLES)
+      expect(exampleBoard(e) !== null, e.id).toBe(categoriesOf(e).includes('controllers'));
   });
 });

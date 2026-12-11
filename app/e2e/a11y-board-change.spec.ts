@@ -122,8 +122,9 @@ for (const lang of ['en', 'he'] as const) {
     expect(await checked(page)).toBe(uno ? 'uno' : 'none');
     const preview = page.getByTestId('board-change-preview');
     await expect(page.getByTestId('board-change-list')).toContainText('IO13'); // part + pin -> old pin
+    await expect(page.getByTestId('board-change-list')).toContainText(/LED|נורית/); // the part's name, not only its id
     await expect(page.getByTestId('board-change-list').locator('bdi[dir="ltr"]')).toHaveCount(
-      uno ? 1 : 2,
+      uno ? 2 : 4,
     );
     if (uno) {
       await expect(preview).toContainText(T[lang].kept);

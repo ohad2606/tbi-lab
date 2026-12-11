@@ -6,10 +6,12 @@ import logoUrl from '../assets/brand/tbi-lab-logo.png';
 import {
   availableCategories,
   buildExampleIndex,
+  exampleBoard,
   matchExamples,
   type ExampleCategory,
 } from '../examples/discover.js';
-import { formatDateTime, isolateUserText, type LocaleInfo } from '../i18n/i18n.js';
+import { CATALOG } from '@tbi-lab/domain';
+import { catalogText, formatDateTime, isolateUserText, type LocaleInfo } from '../i18n/i18n.js';
 import type { ProjectIndexEntry } from '../persistence/store.js';
 import { useAppState, useStore, useT } from './context.js';
 import { FIRST_RUN_EXAMPLE } from './firstRun.js';
@@ -17,7 +19,7 @@ import { GUIDES } from '../guides/catalog.js';
 import { openComponentGuide } from './componentGuideOpen.js';
 import { UnoDevLauncher } from '../uno/launcher.js';
 import { isAnonymousBuild } from '../anon.js';
-import { unoDevLoader } from '../uno/flag.js';
+import { unoDevLoader, unoLessonLoader } from '../uno/flag.js';
 import { boardOptions, type BoardChoice } from '../state/boardChoice.js';
 
 /** The project library: new project, examples, import, and every local project. */
@@ -73,6 +75,8 @@ export function Home() {
           <p>{t('home.subtitle')}</p>
         </div>
       </header>
+
+      {unoLessonLoader() !== null && <FirstLessonCard />}
 
       <UnoDevLauncher />
 
@@ -459,6 +463,7 @@ function ConfirmDelete({
  */
 function ExampleFinder({ onOpen }: { onOpen: (id: string) => void }) {
   const t = useT();
+  const { locale } = useAppState();
   const index = useMemo(() => buildExampleIndex(), []);
   const categories = useMemo(() => availableCategories(index), [index]);
   const [query, setQuery] = useState('');
@@ -547,6 +552,16 @@ function ExampleFinder({ onOpen }: { onOpen: (id: string) => void }) {
         {shown.map((ex) => (
           <li key={ex.id} class="example" data-testid={`example-${ex.id}`}>
             <h3>{t(ex.titleKey)}</h3>
+            {(() => {
+              // Flow B: the board under the title (one muted line); circuit-only examples show none.
+              const board = exampleBoard(ex);
+              return board ? (
+                <p class="muted small example-board" data-testid={`example-board-${ex.id}`}>
+                  {t('library.examples.boardLabel')}{' '}
+                  <bdi dir="ltr">{catalogText(locale, CATALOG[board].nameKey)}</bdi>
+                </p>
+              ) : null;
+            })()}
             <p class="muted small">{t(ex.summaryKey)}</p>
             <button
               type="button"
@@ -561,5 +576,59 @@ function ExampleFinder({ onOpen }: { onOpen: (id: string) => void }) {
         ))}
       </ul>
     </>
+  );
+}
+
+/**
+ * UNO-BOARD-PICKER-SPEC section 6: the "first lesson" card. Rendered only where this build has the
+ * lesson (flag.ts); never dismissible, no progress. The status line comes from the store, once.
+ */
+function FirstLessonCard() {
+  const store = useStore();
+  const t = useT();
+  const load = unoLessonLoader();
+  const boardName = catalogText(
+    useAppState().locale,
+    CATALOG['board.arduino_uno_r3' as keyof typeof CATALOG].nameKey,
+  );
+  // The board token sits in its own LTR <bdi> inside the sentence (Hebrew keeps its order).
+  const body = t('home.firstLesson.body', { board: '\u0000' }).split('\u0000');
+  const open = async () => {
+    // A failed load is the example error notice; the screen stays Home, so focus stays on the button.
+    const doc = await load?.()
+      .then((m) => ({ id: m.FIRST_LESSON_ID, doc: m.firstLessonDocument() }))
+      .catch(() => null);
+    await store.openLesson(
+      doc?.doc,
+      doc?.id ?? 'uno-blink',
+      'home.firstLesson.title',
+      'home.firstLesson.opened',
+    );
+  };
+  return (
+    <section
+      class="card home-first-lesson"
+      aria-labelledby="first-lesson-heading"
+      data-testid="first-lesson"
+    >
+      <h2 id="first-lesson-heading">{t('home.firstLesson.title')}</h2>
+      <p id="first-lesson-body">
+        {body[0]}
+        <bdi dir="ltr">{boardName}</bdi>
+        {body[1]}
+      </p>
+      <p class="muted small" data-testid="first-lesson-meta">
+        {t(isAnonymousBuild() ? 'home.firstLesson.metaAnon' : 'home.firstLesson.meta')}
+      </p>
+      <button
+        type="button"
+        class="button button-primary"
+        data-testid="first-lesson-open"
+        aria-describedby="first-lesson-body"
+        onClick={() => void open()}
+      >
+        {t('home.firstLesson.open')}
+      </button>
+    </section>
   );
 }

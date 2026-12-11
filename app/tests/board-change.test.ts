@@ -136,6 +136,27 @@ describe('planBoardChange', () => {
     void led;
   });
 
+  it('a wire with both ends on the board, one mapping (GND) and one not, is removed whole and counted once', () => {
+    const { doc, board } = project();
+    const both = ok(
+      addWire(
+        doc,
+        { kind: 'terminal', component: board, terminal: 'gnd' },
+        { kind: 'terminal', component: board, terminal: 'gpio13' },
+      ),
+    ).doc;
+    const plan = planBoardChange(both, board, UNO);
+    const wire = both.layout.wires[both.layout.wires.length - 1]!;
+    expect(plan.removed.map((r) => r.wireId)).toContain(wire.id);
+    expect(plan.removed.filter((r) => r.wireId === wire.id)).toHaveLength(1);
+    expect(plan.kept.some((k) => k.wireId === wire.id)).toBe(false);
+    // The ordinary GND wire (LED cathode) still stays.
+    expect(plan.kept).toHaveLength(1);
+    const r = ok(applyBoardChange(both, plan));
+    expect(r.removedCount).toBe(2);
+    expect(r.doc.layout.wires.some((x) => x.id === wire.id)).toBe(false);
+  });
+
   it('a project with parts that cannot run on the target board reports the existing reason', () => {
     const { doc } = project();
     const cap = ok(addComponent(doc, 'component.capacitor' as ComponentTypeId, { x: 0, y: 0 })).doc;

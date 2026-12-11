@@ -11,3 +11,17 @@ export function unoDevLoader(): (() => Promise<UnoDevModule>) | null {
   }
   return null;
 }
+
+/**
+ * The first lesson (EX-01) of the Home card (UNO-BOARD-PICKER-SPEC section 6): present ONLY where this
+ * build has the Uno (the same dev literal as above, so the branch and the module behind it vanish from
+ * every production build). Until the real EX-01 hex ships (S5) the lesson is the dev blink circuit.
+ */
+export type UnoLessonModule = typeof import('./firstLesson.js');
+
+export function unoLessonLoader(): (() => Promise<UnoLessonModule>) | null {
+  if (import.meta.env.DEV && import.meta.env.VITE_UNO_DEV === '1') {
+    return () => import('./firstLesson.js');
+  }
+  return null;
+}

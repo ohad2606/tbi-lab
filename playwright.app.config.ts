@@ -71,6 +71,7 @@ export default defineConfig({
       testMatch: [
         '**/a11y-board-picker.spec.ts',
         '**/a11y-board-change.spec.ts',
+        '**/a11y-first-lesson.spec.ts',
         '**/a11y-uno-dev.spec.ts',
         '**/uno-canvas.spec.ts',
         '**/uno-canvas-run.spec.ts',

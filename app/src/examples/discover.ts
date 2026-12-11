@@ -78,6 +78,18 @@ export function categoriesOf(example: Pick<Example, 'parts'>): ExampleCategory[]
   return EXAMPLE_CATEGORIES.map((c) => c.id).filter((c) => found.has(c));
 }
 
+/**
+ * Flow B (UNO-BOARD-PICKER-SPEC section 3): the board an example is built on, from its parts (the
+ * one board of the project), or null for a circuit-only example. Opening an example never asks.
+ */
+export function exampleBoard(example: Pick<Example, 'parts'>): ComponentTypeId | null {
+  return (
+    example.parts.find(
+      (p) => p === 'board.arduino_uno_r3' || p === 'board.esp32_devkitc_wroom32',
+    ) ?? null
+  );
+}
+
 /** Hebrew final letter forms -> their regular forms (a word's end is not always its end: "חיישן" in "חיישנים"). */
 const HEBREW_FINALS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
 
