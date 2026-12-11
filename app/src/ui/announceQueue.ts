@@ -1,7 +1,7 @@
 /**
  * Messages that land within ONE animation frame are spoken as one live-region update, in order, never
  * dropped (WCAG 4.1.3: a screen-reader user must not lose "Program changed..." when "Stopped" follows in
- * the same frame). Repeated identical messages in the frame are said once. The sentences are joined with
+ * the same frame). A repeated message in the frame is said once, at the place of its last mention. The sentences are joined with
  * a space, after a full stop when the earlier one has no closing punctuation; the same rule serves
  * English and Hebrew (no language branch).
  */
@@ -14,9 +14,14 @@ export class FrameJoiner {
   add(text: string): boolean {
     const first = this.parts.length === 0;
     const t = text.trim();
-    // An empty message means "say nothing now": it drops what the frame held (the old replace rule).
-    if (t === '') this.parts = [''];
-    else if (!this.parts.includes(t)) this.parts.push(t);
+    if (t === '') {
+      // "Say nothing": it opens an (empty) frame when none is pending, but never drops queued news.
+      if (first) this.parts = [''];
+    } else {
+      // A repeat moves to the end (A, B, A is said "B. A"): the newest mention is the one that counts.
+      this.parts = this.parts.filter((p) => p !== '' && p !== t);
+      this.parts.push(t);
+    }
     return first;
   }
 

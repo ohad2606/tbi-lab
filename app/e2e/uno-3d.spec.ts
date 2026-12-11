@@ -67,8 +67,8 @@ const NAME = {
 } as const;
 
 const DESC = {
-  en: /^Parts shown: .*[\u2066-\u2069]*U1[\u2066-\u2069]* Uno \(ATmega328P\)/,
-  he: /^רכיבים בתצוגה: .*[\u2066-\u2069]*U1[\u2066-\u2069]* Uno \(ATmega328P\)/,
+  en: /^Parts shown: .*Uno \(ATmega328P\)/,
+  he: /^רכיבים בתצוגה: .*Uno \(ATmega328P\)/,
 } as const;
 
 for (const [lang, quality] of [

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { FrameJoiner } from './announceQueue.js';
 
 /**
@@ -12,6 +12,14 @@ export function useAnnounce(): [string, (text: string) => void, () => void] {
   const raf = useRef(0);
   const flip = useRef(false);
   const frame = useRef(new FrameJoiner());
+  // Unmount: no frame callback may set state on a gone component.
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(raf.current);
+      frame.current.discard();
+    },
+    [],
+  );
   const announce = (text: string) => {
     if (!frame.current.add(text)) return; // a frame is already pending: the text joined it
     setMessage('');

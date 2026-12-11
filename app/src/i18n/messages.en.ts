@@ -1131,6 +1131,8 @@ export const en = {
   'schematic.note': 'Generated from the circuit. Edit in the Circuit view.',
   'view3d.aria': '3D view of {name}',
   'view3d.parts': 'Parts shown: {list}',
+  'view3d.partsGroup': '{name} × {count}',
+  'view3d.partsMore': 'and {count} more kinds of parts',
   'view3d.controls': '3D view controls',
   'version.aria': 'Build {version}: show details',
   'version.product': 'Product',
@@ -1428,6 +1430,8 @@ export const en = {
   'uno.pot.valuetext': '{volts} volts',
   'uno.pot.readout': 'Voltage on {pin}: {volts}.',
   'uno.pot.count': 'The board should read about {count} out of 1023.',
+  'uno.pot.liveHint':
+    'The live value is in the Serial monitor log on the Uno test board. Press Tab to reach it (the log is a focusable region); the reading is not announced by itself.',
   'uno.pot.hint':
     'Arrow keys move it by {small}, {pageUp} and {pageDown} by {large}. Pin {pin} is wired to 5 V and always reads {count}.',
   'uno.serial.heading': 'Serial monitor',

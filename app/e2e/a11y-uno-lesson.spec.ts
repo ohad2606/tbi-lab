@@ -223,6 +223,12 @@ for (const lang of ['he', 'en'] as const) {
     await page.keyboard.press('Enter');
     const slider = page.getByTestId(`param-${id.pot}-position-slider`);
     await slider.focus();
+    // The slider's description says where the live reading is (the Serial log, reached with Tab).
+    const describedBy = (await slider.getAttribute('aria-describedby'))!;
+    await expect(page.locator(`#${describedBy}`)).toContainText(
+      lang === 'en' ? /Serial/ : /הצג הטורי/,
+    );
+    await expect(page.locator(`#${describedBy}`)).toContainText(/Tab/);
     const spoken = [await slider.getAttribute('aria-valuetext')];
     await page.keyboard.press('End');
     await expect(slider).not.toHaveAttribute('aria-valuetext', spoken[0] ?? '');

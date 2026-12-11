@@ -1107,6 +1107,8 @@ export const he: Record<MessageKey, string> = {
   'schematic.note': 'נוצרה מהמעגל. העריכה נעשית בתצוגת המעגל.',
   'view3d.aria': 'תצוגת תלת־ממד של {name}',
   'view3d.parts': 'רכיבים בתצוגה: {list}',
+  'view3d.partsGroup': '{count} × {name}',
+  'view3d.partsMore': 'ועוד {count} סוגי רכיבים',
   'view3d.controls': 'פקדי תצוגת התלת־ממד',
   'version.aria': 'גרסת בנייה {version}: הצגת פרטים',
   'version.product': 'מוצר',
@@ -1377,6 +1379,8 @@ export const he: Record<MessageKey, string> = {
   'uno.pot.valuetext': '{volts} וולט',
   'uno.pot.readout': 'המתח על {pin}: {volts}.',
   'uno.pot.count': 'הלוח אמור לקרוא בערך {count} מתוך 1023.',
+  'uno.pot.liveHint':
+    'הערך החי מופיע ביומן הצג הטורי בלוח הבדיקה של Uno. מקש Tab מגיע אליו (היומן הוא אזור שאפשר להתמקד בו); הקריאה לא מוכרזת מעצמה.',
   'uno.pot.hint':
     'מקשי החצים מזיזים ב-{small}, ו-{pageUp} ו-{pageDown} ב-{large}. הפין {pin} מחובר ל-5 וולט וקורא תמיד {count}.',
   'uno.serial.heading': 'צג טורי',
