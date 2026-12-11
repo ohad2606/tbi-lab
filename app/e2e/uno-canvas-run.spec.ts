@@ -83,7 +83,10 @@ for (const lang of ['en', 'he'] as const) {
       await page.getByTestId(`palette-${type}`).focus();
       await page.keyboard.press('Enter');
       // One part at a time: the next Enter must not land while this one is still being placed.
-      await expect(page.locator(`[data-hit="component"][data-type="${type}"]`)).toHaveCount(1);
+      const placed = page.locator(`[data-hit="component"][data-type="${type}"]`);
+      await expect(placed).toHaveCount(1);
+      // ...and focus has arrived on it (the app moves it one frame after placing).
+      await expect(placed).toBeFocused();
     }
     // UNO-REL: placing from the palette never connects a part by itself (placeSpot.ts); before,
     // the button's lead could land on the LED cathode, tying D2 to GND. Nothing touches yet.
@@ -224,3 +227,29 @@ for (const lang of ['en', 'he'] as const) {
     await expect(status).toContainText(lang === 'he' ? 'נגד' : 'resistor');
   });
 }
+
+test('placing from the palette does not steal focus the student has already moved on', async ({
+  page,
+}) => {
+  await createProject(page, 'quick-palette');
+  // The part's focus move runs on the next frame; the student has already moved to the next item.
+  const active = await page.evaluate(
+    () =>
+      new Promise<string | null>((resolve) => {
+        const pick = (type: string) =>
+          document.querySelector<HTMLButtonElement>(`[data-testid="palette-${type}"]`)!;
+        pick('component.resistor').focus();
+        pick('component.resistor').click(); // detail 0, like Enter
+        pick('component.led').focus();
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            resolve(document.activeElement?.getAttribute('data-testid') ?? null),
+          ),
+        );
+      }),
+  );
+  expect(active).toBe('palette-component.led');
+  await expect(page.locator('[data-hit="component"][data-type="component.resistor"]')).toHaveCount(
+    1,
+  );
+});

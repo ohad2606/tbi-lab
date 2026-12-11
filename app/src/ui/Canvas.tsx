@@ -478,14 +478,20 @@ export function Canvas({
     });
   };
 
-  const focusComponent = (id: string) =>
-    requestAnimationFrame(() =>
+  // Moves focus to the new part on the next frame, but only if the student has not moved focus
+  // since (a quick Tab or Enter on the next palette item would otherwise be stolen and land on the
+  // part instead: the focus is theirs, WCAG 3.2.1).
+  const focusComponent = (id: string) => {
+    const from = document.activeElement;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== from) return;
       (
         svgRef.current?.querySelector(
           `[data-hit="component"][data-id="${id}"]`,
         ) as SVGElement | null
-      )?.focus(),
-    );
+      )?.focus();
+    });
+  };
 
   const place = (type: ComponentTypeId, at: Point) => {
     // The palette offers only what this project's board runtime can simulate (Sprint 10); an
