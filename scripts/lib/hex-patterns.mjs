@@ -33,13 +33,30 @@ export const UNO_TRACE_PATTERNS = [
  */
 const BASE64_MIN = 512; // a base64 run this long with upper + lower + digit is not an identifier or a word
 const BASE64_DECODE_MIN = 24; // shorter runs are not decoded for the vector table
+const BASE64_BLOB_MIN = 3000; // a base64 run this long is a payload, whatever it looks like
 const BYTES_MIN = 256; // elements of a byte array (all 0..255)
 
 const VECTOR_HEX = /(?:0C94[0-9A-F]{4}){2,}/i;
 const B = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d|0x[0-9a-f]{1,2})`;
 // A maximal run of byte-valued elements, each followed by a comma. Greedy and unnested: the scan resumes
 // after each run, so the cost is linear (a `{255,}` quantifier would retry from every element).
-const BYTE_RUN = new RegExp(String.raw`(?<![\w.])(?:${B}(?![\w.])\s*,\s*)+`, 'gi');
+// The run is walked element by element (no `(?:...)+` group: V8 overflows its stack on millions of elements).
+const BYTE_START = new RegExp(String.raw`(?<![\w.])${B}(?![\w.])\s*,\s*`, 'gi');
+const BYTE_NEXT = new RegExp(String.raw`${B}(?![\w.])\s*,\s*`, 'iy');
+/*
+ * The same entries written as text: JS escapes (\x0c\x94, \u000c\u0094, \f\x94, any case; the two address bytes
+ * may be any escape or character) and spaced hex (0C 94 5C 00 0C 94, one or two separators: space, tab, colon, comma, dash).
+ * Fixed-length patterns, so linear. Known limit: a table split by string concatenation ("0C94"+"5C00") is not
+ * one run of text; no linear rule is free of false positives there, the size rules catch large payloads.
+ */
+const ESC_ITEM = String.raw`(?:\\x[0-9a-f]{2}|\\u[0-9a-f]{4}|\\[0-7]{1,3}|\\[^xu0-7]|[^\\])`;
+const ESC_JMP = String.raw`(?:\\x0c|\\u000c|\\f)(?:\\x94|\\u0094)`;
+const VECTOR_ESCAPED = new RegExp(`${ESC_JMP}${ESC_ITEM}${ESC_ITEM}${ESC_JMP}`, 'i');
+const SEP = String.raw`[\s:,-]{0,2}`;
+const VECTOR_SPACED = new RegExp(
+  String.raw`(?<![0-9a-f])0c${SEP}94${SEP}[0-9a-f]{2}${SEP}[0-9a-f]{2}${SEP}0c${SEP}94(?![0-9a-f])`,
+  'i',
+);
 const VECTOR_BYTES =
   /(?<![\w.])(?:12|0x0c)\s*,\s*(?:148|0x94)\s*,\s*\w{1,4}\s*,\s*\w{1,4}\s*,\s*(?:12|0x0c)\s*,\s*(?:148|0x94)(?![\w.])/i;
 const BASE64_RUN = /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}/g; // anchored at the run start: each run is read once
@@ -67,6 +84,12 @@ function hasMediaMagic(buf) {
   return /^\s*(?:<svg[\s>]|<\?xml[\s?])/.test(buf.toString('latin1', 0, 64));
 }
 
+/** A real image/font container with no vector table in it (the 'base64 run' exemption, R4). */
+function isMediaNoTable(run) {
+  const buf = Buffer.from(run, 'base64');
+  return hasMediaMagic(buf) && !hasVectorTable(buf);
+}
+
 /** Calls fn(run, hasDataUriPrefix) for each base64 run of 24+ characters; the prefix is looked up only for long runs. */
 function someBase64(text, fn, prefixFrom = Infinity) {
   for (const m of text.matchAll(BASE64_RUN)) {
@@ -81,9 +104,22 @@ function someBase64(text, fn, prefixFrom = Infinity) {
 export const HEX_PATTERNS = [
   ['Intel HEX record', /(?:^|\\n|["'`])\s*:[0-9A-Fa-f]{10,}/m],
   ['long hex blob', /(?<![0-9A-Fa-f])[0-9A-Fa-f]{400,}/],
-  ['long base64 blob', /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{3000,}={0,2}/],
+  [
+    'long base64 blob',
+    {
+      // Same exemption as 'base64 run' (R4), for a data: URI only; any other 3000+ run fires.
+      test: (text) =>
+        someBase64(
+          text,
+          (run, dataUri) => run.length >= BASE64_BLOB_MIN && !(dataUri && isMediaNoTable(run)),
+          BASE64_BLOB_MIN,
+        ),
+    },
+  ],
   ['AVR vector table (hex)', VECTOR_HEX],
   ['AVR vector table (byte array)', VECTOR_BYTES],
+  ['AVR vector table (escaped)', VECTOR_ESCAPED],
+  ['AVR vector table (spaced hex)', VECTOR_SPACED],
   [
     'AVR vector table (base64)',
     {
@@ -99,10 +135,18 @@ export const HEX_PATTERNS = [
     'byte array',
     {
       test(text) {
-        for (const m of text.matchAll(BYTE_RUN)) {
-          let commas = 0;
-          for (let i = m[0].indexOf(','); i >= 0; i = m[0].indexOf(',', i + 1)) commas++;
-          if (commas >= BYTES_MIN - 1) return true;
+        BYTE_START.lastIndex = 0;
+        for (let m; (m = BYTE_START.exec(text));) {
+          let count = 1;
+          let end = m.index + m[0].length;
+          for (; count < BYTES_MIN - 1; count++) {
+            BYTE_NEXT.lastIndex = end;
+            const n = BYTE_NEXT.exec(text);
+            if (!n) break;
+            end += n[0].length;
+          }
+          if (count >= BYTES_MIN - 1) return true;
+          BYTE_START.lastIndex = end; // resume after the run: each element is read once
         }
         return false;
       },
@@ -119,8 +163,7 @@ export const HEX_PATTERNS = [
             if (run.length < BASE64_MIN) return false;
             if (!/[A-Z]/.test(run) || !/[a-z]/.test(run) || !/\d/.test(run)) return false;
             if (!dataUri) return true;
-            const buf = Buffer.from(run, 'base64');
-            return !(hasMediaMagic(buf) && !hasVectorTable(buf));
+            return !isMediaNoTable(run);
           },
           BASE64_MIN,
         ),

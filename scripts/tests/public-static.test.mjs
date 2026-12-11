@@ -342,6 +342,82 @@ describe('D16 no Intel HEX in the public bundle (DEC-53)', () => {
     );
   });
 
+  // Follow-ups (QA harden): escaped / spaced vector tables, bounded byte-array scan, data: URI exemption.
+  const esc = (lo, hi, c = (x) => `\\x${hex(x)}`) => `${c(0x0c)}${c(0x94)}${c(lo)}${c(hi)}`;
+  const uesc = (x) => `\\u00${hex(x)}`;
+  it.each([
+    ['AVR vector table (escaped)', `const t="${esc(0x5c, 0) + esc(0x5e, 0)}";`],
+    [
+      'AVR vector table (escaped)',
+      `const t="${(esc(0x5c, 0) + esc(0x5e, 0)).toUpperCase().replace(/\\X/g, '\\x')}";`,
+    ],
+    ['AVR vector table (escaped)', `const t="${esc(0x5c, 0, uesc) + esc(0x5e, 0, uesc)}";`],
+    ['AVR vector table (escaped)', `const t="\\x0c\\x94\\x5c\\0\\x0c\\x94\\x5e\\0";`],
+    ['AVR vector table (escaped)', `const t="\\f\\x94\\x5c\\0\\f\\x94\\x5e\\0";`],
+    ['AVR vector table (spaced hex)', `// ${'0C 94 5C 00 0C 94 5E 00'}`],
+    ['AVR vector table (spaced hex)', `const t="0c:94:5c:00:0c:94:5e:00";`],
+    ['AVR vector table (spaced hex)', `const t="0c,94,5c,00, 0c,94,5e,00";`],
+    ['byte array', `const t=[${'1,'.repeat(3_000_000)}];`],
+    ['byte array', `const t=[${'1, '.repeat(3_000_000)}];`],
+  ])('F2 flags %s', (rule, js) => {
+    const t0 = performance.now();
+    expect(problems({ 'assets/a.js': js })).toContain(`firmware-like data: ${rule}`);
+    expect(performance.now() - t0).toBeLessThan(5000);
+  });
+  it('F1 the byte-array rule itself does not throw and is fast on millions of elements', () => {
+    const rule = HEX_PATTERNS.find((p) => p[0] === 'byte array')[1];
+    for (const sep of [',', ', ']) {
+      const t = '1' + sep;
+      const text = `[${t.repeat(3_000_000)}]`;
+      const t0 = performance.now();
+      expect(rule.test(text)).toBe(true);
+      expect(performance.now() - t0).toBeLessThan(1000);
+    }
+    const short = `[${'1,'.repeat(200)}x;${'1,'.repeat(200)}]`; // two runs below the limit
+    expect(rule.test(short)).toBe(false);
+  });
+  it.each([
+    ['one \\x0c\\x94 pair alone', `const t="\\x0c\\x94\\x5c\\x00 and \\x0d\\x94\\x5c\\x00";`],
+    [
+      'normal minified code with \\x escapes',
+      `var s="\\x1b[0m\\x20\\x7f\\u00e9\\u0094\\x0c",t="\\x0c\\x0a\\x94";`,
+    ],
+    ['CSS hex colours', `a{color:#0c9455;background:#0C94 5c;border:1px solid #5c000c}`],
+    ['spaced hex with one pair', `const t="0C 94 5C 00 and 0D 94 5E 00";`],
+    ['a 0c 94 inside a spaced hash', `const t="a0 0c 94 5c 00 1d 0c 95";`],
+  ])('F2 accepts %s', (_n, js) => {
+    expect(problems({ 'assets/a.js': js })).toEqual([]);
+  });
+
+  const bigPng = () =>
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from(bytes(4000, noVector)),
+    ]);
+  it('F3 a genuine data: WOFF2/PNG over 3000 base64 chars is accepted', () => {
+    const woff = Buffer.concat([Buffer.from('wOF2'), Buffer.from(bytes(4000, noVector))]);
+    expect(
+      problems({ 'assets/a.js': `const t="data:image/png;base64,${b64(bigPng())}";` }),
+    ).toEqual([]);
+    expect(problems({ 'assets/a.js': `const t="data:font/woff2;base64,${b64(woff)}";` })).toEqual(
+      [],
+    );
+  });
+  it('F3 a non-data base64 blob of 3000+ still fires, as does a data: one without magic or with a table', () => {
+    const rule = 'firmware-like data: long base64 blob';
+    expect(problems({ 'assets/a.js': `const t="${b64(bigPng())}";` })).toContain(rule);
+    expect(
+      problems({
+        'assets/a.js': `const t="data:text/plain;base64,${b64(Buffer.from(bytes(4000, noVector)))}";`,
+      }),
+    ).toContain(rule);
+    expect(
+      problems({
+        'assets/a.js': `const t="data:image/png;base64,${b64(Buffer.concat([bigPng(), Buffer.from(table(2), 'hex')]))}";`,
+      }),
+    ).toContain('firmware-like data: AVR vector table (base64)');
+  });
+
   it('R5 a finding names the file and the rule, never the matched data', () => {
     const d = dist({ 'assets/a.js': `const t="${table(3)}";` });
     const out = spawnSync(process.execPath, [join(root, 'scripts/check-public-dist.mjs'), d], {
@@ -387,6 +463,8 @@ describe('D16 no Intel HEX in the public bundle (DEC-53)', () => {
         'AVR vector table (hex)',
         'AVR vector table (byte array)',
         'AVR vector table (base64)',
+        'AVR vector table (escaped)',
+        'AVR vector table (spaced hex)',
       ]),
     );
   });
