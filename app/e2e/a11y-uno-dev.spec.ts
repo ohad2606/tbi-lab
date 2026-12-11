@@ -184,9 +184,10 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.press('Enter');
     await page.getByTestId('uno-run').focus();
     await page.keyboard.press('Enter');
-    const status = page.getByTestId('uno-status');
-    await expect(status).toHaveAttribute('role', 'alert', { timeout: 15_000 });
-    await expect(status).toHaveText(FAULT[lang].text);
+    // ONE persistent alert container (never re-mounted): the fault text lands in it.
+    const status = page.getByTestId('uno-fault');
+    await expect(status).toHaveAttribute('role', 'alert');
+    await expect(status).toHaveText(FAULT[lang].text, { timeout: 15_000 });
     expect(await focused(page)).toBe('uno-run');
     // The polite region did not repeat the fault.
     const said: string[] = await page.evaluate(() => (window as any).__said);
@@ -195,7 +196,7 @@ for (const lang of ['en', 'he'] as const) {
     const before = said.length;
     await page.getByTestId('uno-reset').focus();
     await page.keyboard.press('Enter');
-    await expect(status).not.toHaveAttribute('role', 'alert');
+    await expect(status).toHaveText('');
     await expect(page.getByTestId('uno-announce')).toHaveText(FAULT[lang].reset);
     const after: string[] = await page.evaluate(() => (window as any).__said);
     expect(after.slice(before).filter((s, i, a) => s !== a[i - 1])).toEqual([FAULT[lang].reset]);

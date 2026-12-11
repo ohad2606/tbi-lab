@@ -21,6 +21,10 @@ export const FAULT_TOKENS: Params = {
   acsr: isolateLtr('ACSR'),
   pinD6: isolateLtr('D6'),
   pinD7: isolateLtr('D7'),
+  pinD13: isolateLtr('D13'),
+  led: isolateLtr('LED'),
+  maxMa: isolateLtr('40 mA'),
+  ohm220: isolateLtr('220 Ω'),
 };
 
 /** The codes the Uno host emits today (documentation and tests; the mapping below does not need it). */

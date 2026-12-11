@@ -2256,7 +2256,7 @@ select {
 .symbol .uno-pad.uno-pad-unavailable,
 .symbol .uno-icsp-pad {
   fill: none;
-  stroke: var(--grid);
+  stroke: var(--muted);
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
 }
