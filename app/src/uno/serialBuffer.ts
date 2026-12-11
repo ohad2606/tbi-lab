@@ -6,9 +6,15 @@
  * several lines, so one unbroken print cannot grow memory or the page.
  */
 export const MAX_LINES = 2000;
-/** Total text kept (characters of the completed lines; ASCII sketches: bytes). */
+/** Total text kept: UTF-8 bytes of the completed lines (plus one per newline). */
 export const MAX_BYTES = 64 * 1024;
 export const MAX_LINE_CHARS = 120;
+
+const encoder = new TextEncoder();
+/** Real UTF-8 size of a line plus its newline. */
+function lineBytes(line: string): number {
+  return encoder.encode(line).length + 1;
+}
 
 export interface SerialSnapshot {
   /** The newest completed lines (at most MAX_LINES). */
@@ -29,6 +35,8 @@ export class SerialBuffer {
   private completed = 0;
   private dropped = 0;
   private size = 0;
+  /** The last line ended by the length limit: a newline right after it is the same line's end. */
+  private justSplit = false;
   private decoder = new TextDecoder('utf-8');
 
   constructor(
@@ -42,11 +50,16 @@ export class SerialBuffer {
     for (const ch of text) {
       if (ch === '\r') continue;
       if (ch === '\n') {
-        this.endLine();
+        if (this.justSplit) this.justSplit = false;
+        else this.endLine();
         continue;
       }
+      this.justSplit = false;
       this.partial += ch;
-      if (this.partial.length >= this.maxChars) this.endLine();
+      if (this.partial.length >= this.maxChars) {
+        this.endLine();
+        this.justSplit = true;
+      }
     }
   }
 
@@ -54,12 +67,12 @@ export class SerialBuffer {
     this.lines.push(this.partial);
     this.partial = '';
     this.completed++;
-    this.size += this.lines[this.lines.length - 1]!.length + 1;
+    this.size += lineBytes(this.lines[this.lines.length - 1]!);
     while (
       this.lines.length > this.maxLines ||
       (this.size > this.maxBytes && this.lines.length > 1)
     ) {
-      this.size -= this.lines.shift()!.length + 1;
+      this.size -= lineBytes(this.lines.shift()!);
       this.dropped++;
     }
   }
@@ -70,6 +83,7 @@ export class SerialBuffer {
     this.completed = 0;
     this.dropped = 0;
     this.size = 0;
+    this.justSplit = false;
     this.decoder = new TextDecoder('utf-8');
   }
 

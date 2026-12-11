@@ -88,6 +88,23 @@ describe('SerialBuffer limits', () => {
     expect(s.dropped).toBe(1000 - s.lines.length);
     expect(s.dropped).toBeGreaterThan(0);
   });
+  it('counts real UTF-8 bytes: Hebrew text is 2 bytes per letter', () => {
+    const b = new SerialBuffer();
+    const line = 'ש'.repeat(99); // 198 bytes + newline = 199
+    for (let i = 0; i < 1000; i++) b.push(bytes(`${line}\n`));
+    const s = b.snapshot();
+    expect(s.lines.length * 199).toBeLessThanOrEqual(MAX_BYTES);
+    expect(s.lines.length).toBeGreaterThan(300);
+    expect(s.dropped).toBe(1000 - s.lines.length);
+  });
+  it('a newline right after a forced 120-character split adds no empty line', () => {
+    const b = new SerialBuffer();
+    b.push(bytes(`${'a'.repeat(120)}\nz\n`));
+    expect(b.snapshot().lines.map((l) => l.length)).toEqual([120, 1]);
+    const c = new SerialBuffer();
+    c.push(bytes(`${'a'.repeat(120)}\r\n\n`)); // a real empty line after it is kept
+    expect(c.snapshot().lines.map((l) => l.length)).toEqual([120, 0]);
+  });
   it('replaces invalid UTF-8 with the replacement mark and handles CRLF', () => {
     const b = new SerialBuffer();
     b.push(new Uint8Array([0x61, 0xff, 0x62, 0x0d, 0x0a, 0x63, 0x0a]));

@@ -5950,18 +5950,31 @@ select {
   padding: 0.2rem 0;
 }
 .uno-program input {
-  inline-size: 1.1rem;
-  block-size: 1.1rem;
-  margin-block-start: 0.15rem;
+  inline-size: max(24px, 1.5rem);
+  block-size: max(24px, 1.5rem);
+  margin: 0;
   flex: none;
 }
 .uno-program input:focus-visible,
 .uno-serial-send input:focus-visible,
-.uno-serial-log:focus-visible,
 .uno-lcd:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-halo);
+}
+/* The dark log keeps the inset ring of .mcu-terminal-output (the outside ring would clip or vanish). */
+.uno-serial-log:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--focus-halo);
+}
+@media (forced-colors: active) {
+  .uno-program input:focus-visible,
+  .uno-serial-send input:focus-visible,
+  .uno-serial-log:focus-visible,
+  .uno-lcd:focus-visible {
+    outline: 3px solid Highlight;
+  }
 }
 .uno-serial {
   margin-block-start: 0.75rem;

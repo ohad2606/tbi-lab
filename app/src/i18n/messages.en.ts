@@ -1412,6 +1412,7 @@ export const en = {
   'uno.serial.sendHint': 'Sends the text and a new line. Available while the program runs.',
   'uno.serial.sent': 'Sent: {text}',
   'uno.serial.notRunning': 'Nothing was sent: the program is not running. Press Run.',
+  'uno.serial.nothingToSend': 'Nothing to send: type some text first.',
   'uno.serial.clear': 'Clear',
   'uno.serial.cleared': 'Serial monitor cleared.',
   'uno.speed.slow':

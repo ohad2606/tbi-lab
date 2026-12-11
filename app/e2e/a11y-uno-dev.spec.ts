@@ -202,14 +202,16 @@ const S = {
     baud: /9600/,
     sent: /Sent: .?A.?\s*$/,
     cleared: 'Serial monitor cleared.',
+    nothing: 'Nothing to send: type some text first.',
     spoken: /^Serial: /,
   },
   he: {
     changedStopped: 'התוכנית הוחלפה להבהוב. ההרצה נעצרה. לחצו על „הרצה”.',
     baud: /9600/,
     sent: /נשלח: .?A.?\s*$/,
-    cleared: 'הצג הסריאלי נוקה.',
-    spoken: /^סריאלי: /,
+    cleared: 'הצג הטורי נוקה.',
+    nothing: 'אין מה לשלוח: כתבו קודם טקסט.',
+    spoken: /^טורי: /,
   },
 } as const;
 for (const lang of ['en', 'he'] as const) {
@@ -222,7 +224,7 @@ for (const lang of ['en', 'he'] as const) {
     await page.evaluate(() => {
       (window as any).__said = [];
       new MutationObserver(() => {
-        for (const id of ['uno-announce', 'uno-serial-announce']) {
+        for (const id of ['uno-announce', 'uno-serial-announce', 'uno-serial-speech']) {
           const text = document.querySelector(`[data-testid=${id}]`)?.textContent?.trim();
           if (text) (window as any).__said.push(text);
         }
@@ -248,6 +250,8 @@ for (const lang of ['en', 'he'] as const) {
 
     // Send a character with the keyboard: the sketch answers "got A".
     await tabTo(page, 'uno-serial-input');
+    await page.keyboard.press('Enter'); // empty field: said, not silent
+    await expect(page.getByTestId('uno-serial-announce')).toHaveText(say.nothing);
     await page.keyboard.type('A');
     await page.keyboard.press('Enter');
     await expect(log).toContainText('got A', { timeout: 5_000 });
@@ -283,6 +287,11 @@ for (const lang of ['en', 'he'] as const) {
     await expect(page.getByTestId('uno-announce')).toHaveText(say.changedStopped);
     expect(await focused(page)).toBe('uno-program-blink');
 
+    const radio = await page.getByTestId('uno-program-blink').boundingBox();
+    expect(radio!.width).toBeGreaterThanOrEqual(24);
+    expect(radio!.height).toBeGreaterThanOrEqual(24);
+    // Read-aloud text has its own region, apart from "Sent"/"Cleared".
+    await expect(page.getByTestId('uno-serial-speech')).toHaveAttribute('aria-live', 'polite');
     for (const id of ['uno-serial-speak', 'uno-serial-send', 'uno-serial-clear']) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(24);

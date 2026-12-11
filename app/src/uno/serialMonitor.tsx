@@ -5,7 +5,7 @@
  *
  * Accessibility (DEC-65): the log is a focusable, named `role="log"` with `aria-live="off"`: a
  * screen-reader user reads it by moving into it. Reading new text aloud is OFF by default and is
- * a toggle button (`aria-pressed`); when on, a separate polite region speaks the newest lines at
+ * a toggle button (`aria-pressed`); when on, its own polite region (apart from the Sent/Cleared one) speaks the newest lines at
  * most once a second (never one announcement per line). Sending speaks "Sent: ..." once; a refused
  * send (not running) is said in text and in the same region. Serial text is technical: LTR, and
  * isolated (`<bdi>`) inside the Hebrew sentences. Focus never moves by itself: Send and Clear
@@ -158,6 +158,8 @@ export function UnoSerialMonitor({
 }) {
   const t = useT() as T;
   const [message, announce] = useAnnounce();
+  // Read-aloud has its own polite region so an echo can never overwrite "Sent: ..." unread.
+  const [speech, announceSpeech] = useAnnounce();
   const [speak, setSpeak] = useState(false);
   const [input, setInput] = useState('');
   const log = useRef<HTMLPreElement>(null);
@@ -184,7 +186,7 @@ export function UnoSerialMonitor({
       const r = newLinesToSpeak(s, spoken.current, SPEAK_MAX_LINES);
       spoken.current = r.next;
       const text = spokenText(tRef.current, r);
-      if (text) announce(text);
+      if (text) announceSpeech(text);
     }, SPEAK_INTERVAL_MS);
     return () => clearInterval(id);
   }, [speak]);
@@ -195,7 +197,10 @@ export function UnoSerialMonitor({
       announce(t('uno.serial.notRunning'));
       return;
     }
-    if (text === '') return;
+    if (text === '') {
+      announce(t('uno.serial.nothingToSend'));
+      return;
+    }
     if (onSend(text)) {
       announce(t('uno.serial.sent', { text: isolateLtr(text) }));
       setInput(''); // focus stays in the field
@@ -231,6 +236,9 @@ export function UnoSerialMonitor({
         data-testid="uno-serial-announce"
       >
         {message}
+      </div>
+      <div class="visually-hidden" role="status" aria-live="polite" data-testid="uno-serial-speech">
+        {speech}
       </div>
     </>
   );
