@@ -4,8 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
-import type { UnoWorkerMessage, UnoWorkerRequest } from '@tbi-lab/mcu';
-import { SERIAL_RX_BACKLOG_MAX } from '../../../packages/mcu/src/avr/unoHost.js';
+import { SERIAL_RX_BACKLOG_MAX, type UnoWorkerMessage, type UnoWorkerRequest } from '@tbi-lab/mcu';
 import { en } from '../i18n/messages.en.js';
 import { he } from '../i18n/messages.he.js';
 import {
