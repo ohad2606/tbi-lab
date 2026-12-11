@@ -138,8 +138,11 @@ for (const lang of ['he', 'en'] as const) {
     await page.getByTestId('uno-program-analog_serial').focus();
     await page.keyboard.press('Space');
     await expect(page.getByTestId('uno-pot-box')).toHaveCount(0);
+    // One live-region message is pending at a time (useAnnounce): let each be said before the next change.
+    await expect(page.getByTestId('uno-announce')).toHaveText(say.changed);
     await page.getByTestId('uno-program-blink').focus();
     await page.keyboard.press('Space');
+    await expect(page.getByTestId('uno-announce')).toHaveText(say.changed);
 
     const run = async () => {
       await page.getByTestId('uno-run').focus();
@@ -157,12 +160,15 @@ for (const lang of ['he', 'en'] as const) {
       await expect(page.getByTestId('uno-status')).toHaveText(say.stop, { timeout: 1000 });
       const ms = Date.now() - t0;
       expect(ms, 'Stop within 1 s').toBeLessThan(1000);
+      // The live region is filled one frame after the status text (useAnnounce): wait until it said it.
+      await expect(page.getByTestId('uno-announce')).toHaveText(say.stop);
       return ms;
     };
     const choose = async (program: string) => {
       await page.getByTestId(`uno-program-${program}`).focus();
       await page.keyboard.press('Space');
       await expect(page.getByTestId(`uno-program-${program}`)).toBeChecked();
+      await expect(page.getByTestId('uno-announce')).toHaveText(say.changed);
     };
     const stops: number[] = [];
 

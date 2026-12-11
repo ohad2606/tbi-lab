@@ -155,6 +155,10 @@ export function UnoDevBench({ onClose }: { onClose: () => void }) {
       return;
     }
     const step = () => {
+      // The trailing timer can fire after the sim stopped but before this component re-rendered
+      // (clearTimer runs on the commit). A late servo sentence would cancel the pending "Stopped"
+      // (useAnnounce keeps one pending message): a stopped sim says nothing about the servo.
+      if (sim.view.status !== 'running') return;
       const r = throttle.current.offer(deg, performance.now());
       if (r.say !== null) announce(servoText(t, r.say, true));
       if (r.waitMs !== null) servoTimer.current = setTimeout(step, r.waitMs);
