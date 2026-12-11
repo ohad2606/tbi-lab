@@ -1410,6 +1410,9 @@ export const he: Record<MessageKey, string> = {
   'uno.status.stopped': 'נעצר',
   'uno.status.starting': 'מתחיל',
   'uno.status.running': 'פועל',
+  'uno.status.failed': 'נעצר בגלל תקלה',
+  'uno.button.pressed': 'הכפתור {ref} נלחץ.',
+  'uno.button.released': 'הכפתור {ref} שוחרר.',
   'uno.announce.reset': 'בוצע איפוס. הלוח במצב הדלקה ראשוני.',
   'uno.led.on': 'דולק',
   'uno.led.off': 'כבוי',
@@ -1437,6 +1440,8 @@ export const he: Record<MessageKey, string> = {
   'uno.fault.hex_empty': 'קובץ התוכנית ריק.',
   'uno.fault.unknown_request': 'הלוח קיבל בקשה שהוא אינו מבין.',
   'uno.fault.mcu_not_loaded': 'לא נטענה תוכנית. לחצו על „הרצה”.',
+  'uno.fault.pad_current_over_abs_max':
+    'דרך אחד מפיני הלוח היה עובר זרם גדול מהמקסימום המוחלט שלו, {maxMa} (אולי חסר נגד לנורית {led} שב-{pinD13}?). הוסיפו נגד של כ-{ohm220} בטור לנורית {led} ולחצו על „הרצה”.',
   'uno.fault.unknown': 'הלוח דיווח על בעיה. לחצו על „הרצה” כדי לנסות שוב.',
 
   'uno.fault.mcu_unsupported_analog':

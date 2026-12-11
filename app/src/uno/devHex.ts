@@ -1,3 +1,5 @@
+import type { HexSource } from './hexSource.js';
+
 /**
  * The programs of the dev bench: the repo's existing test fixtures (no new .hex, DEC-64). Each is
  * read with a dynamic ?raw import ONLY from the dev chunk (devBench.tsx), which exists only behind
@@ -38,5 +40,14 @@ export async function loadProgramHex(id: UnoProgramId): Promise<string> {
           : await import('../../../packages/mcu/tests/fixtures/blink/blink.hex?raw');
   return m.default;
 }
+
+/** The one live HexSource: the repo fixtures above. An unknown id is "not available", not a throw. */
+export const fixtureHexSource: HexSource = {
+  kind: 'fixture',
+  load: async (id) =>
+    isProgramId(id)
+      ? { ok: true, kind: 'fixture', hex: await loadProgramHex(id) }
+      : { ok: false, kind: 'fixture', reason: 'not_available' },
+};
 
 export const loadBlinkHex = () => loadProgramHex('blink');

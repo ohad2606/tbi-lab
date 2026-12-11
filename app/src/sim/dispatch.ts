@@ -11,12 +11,15 @@
  */
 import type { LiveControl } from '@tbi-lab/engine';
 import type { ProjectDocument } from '@tbi-lab/domain';
+import { ARDUINO_UNO_R3_BOARD } from '@tbi-lab/domain';
 import { requiresMcuRuntime } from '../runtime/snapshot.js';
 import type { RunOptions, SimState, SimulationHost } from './controller.js';
 
 export class SimulationDispatcher implements SimulationHost {
   private current: SimulationHost;
   private listeners = new Set<() => void>();
+  private uno: SimulationHost | null = null;
+  private unoOff: (() => void) | null = null;
 
   constructor(
     private readonly local: SimulationHost,
@@ -48,8 +51,32 @@ export class SimulationDispatcher implements SimulationHost {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Dev flag (Uno bench): while a host is attached it is the current one, and it takes every run of a
+   * project with an Uno board. Detaching stops it and returns to the local engine.
+   */
+  attachUno(host: SimulationHost | null): void {
+    if (host === this.uno) return;
+    this.unoOff?.();
+    this.unoOff = null;
+    if (this.uno) {
+      this.uno.stop();
+      if (this.current === this.uno) this.current = this.local;
+    }
+    this.uno = host;
+    if (host) {
+      if (this.current !== host) this.current.stop();
+      this.current = host;
+      this.unoOff = host.subscribe(() => {
+        if (this.current === host) for (const l of this.listeners) l();
+      });
+    }
+    for (const l of this.listeners) l();
+  }
+
   async run(doc: ProjectDocument, options?: RunOptions): Promise<void> {
-    const next = requiresMcuRuntime(doc) ? this.mcu : this.local;
+    const hasUno = doc.components.some((c) => c.type === ARDUINO_UNO_R3_BOARD.id);
+    const next = this.uno && hasUno ? this.uno : requiresMcuRuntime(doc) ? this.mcu : this.local;
     if (next !== this.current) {
       this.current.stop();
       this.current = next;
