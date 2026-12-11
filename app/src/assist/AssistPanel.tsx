@@ -24,6 +24,8 @@ import {
   featureName,
   formatPower,
   formatResult,
+  padName,
+  projectBoard,
   ratingRow,
   simFailureMessage,
 } from '../sim/format.js';
@@ -91,10 +93,39 @@ export function findingText(locale: LocaleInfo, a: Analysis, f: Finding): string
     : isolateLtr(f.code);
 }
 
-/** A finding's family as text; an unknown family (from the service) falls back to its key. */
-function familyText(t: ReturnType<typeof useT>, f: Finding): string {
+/**
+ * A finding's family as text; an unknown family (from the service) falls back to its key.
+ * PLAN-UNO stream B: a finding about a board other than the ESP32 (`facts.board`) uses the
+ * family's board-neutral `.board` wording when it has one.
+ */
+export function familyText(locale: LocaleInfo, f: Finding): string {
   const k = `assist.family.${String(f.family)}`;
-  return isMessageKey(k) ? t(k) : isolateLtr(f.key);
+  if (!isMessageKey(k)) return isolateLtr(f.key);
+  const board = `${k}.board`;
+  return translate(locale, typeof f.facts.board === 'string' && isMessageKey(board) ? board : k);
+}
+
+/**
+ * The label of an evidence kind; a pad result of a board other than the ESP32 (the project's
+ * board, PLAN-UNO stream B) has its own board-neutral label.
+ */
+export function evidenceLabel(locale: LocaleInfo, a: Pick<Analysis, 'doc'>, kind: string): string {
+  const k = `assist.evidence.${kind}`;
+  if (!isMessageKey(k)) return kind;
+  const board = `${k}.board`;
+  return translate(locale, projectBoard(a.doc) && isMessageKey(board) ? board : k);
+}
+
+/** A pad result as technical LTR text: the pin as on the board (ESP32: `GPIO<n>`, Uno: `D7`). */
+export function pinEvidenceText(
+  locale: LocaleInfo,
+  a: Pick<Analysis, 'doc'>,
+  pin: { gpio: number; mode: string; voltage?: { value: number }; levelUndefined?: string },
+): string {
+  const board = projectBoard(a.doc);
+  const name = board ? padName(board, pin.gpio) : `GPIO${pin.gpio}`;
+  const V = (v: number) => formatResult(locale, v, 'volt');
+  return `${name} ${pin.mode}${pin.voltage ? ` ${V(pin.voltage.value)}` : ''}${pin.levelUndefined ? ` (${pin.levelUndefined})` : ''}`;
 }
 
 /** One evidence item: its kind and the value it holds, from the context (LTR technical text). */
@@ -107,11 +138,8 @@ function EvidenceItem({
   evRef: string;
   locale: LocaleInfo;
 }) {
-  const t = useT();
   const kind = id.includes(':') ? id.slice(0, id.indexOf(':')) : id;
-  const label = isMessageKey(`assist.evidence.${kind}`)
-    ? t(`assist.evidence.${kind}` as MessageKey)
-    : kind;
+  const label = evidenceLabel(locale, a, kind);
   const c = a.context;
   let detail = '';
   let code: string[] | null = null;
@@ -135,8 +163,7 @@ function EvidenceItem({
     if (r) detail = `${r.component} ${r.code}: ${r.value ? fmt(r.value) : '—'} / ${fmt(r.limit)}`;
     else if (res)
       detail = `${res.id}: ${[res.current && A(res.current.value), res.voltage && V(res.voltage.value)].filter(Boolean).join(', ') || '—'}`;
-    else if (pin)
-      detail = `GPIO${pin.gpio} ${pin.mode}${pin.voltage ? ` ${V(pin.voltage.value)}` : ''}${pin.levelUndefined ? ` (${pin.levelUndefined})` : ''}`;
+    else if (pin) detail = pinEvidenceText(locale, a, pin);
     else if (ex) {
       detail = `${ex.file}:${ex.startLine}`;
       code = ex.lines;
@@ -181,7 +208,7 @@ function FindingItem({ a, f, locale }: { a: Analysis; f: Finding; locale: Locale
         <span class={`assist-severity assist-severity-${f.severity}`}>
           {t(`assist.severity.${f.severity}` as MessageKey)}
         </span>{' '}
-        <strong>{familyText(t, f)}</strong>{' '}
+        <strong>{familyText(locale, f)}</strong>{' '}
         <span class="muted small technical" dir="ltr">
           {f.id}
         </span>
@@ -220,6 +247,7 @@ function FindingItem({ a, f, locale }: { a: Analysis; f: Finding; locale: Locale
 
 function Explanation({ a, r }: { a: Analysis; r: GatewayResult }) {
   const t = useT();
+  const { locale } = useAppState();
   if (!r.ok) {
     const key = `assist.error.${r.error}` as MessageKey;
     return (
@@ -256,7 +284,7 @@ function Explanation({ a, r }: { a: Analysis; r: GatewayResult }) {
                 class="small"
                 data-testid="assist-explanation-link"
               >
-                {f ? familyText(t, f) : stripControls(e.finding)}
+                {f ? familyText(locale, f) : stripControls(e.finding)}
               </a>
               <p dir="auto">{stripControls(e.text)}</p>
               <p class="small muted">

@@ -417,6 +417,7 @@ export const he: Record<MessageKey, string> = {
   'logic.controls.toggleOpen': '{id} ב-{pin}: פתוח (לחצו לסגירה)',
   'logic.controls.toggleClosed': '{id} ב-{pin}: סגור (לחצו לפתיחה)',
   'logic.controls.mcu': '{pin}: מוזנת מה-ESP32 ‏({gpio}) לפי הקושחה.',
+  'logic.controls.mcu.board': '{pin}: מוזנת מפין {gpio} של הלוח לפי התוכנית.',
   'logic.controls.heading': 'הפעלת הכניסות',
   'logic.why.idle': 'הפעילו את הסימולציה כדי לראות את הרמה והמתח של הפין הזה.',
   'logic.why.waiting': 'ממתין לנקודת העבודה הראשונה.',
@@ -2354,6 +2355,7 @@ export const he: Record<MessageKey, string> = {
   'assist.family.current_limit': 'זרם גבוה מדי',
   'assist.family.rating': 'מחוץ לדירוג של הרכיב',
   'assist.family.gpio_drive': 'עומס יתר על פין של ESP32',
+  'assist.family.gpio_drive.board': 'עומס יתר על פין של הלוח',
   'assist.family.i2c': 'תקשורת I2C',
   'assist.family.logic': 'רכיב לוגי',
   'assist.family.capability': 'לא נתמך בסימולטור',
@@ -2417,6 +2419,7 @@ export const he: Record<MessageKey, string> = {
   'assist.evidence.rating': 'בדיקת דירוג',
   'assist.evidence.result': 'תוצאה מחושבת',
   'assist.evidence.pin': 'תוצאת פין של ESP32',
+  'assist.evidence.pin.board': 'תוצאת פין של הלוח',
   'assist.evidence.net': 'מתח רשת',
   'assist.evidence.build': 'בנייה',
   'assist.evidence.code': 'קטע קוד',
@@ -2438,6 +2441,8 @@ export const he: Record<MessageKey, string> = {
     'בזמן ההרצה התוכנית קראה את {pins} ברגע שבו לכניסה לא הייתה רמה מוגדרת, ולכן ההרצה נעצרה שם במקום להמציא ערך.',
   'assist.mock.gpio.sensor_level_undefined':
     'האות של החיישן היה מביא את {pins} בין ספי ה-LOW וה-HIGH של ה-ESP32, שם השבב אינו מבטיח שום קריאה, ולכן ההרצה נעצרה.',
+  'assist.mock.gpio.sensor_level_undefined.board':
+    'האות של החיישן היה מביא את פין {pins} בין ספי ה-LOW וה-HIGH של הלוח, שם המיקרו-בקר אינו מבטיח שום קריאה, ולכן ההרצה נעצרה.',
   'assist.mock.current.led_overcurrent':
     'התוצאה החשמלית מעבירה דרך {components} זרם גבוה מהמקסימום בגיליון הנתונים, {limit}. נורית אמיתית שמוזנת כך מתחממת ונכשלת; הסיבה הרגילה היא נגד טורי חסר או קטן מדי.',
   'assist.mock.current.part_overcurrent':
@@ -2458,6 +2463,8 @@ export const he: Record<MessageKey, string> = {
   'assist.mock.family.current_limit': 'רכיב נושא זרם גבוה ממה שגיליון הנתונים מתיר ({components}).',
   'assist.mock.family.rating': 'רכיב פועל מחוץ לדירוג שבגיליון הנתונים שלו ({components}).',
   'assist.mock.family.gpio_drive': 'פין של ESP32 מופעל מעבר למה שגיליון הנתונים מתיר ({pins}).',
+  'assist.mock.family.gpio_drive.board':
+    'פין של הלוח מופעל מעבר למה שגיליון הנתונים מתיר ({pins}).',
   'assist.mock.family.i2c': 'פעולת I2C מחוץ למה שהרכיב המדומה תומך בו ({components}).',
   'assist.mock.family.logic':
     'רכיב לוגי משמש במצב שבו גיליון הנתונים שלו אינו מבטיח התנהגות ({components}).',

@@ -114,6 +114,16 @@ export function otherBoard(model: string | undefined): BoardDef | null {
 }
 
 /**
+ * The project's board when it is not the classic ESP32 (PLAN-UNO stream B: the Uno), from the
+ * document's components. Null for an ESP32 project and for a project without a board.
+ */
+export function projectBoard(
+  doc: Pick<ProjectDocument, 'components'> | null | undefined,
+): BoardDef | null {
+  return otherBoard(doc?.components.find((c) => isBoardId(c.type))?.type);
+}
+
+/**
  * A pad as the student sees it on the board: the ESP32's `IO<n>` (unchanged), any other board's
  * silkscreen label from its BoardDef (the Uno's `D13`, `A0`).
  */
