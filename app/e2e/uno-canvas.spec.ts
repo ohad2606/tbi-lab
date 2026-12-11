@@ -76,6 +76,25 @@ for (const lang of ['en', 'he'] as const) {
       expect(drawn, n).toContain(n);
     await expect(page.locator('[data-pad="ioref"]')).toHaveAttribute('data-simulated', 'false');
 
+    // Fit the view first. Placing the wide Uno pans the view to show it, which can leave another part
+    // (the starting ground) straddling the canvas edge by a few px that depend on timing. Its focusable
+    // box then reaches into the inspector and axe (which does not clip to the canvas) counts it as
+    // covering the move buttons: target-size on move-right (CI run 48815408151, 7 of 15 runs locally).
+    await page.getByTestId('canvas-fit').click();
+    const edge = await page.evaluate(() => {
+      const f = document.querySelector('svg[data-testid="canvas"]')!.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('[data-hit="component"]'))
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.left < f.left || r.right > f.right || r.top < f.top || r.bottom > f.bottom;
+        })
+        .map((e) => e.getAttribute('data-id'));
+    });
+    expect(edge, 'no part straddles the canvas edge').toEqual([]);
+    const mv = await page.getByTestId('move-right').boundingBox();
+    expect(mv!.width).toBeGreaterThanOrEqual(24);
+    expect(mv!.height).toBeGreaterThanOrEqual(24);
+
     // axe on the page with the Uno on the canvas.
     expect(await scan(page), 'axe').toEqual([]);
 
