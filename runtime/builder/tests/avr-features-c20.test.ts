@@ -369,7 +369,7 @@ describe('v9: a lone CR ends a line, as in GCC', () => {
     ['after a CRLF line', '// note\r\n#include <Wire.h>\r\n'],
   ])('#include <Wire.h> is found %s', (_n, src) => {
     expect(includedFacilities([src])).toEqual(['i2c']);
-    expect(analyse([`${src}\n${wrap('')}`], ['main']).unsupported).toContain('i2c');
+    expect(analyse([`${src}\n${wrap('')}`], ['main']).requires).toContain('i2c');
   });
 
   it('an include name split by a splice is read (ops LOW item 5)', () => {

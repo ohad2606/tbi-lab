@@ -300,11 +300,12 @@ describe('S5b: what arduino-cli linked (C-S5b-5)', () => {
 });
 
 describe('S5b: analyser v10 (C-S5b-6)', () => {
-  it('the requested library names no facility of its own; Wire stays i2c', async () => {
+  it('the requested library names no facility of its own; Wire is the i2c capability (v3)', async () => {
     const { out } = await build(setup(expected).provider);
-    expect(out.features?.unsupported).toEqual(['i2c']);
+    expect(out.features?.unsupported).toEqual([]);
+    expect(out.features?.requires).toEqual(['i2c']);
     expect(AVR_FEATURES_ANALYZER).toBe(10);
-    expect(UNO_RUNTIME_CAPABILITIES.capabilities).not.toContain('i2c');
+    expect(UNO_RUNTIME_CAPABILITIES.capabilities).toContain('i2c');
   });
 
   it('not requested: its header and its linked name are an unknown library, as before', () => {
