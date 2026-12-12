@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { scanUnoTraces } from './lib/hex-patterns.mjs';
+import { HEX_PATTERNS, scanUnoTraces } from './lib/hex-patterns.mjs';
 
 /**
  * Server routes the anonymous bundle must never contain (D3: client code is tree-shaken out). A route
@@ -41,15 +41,10 @@ export const FORBIDDEN_FILES = [
 ];
 
 /**
- * D16: Intel HEX text (a record line, or records joined with an escaped newline inside a string) and
- * a long unbroken hex or base64 blob inlined in a script (a firmware image smuggled as a literal).
- * Typical bundle data (colour tables, short hashes, the dotted vendor lists) stays far below the limits.
+ * D16: firmware-like data (Intel HEX, long hex/base64 blobs, byte arrays, the AVR vector table). One shared
+ * list, defined in scripts/lib/hex-patterns.mjs (Phase 8 S4) and also used by deploy/release/check-dist.mjs.
  */
-export const HEX_PATTERNS = [
-  ['Intel HEX record', /(?:^|\\n|["'`])\s*:[0-9A-Fa-f]{10,}/m],
-  ['long hex blob', /[0-9A-Fa-f]{400,}/],
-  ['long base64 blob', /[A-Za-z0-9+/]{3000,}={0,2}/],
-];
+export { HEX_PATTERNS };
 
 /** D12: the access-mode marker and the CSP the public build must carry in index.html. */
 export const MARKER_RE = /<meta\s+name="tbi-access-mode"\s+content="anonymous"\s*\/?>/i;

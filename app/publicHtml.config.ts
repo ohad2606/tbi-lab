@@ -8,7 +8,7 @@ import type { Plugin } from 'vite';
  *   deploy scripts (deploy/release/signed-in-guard.mjs) refuse to copy a build that has it;
  * - the Content-Security-Policy as a `<meta>` (a host that cannot set headers still gets it) and a
  *   no-referrer policy. deploy/static-public/headers carries the very same string as a header
- *   (a test compares them); `frame-ancestors` is header-only, so it is a separate X-Frame-Options.
+ *   (a test compares them) plus the header-only `frame-ancestors 'none'` (PUBLIC_CSP_HEADER).
  *
  * No `unsafe-eval`; styles only from the bundle's own CSS file plus style attributes; `blob:` only
  * where measured (the 3D view's textures and the engine's module Worker are blob/same-origin).
@@ -27,6 +27,13 @@ export const PUBLIC_CSP = [
   "form-action 'none'",
   "object-src 'none'",
 ].join('; ');
+
+/**
+ * Phase 8 S4 (ops PRE-BUILD R1): the header value. `frame-ancestors` is ignored in a `<meta>` policy, so it is
+ * header-only: deploy/static-public/{headers,Caddyfile.sample} carry this string (tests compare), the built
+ * index.html meta stays PUBLIC_CSP. X-Frame-Options DENY stays next to it for older browsers.
+ */
+export const PUBLIC_CSP_HEADER = `${PUBLIC_CSP}; frame-ancestors 'none'`;
 
 const esc = (v: string) =>
   v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
